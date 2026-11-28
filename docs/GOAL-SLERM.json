@@ -1,7 +1,7 @@
 {
  "note": "Gap-slerm backlog. Kept OUT of wubuwizard/docs/GOALS-1000.json so the exactly-1000 / 16-domain invariant survives. Every vendored mechanism in third_party/tiny MUST have exactly one goal here, and a goal may only be marked DONE when its gate target exists and passes.",
  "policy": "Every small gap filled is a slerm goal. A vendored file is a SCAFFOLD and a test oracle; it never ships in the product. The end state is own C11 for every mechanism.",
- "next_n": 2040,
+ "next_n": 2044,
  "goals": [
   {
    "n": 2001,
@@ -602,7 +602,8 @@
    "oracle": "test_explorer's resolution matrix (6 modes) plus the on-screen 'Computer' chip",
    "criterion": "No GUI site centres a label on a hardcoded 8; labels sit inside their control at 1024x768 through 2560x1440; the deepest breadcrumb chip stays inside the window at every mode.",
    "why": "The AA face is 13 px Selawik with a 14 px ink height, but 33 call sites still centred text as if the glyph were 8 px tall, so chips and buttons cut the bottom off their labels -- the reported 'blue computer button still clipping'. The breadcrumb chip was drawn 3 px too low in a 24 px box and lost its descenders. Windows also opened at a fixed 1024x768-ish size on any monitor: wm_create now scales a requested size by min(screen/design) clamped to 100-160 percent, so every app fills the display through one constructor instead of twenty apps each learning about it.",
-   "evidence": "src/gui/wubu_widgets.c/.h (wubu_label_fit, measured then ellipsized); 33 sites swept to WUBU_FONT_INK_H; test_resolution_matrix at 1024x768, 1280x720, 1366x768, 1600x900, 1920x1080, 2560x1440; test_explorer 281 -> 305 checks; mutation: EX_PREVIEW_W 220 -> 900 fails 5 checks; [win] ui scale 140% -> 1260x840 for a 900x600 request on 1920x1080"
+   "evidence": "src/gui/wubu_widgets.c/.h (wubu_label_fit, measured then ellipsized); 33 sites swept to WUBU_FONT_INK_H; test_resolution_matrix at 1024x768, 1280x720, 1366x768, 1600x900, 1920x1080, 2560x1440; test_explorer 281 -> 305 checks; mutation: EX_PREVIEW_W 220 -> 900 fails 5 checks; [win] ui scale 140% -> 1260x840 for a 900x600 request on 1920x1080",
+   "gate": "test_wubu_widgets"
   },
   {
    "n": 2041,
@@ -614,7 +615,8 @@
    "oracle": "rendering the same string at three scales and comparing advance/ascent against FreeType",
    "criterion": "For scale factors 100/140/200 percent the shell picks the atlas whose baked px matches, vbe_text_width and vbe_line_height report that atlas's metrics, and no control needs its height hardcoded to fit the text.",
    "why": "Scaling today is integer-only (g_text_scale) and the AA glyph table is baked at a single px size, so a larger UI means either a stretched projection or blocky magnified glyphs -- both rejected. tools/font_bake.py already takes --size, so the missing piece is a multi-atlas vbe plus metric accessors the layout reads.",
-   "evidence": "open: font_bake.py --size exists; wubu_font_text.h records px: 13 ascent: 13 descent: 3; vbe_text_width branches on mag==1 (aa atlas) else an 8 px cell path"
+   "evidence": "open: font_bake.py --size exists; wubu_font_text.h records px: 13 ascent: 13 descent: 3; vbe_text_width branches on mag==1 (aa atlas) else an 8 px cell path",
+   "gate": "test_wubu_text_face"
   },
   {
    "n": 2042,
@@ -626,7 +628,8 @@
    "oracle": "tools/facade_audit.py counts knobs with no consumer outside wubu_settings*.c",
    "criterion": "The allowlist's 24 knob entries reach zero: each either drives its runtime path (repeat_rate governs key repeat, left_handed swaps the pointer buttons, screen_reader announces focus, fractional_scaling feeds the UI scale) or is removed from the Settings UI.",
    "why": "A field is implemented when a CONSUMER reads it, not when the codec round-trips it.",
-   "evidence": "facade_audit: 27 fields with no consumer, 3 data fields, 24 controls; allowlist names each one"
+   "evidence": "facade_audit: 27 fields with no consumer, 3 data fields, 24 controls; allowlist names each one",
+   "gate": "test_facade_audit"
   },
   {
    "n": 2043,
@@ -638,7 +641,8 @@
    "oracle": "test_explorer drives the dialog: the typed name is applied, Esc cancels, and the file keeps its name when cancelled",
    "criterion": "Rename opens an editable name field seeded with the current name and applies exactly what the user typed; Properties opens a dismissable dialog with the entry's name, size, type and path instead of writing to the status bar.",
    "why": "Renaming to name_renamed on click is destructive: the user asked for an edit and got a suffix. A status line reading 'Properties: x (4 KB)' is not a properties dialog.",
-   "evidence": "explorer_ops.c:193 'for now, append _renamed to demonstrate'; explorer.c:575 'In real implementation: show modal dialog'"
+   "evidence": "explorer_ops.c:193 'for now, append _renamed to demonstrate'; explorer.c:575 'In real implementation: show modal dialog'",
+   "gate": "test_explorer"
   }
  ]
 }

@@ -15,7 +15,7 @@ RT_ALWAYS := $(RT)/wubu_crc32.c $(RT)/wubu_str.c
 SHELL_TEXT := $(GUI)/shell/shell_text.c $(RT)/wubu_text_face.c $(RT)/wubu_text_cache.c \
               $(RT)/wubu_truetype.c $(RT)/wubu_truetype_raster.c $(RT)/wubu_utf8.c
 
-test_critical_runtime: test_hosted_input_map test_lz4_fixtures test_wubu_lz4 test_link_line_audit test_facade_audit test_wubu_account test_action_icon_wiring test_wubu_action_icons test_wubu_media_ffmpeg test_mp3_huffman_tables test_workspace_clean test_split_links test_wubu_mp3 test_wubu_gif_anim test_wubu_truetype test_hosted_screenshot test_flat_controls test_theme_contrast test_wubu_text_face test_shell_text test_shell_text_vbe test_wubu_text_cache test_selawik_font test_owned_coverage test_web test_hardcode_ratchet test_tiny_upstreams test_slerm_backlog test_wubu_expr test_wubu_inflate test_wubu_utf8 test_wubu_pixmap test_wubu_gif test_wubu_wav test_wubu_agent_log test_wubu_pwpolicy test_wubu_clip test_wubu_jpeg test_wubu_preview_decode test_hosted_ns_read test_wubu_json test_wubu_blake2b test_wubu_aead test_wubu_x25519 test_tiny_miniz check_parity check_vendor test_x11_fill test_x11_draw test_x11_windows test_x11_surface test_x11_requests test_x11_client test_x11_bridge test_gate_layer_gui test_gate_reachability test_no_ct_residue test_nt_ordinals test_cross_tree_overlap test_holyc_elf_in_wemu test_x86_decode_parity test_gate_scripts test_metal_model test_vmm_huge test_9psrv runtime test_network test_wifi test_timesync test_snapshot test_vsl test_vsl_exec test_holyd test_holyd_agi test_proton test_proton2 test_spawn test_gpu_driver test_kernel_xchg test_buddy_anim test_buddy_rig test_buddy_orb test_buddy_emotion test_wubutime test_gui_metrics test_gui_gfx test_wm_shadow test_crc32 test_system test_uuid test_kernel_ahciseq test_kernel_bridge test_kernel_macho test_wubu_font_text
+test_critical_runtime: test_hosted_input_map test_lz4_fixtures test_wubu_lz4 test_link_line_audit test_facade_audit test_wubu_widgets test_wubu_account test_action_icon_wiring test_wubu_action_icons test_wubu_media_ffmpeg test_mp3_huffman_tables test_workspace_clean test_split_links test_wubu_mp3 test_wubu_gif_anim test_wubu_truetype test_hosted_screenshot test_flat_controls test_theme_contrast test_wubu_text_face test_shell_text test_shell_text_vbe test_wubu_text_cache test_selawik_font test_owned_coverage test_web test_hardcode_ratchet test_tiny_upstreams test_slerm_backlog test_wubu_expr test_wubu_inflate test_wubu_utf8 test_wubu_pixmap test_wubu_gif test_wubu_wav test_wubu_agent_log test_wubu_pwpolicy test_wubu_clip test_wubu_jpeg test_wubu_preview_decode test_hosted_ns_read test_wubu_json test_wubu_blake2b test_wubu_aead test_wubu_x25519 test_tiny_miniz check_parity check_vendor test_x11_fill test_x11_draw test_x11_windows test_x11_surface test_x11_requests test_x11_client test_x11_bridge test_gate_layer_gui test_gate_reachability test_no_ct_residue test_nt_ordinals test_cross_tree_overlap test_holyc_elf_in_wemu test_x86_decode_parity test_gate_scripts test_metal_model test_vmm_huge test_9psrv runtime test_network test_wifi test_timesync test_snapshot test_vsl test_vsl_exec test_holyd test_holyd_agi test_proton test_proton2 test_spawn test_gpu_driver test_kernel_xchg test_buddy_anim test_buddy_rig test_buddy_orb test_buddy_emotion test_wubutime test_gui_metrics test_gui_gfx test_wm_shadow test_crc32 test_system test_uuid test_kernel_ahciseq test_kernel_bridge test_kernel_macho test_wubu_font_text
 	@echo "✅ Critical Tier (Runtime Core) complete"
 
 # ── Runtime Core Tests ─────────────────────────────────────────────
@@ -3232,6 +3232,12 @@ test_link_line_audit:
 # field must be read by something outside the settings module. Both fail on stale excuses too.
 test_facade_audit:
 	python3 tools/facade_audit.py --binary src/hosted/wubu
+
+# The label fitter: a deterministic metric, so the arithmetic of "shorten what does not fit" is
+# checked exactly instead of through the baked face.
+test_wubu_widgets: src/gui/wubu_widgets_test.c src/gui/wubu_widgets.c
+	$(CC) -O0 -g -std=c11 -I$(GUI) src/gui/wubu_widgets_test.c src/gui/wubu_widgets.c -o /tmp/wubu_widgets_test
+	/tmp/wubu_widgets_test
 
 test_action_icon_wiring:
 	python3 tools/action_icon_wiring.py
@@ -6762,7 +6768,7 @@ test_wet_applet: $(APPS)/wet_applet_test.c $(APPS)/wet_applet.c
 		$(GUI)/shell/wm_clock.c \
 		$(GUI)/shell/wm_ctxmenu_engine.c $(GUI)/icons/wubu_action_icons.c $(GUI)/wm_window_state.c $(GUI)/wubu_widgets.c \
 		$(GUI)/wm_layout.c $(GUI)/shell/wubu_wallpaper.c $(GUI)/wubu_image_ffmpeg.c $(GUI)/wm_render.c $(GUI)/shell/wm_rim.c $(GUI)/shell/wm_slime.c $(RT)/wubu_rim.c $(RT)/wubu_slime.c $(RT)/wubu_spring.c \
-		$(GUI)/shell/wm_taskbar.c $(GUI)/shell/taskbar_tasks.c $(GUI)/shell/wm_overview.c $(GUI)/wubu_widgets.c \
+		$(GUI)/shell/wm_taskbar.c $(GUI)/shell/taskbar_tasks.c $(GUI)/shell/wm_overview.c \
 		$(GUI)/shell/wubu_osd.c $(GUI)/shell/quick_settings.c $(GUI)/shell/alt_tab_switcher.c $(GUI)/shell/taskbar_overflow_menu.c $(GUI)/shell/projection_flyout.c \
 		$(GUI)/shell/wubu_screensaver.c $(GUI)/shell/wubu_lock_screen.c \
 		$(CACHE)/wubu_gesture.o $(GUI)/shell/desktop_icons.c \
@@ -6799,7 +6805,7 @@ test_first_run: $(APPS)/first_run_test.c $(APPS)/getting_started.c $(APPS)/wubu_
 		$(GUI)/shell/wm_clock.c \
 		$(GUI)/shell/wm_ctxmenu_engine.c $(GUI)/icons/wubu_action_icons.c $(GUI)/wm_window_state.c $(GUI)/wubu_widgets.c \
 		$(GUI)/wm_layout.c $(GUI)/shell/wubu_wallpaper.c $(GUI)/wubu_image_ffmpeg.c $(GUI)/wm_render.c $(GUI)/shell/wm_rim.c $(GUI)/shell/wm_slime.c $(RT)/wubu_rim.c $(RT)/wubu_slime.c $(RT)/wubu_spring.c \
-		$(GUI)/shell/wm_taskbar.c $(GUI)/shell/taskbar_tasks.c $(GUI)/shell/wm_overview.c $(GUI)/wubu_widgets.c \
+		$(GUI)/shell/wm_taskbar.c $(GUI)/shell/taskbar_tasks.c $(GUI)/shell/wm_overview.c \
 		$(GUI)/shell/wubu_osd.c $(GUI)/shell/quick_settings.c $(GUI)/shell/alt_tab_switcher.c $(GUI)/shell/taskbar_overflow_menu.c $(GUI)/shell/projection_flyout.c \
 		$(GUI)/shell/wubu_screensaver.c $(GUI)/shell/wubu_lock_screen.c \
 		$(CACHE)/wubu_gesture.o $(GUI)/shell/desktop_icons.c $(RT)/wubu_guest_root.c \
@@ -6833,7 +6839,7 @@ test_tutorial: $(APPS)/tutorial_test.c $(APPS)/wubu_tutorial.c $(VWS)/vws_lua.c
 		$(GUI)/shell/wm_clock.c \
 		$(GUI)/shell/wm_ctxmenu_engine.c $(GUI)/icons/wubu_action_icons.c $(GUI)/wm_window_state.c $(GUI)/wubu_widgets.c \
 		$(GUI)/wm_layout.c $(GUI)/shell/wubu_wallpaper.c $(GUI)/wubu_image_ffmpeg.c $(GUI)/wm_render.c $(GUI)/shell/wm_rim.c $(GUI)/shell/wm_slime.c $(RT)/wubu_rim.c $(RT)/wubu_slime.c $(RT)/wubu_spring.c \
-		$(GUI)/shell/wm_taskbar.c $(GUI)/shell/taskbar_tasks.c $(GUI)/wubu_widgets.c \
+		$(GUI)/shell/wm_taskbar.c $(GUI)/shell/taskbar_tasks.c \
 		$(GUI)/shell/wm_overview.c $(GUI)/shell/wubu_osd.c \
 		$(GUI)/shell/quick_settings.c $(GUI)/shell/alt_tab_switcher.c $(GUI)/shell/taskbar_overflow_menu.c $(GUI)/shell/projection_flyout.c $(GUI)/shell/wubu_screensaver.c \
 		$(GUI)/shell/wubu_lock_screen.c $(CACHE)/wubu_gesture.o \
@@ -6868,7 +6874,7 @@ test_vws_designer: $(APPS)/vws_designer_test.c $(APPS)/vws_designer.c $(VWS)/vws
 		$(GUI)/shell/wm_clock.c \
 		$(GUI)/shell/wm_ctxmenu_engine.c $(GUI)/icons/wubu_action_icons.c $(GUI)/wm_window_state.c $(GUI)/wubu_widgets.c \
 		$(GUI)/wm_layout.c $(GUI)/shell/wubu_wallpaper.c $(GUI)/wubu_image_ffmpeg.c $(GUI)/wm_render.c $(GUI)/shell/wm_rim.c $(GUI)/shell/wm_slime.c $(RT)/wubu_rim.c $(RT)/wubu_slime.c $(RT)/wubu_spring.c \
-		$(GUI)/shell/wm_taskbar.c $(GUI)/shell/taskbar_tasks.c $(GUI)/shell/wm_overview.c $(GUI)/wubu_widgets.c \
+		$(GUI)/shell/wm_taskbar.c $(GUI)/shell/taskbar_tasks.c $(GUI)/shell/wm_overview.c \
 		$(GUI)/shell/wubu_osd.c $(GUI)/shell/quick_settings.c $(GUI)/shell/alt_tab_switcher.c $(GUI)/shell/taskbar_overflow_menu.c $(GUI)/shell/projection_flyout.c \
 		$(GUI)/shell/wubu_screensaver.c $(GUI)/shell/wubu_lock_screen.c \
 		$(CACHE)/wubu_gesture.o $(GUI)/shell/desktop_icons.c \

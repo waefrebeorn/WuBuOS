@@ -6,8 +6,8 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4335
-- OWNED (appear in a test target recipe): 973
+- product source modules: 4336
+- OWNED (appear in a test target recipe): 974
 - VENDORED / unproven (no test-target recipe reference): 3362
 
 ## OWNED modules (tested)
@@ -947,6 +947,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_wayland_fallback.c`  -- tests: test_gui_screenshot
 - `wubu_wdt_logic.c`  -- tests: test_wdt;test_all
 - `wubu_wemu_bridge.c`  -- tests: test_wemu_busybox;test_wemu_protect
+- `wubu_widgets.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
 - `wubu_wifi.c`  -- tests: test_wifi
 - `wubu_wifi7.c`  -- tests: test_hw_wifi7
 - `wubu_wifi_reg.c`  -- tests: test_hw_wifi_reg
