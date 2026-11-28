@@ -6,9 +6,9 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4336
-- OWNED (appear in a test target recipe): 974
-- VENDORED / unproven (no test-target recipe reference): 3362
+- product source modules: 4338
+- OWNED (appear in a test target recipe): 977
+- VENDORED / unproven (no test-target recipe reference): 3361
 
 ## OWNED modules (tested)
 
@@ -17,6 +17,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `alt_tab_switcher.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
 - `app_bundle.c`  -- tests: test_app_bundle
 - `app_canvas.c`  -- tests: test_apps
+- `app_explorer.c`  -- tests: test_explorer
 - `apps.c`  -- tests: test_apps_weak;test_apps
 - `apps_gap_test_stub.c`  -- tests: test_apps_gap
 - `apps_test_stubs.c`  -- tests: test_gui_screenshot
@@ -82,6 +83,8 @@ the kernel/driver build or nowhere in the test recipes).
 - `explorer_menubar.c`  -- tests: test_explorer
 - `explorer_ops.c`  -- tests: test_explorer
 - `explorer_preview.c`  -- tests: test_explorer
+- `explorer_props.c`  -- tests: test_explorer
+- `explorer_rename.c`  -- tests: test_explorer
 - `explorer_render.c`  -- tests: test_explorer
 - `explorer_search.c`  -- tests: test_explorer
 - `explorer_test_stub.c`  -- tests: test_explorer
@@ -1342,7 +1345,6 @@ the kernel/driver build or nowhere in the test recipes).
 - `aislot.c`
 - `amoeba_lifecycle.c`
 - `api_server.c`
-- `app_explorer.c`
 - `assemble.c`
 - `ast.c`
 - `attn2_dump.c`

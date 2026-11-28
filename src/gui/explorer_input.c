@@ -6,6 +6,7 @@
  * global explorer state + helpers via explorer_internal.h.
  */
 
+#include "wubu_keys.h"
 #include "explorer_internal.h"
 #include "gfx/wubu_scroll.h"    /* the same scroll arithmetic the Control Panel uses */
 #include "explorer.h"
@@ -156,8 +157,7 @@ static void explorer_handle_key_impl(uint32_t key, uint32_t mods) {
             }
             break;
 
-        case 0xE04800: /* Backspace - go up */
-        case 8:
+        case WUBU_KEY_BACKSPACE: /* Backspace - go up */
             explorer_go_up();
             break;
 
@@ -205,19 +205,19 @@ static void explorer_handle_key_impl(uint32_t key, uint32_t mods) {
             }
             break;
 
-        case 0xE03B: /* F2 - rename */
+        case WUBU_KEY_F2: /* F2 - rename */
             if (g_explorer.selection_count == 1) {
                 explorer_rename(g_explorer.selected_indices[0]);
             }
             break;
 
-        case 0xE03C: /* F3 - find next */
+        case WUBU_KEY_F3: /* F3 - find next */
             break;
 
-        case 0xE03D: /* F4 - address bar focus */
+        case WUBU_KEY_F4: /* F4 - address bar focus */
             break;
 
-        case 0xE03E: /* F5 - refresh */
+        case WUBU_KEY_F5: /* F5 - refresh */
             explorer_refresh();
             break;
 
@@ -249,11 +249,29 @@ static void explorer_handle_key_impl(uint32_t key, uint32_t mods) {
 }
 
 void explorer_handle_key(uint32_t key, uint32_t mods) {
+    /* Modal owners first: while a name is being edited or a dialog is open, no key may reach the
+     * list (Delete must not delete the file you are renaming). */
+    if (g_explorer.rename.active) { ex_rename_key(&g_explorer, key); return; }
+    if (g_explorer.props.active)  { ex_props_key(&g_explorer, key);  return; }
     explorer_handle_key_impl(key, mods);
     ex_ensure_focus_visible();     /* Windows scrolls the list to the keyboard's focus, not on paint */
 }
 
 void explorer_handle_mouse(int x, int y, int btn, int kind) {
+    /* Modal first. A click on the properties dialog (or anywhere else) dismisses it; a click while
+     * renaming COMMITS a valid name, which is what Explorer does -- and an invalid one leaves the
+     * field open with the message still on screen. */
+    /* ONLY the press (kind 1). Reacting to the release too closed the dialog on the very click
+     * that opened it: the menu fires on the press, properties opens, then the matching release
+     * arrived here and dismissed it -- a dialog that is impossible to open with a mouse. */
+    if (kind == 1) {
+        if (g_explorer.props.active) { ex_props_close(&g_explorer); return; }
+        if (g_explorer.rename.active) {
+            ex_rename_commit(&g_explorer);
+            return;
+        }
+    }
+
     /* WHEEL over the TREE pane scrolls the tree; over the list it scrolls the list. */
     if ((btn == 4 || btn == 5) && x < g_explorer.tree_w && g_explorer.tree_view_h > 0) {
         WubuScroll ts;

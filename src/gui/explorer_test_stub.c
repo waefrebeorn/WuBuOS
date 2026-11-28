@@ -8,6 +8,7 @@
 #include "../egojar.h"
 #include "explorer.h"
 #include "wm.h"
+#include "../apps/guest_file.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -47,8 +48,12 @@ int styxfs_remove(const char *path) {
 }
 
 int styxfs_rename(const char *oldpath, const char *newpath) {
-    (void)oldpath; (void)newpath;
-    return 0;
+    /* Real, because a rename test whose backend returns success without moving a file proves
+     * nothing. The other stubs here still answer success to everything (remove, open) -- recorded
+     * in docs/FACADE-AUDIT.md rather than fixed in passing. */
+    /* The store is the oracle: this stub must move the entry in the guest filesystem, not on the
+     * host. A stub that answers success without moving anything is a facade inside the test. */
+    return guest_file_rename(oldpath, newpath) ? 0 : -1;
 }
 
 int styxfs_open(const char *path, int flags) {

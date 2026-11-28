@@ -320,6 +320,10 @@ void explorer_render(uint32_t *fb, int fb_w, int fb_h) {
 
     ex_render_statusbar(ex, fb, fb_w, fb_h, 0, fb_h - ex_statusbar_h(), fb_w, ex_statusbar_h());
     ex_render_context_menu(ex, fb, fb_w, fb_h);
+
+    /* Modal dialogs paint last and over everything: the properties dialog was a status line, so it
+     * could be covered by any window; here it cannot be covered by its own list. */
+    ex_props_render(ex, 0, 0, fb_w, fb_h);
 }
 
 void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, int x, int y, int w, int h) {
@@ -407,7 +411,14 @@ void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
                     wubu_file_icon_draw(entry->name, entry->type == EX_ENTRY_DIR || entry->type == EX_ENTRY_DRIVE,
                                         ix, iy, 16, 16,
                                         entry->is_selected ? tc()->select_text : tc()->icon_text);
-                    vbe_draw_text(col_x2 + WUBU_SPACE_XS + 16 + WUBU_SPACE_XS, row_y + (row_h - WUBU_FONT_INK_H) / 2, entry->name, entry->is_selected ? tc()->select_text : tc()->icon_text, 1);
+                    if (ex->rename.active && ex->rename.entry == i) {
+                        /* The name cell becomes the edit field, sized by the column it replaces. */
+                        int fx = col_x2 + WUBU_SPACE_XS + 16;
+                        ex_rename_render(ex, fx, row_y + 1,
+                                         col_w - (16 + 2 * WUBU_SPACE_XS), row_h - 2);
+                    } else {
+                        vbe_draw_text(col_x2 + WUBU_SPACE_XS + 16 + WUBU_SPACE_XS, row_y + (row_h - WUBU_FONT_INK_H) / 2, entry->name, entry->is_selected ? tc()->select_text : tc()->icon_text, 1);
+                    }
                 } else if (c == 1) { /* Size */
                     char size_str[32];
                     explorer_format_size(entry->size, size_str, sizeof(size_str));

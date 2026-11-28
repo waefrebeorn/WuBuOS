@@ -79,6 +79,11 @@ void app_explorer_draw(DosGuiWindow *win, uint32_t *fb, int fb_w, int fb_h) {
     /* Context menu (topmost). */
     if (ex->context_menu_x >= 0)
         ex_render_context_menu(ex, fb, fb_w, fb_h);
+
+    /* Modal dialogs LAST, and from THIS draw callback: explorer_render() is the standalone
+     * renderer the tests drive, not the product's paint path, so a dialog added only there is
+     * invisible in the shipped app. */
+    ex_props_render(ex, wx, wy, ww, wh);
 }
 
 /* -- Input forwards ------------------------------------------------ */

@@ -12,6 +12,7 @@
  * paints those rows and regedit_mouse() hit-tests the same ones.
  */
 
+#include "wubu_keys.h"
 #include "regedit.h"
 #include "../gui/wm.h"
 #include "../gui/wm_internal.h"     /* tc(): the theme's live colours */
@@ -280,7 +281,7 @@ void regedit_key(DosGuiWindow *win, uint32_t key, uint32_t mods) {
             regedit_collapse_key(reg, reg->rows[reg->row_sel].key);
         reg_build_rows(reg);
         break;
-    case 0xE035:   /* F2: toggle the find bar (no keymap surprises) */
+    case WUBU_KEY_F2:   /* F2: toggle the find bar */
         reg->search_dialog_open = !reg->search_dialog_open;
         break;
     default:

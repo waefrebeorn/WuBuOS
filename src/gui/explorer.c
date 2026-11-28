@@ -564,15 +564,9 @@ void explorer_toggle_toolbar(void) {
 /* -- Properties --------------------------------------------------- */
 
 void explorer_show_properties(int idx) {
-    if (idx < 0 || idx >= g_explorer.entry_count) return;
-    ExEntry *entry = &g_explorer.entries[idx];
-    if (entry->hidden && !g_explorer.show_hidden) return;
-
-    char msg[512];
-    explorer_format_size(entry->size, msg, sizeof(msg));
-    snprintf(g_explorer.status_text, sizeof(g_explorer.status_text),
-             "Properties: %s (%s)", entry->name, msg);
-    /* In real implementation: show modal dialog */
+    /* A real dialog, not a status line: the old body printed "Properties: name (size)" into the
+     * status bar and ended with "In real implementation: show modal dialog". */
+    ex_props_open(&g_explorer, idx);
 }
 
 /* Input handling moved to explorer_input.c

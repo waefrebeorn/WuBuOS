@@ -93,6 +93,49 @@ def consumers(knob, root=ROOT):
     return hits
 
 
+def keymap_values(root=ROOT):
+    """WUBU_KEY_F<n> -> value, from the header that owns the mapping."""
+    hdr = open(os.path.join(root, "include/wubu_keys.h"), errors="ignore").read()
+    return {int(n): int(v, 16) for n, v in re.findall(r"#define\s+WUBU_KEY_F(\d+)\s+0x([0-9A-Fa-f]+)", hdr)}
+
+
+def fkey_literal_findings(root=ROOT):
+    """Lines that NAME a function key and compare a literal the keymap never produces.
+
+    This is the class that made F2 rename and F5 refresh unreachable: the explorer compared
+    0xE03B..0xE03E while the translator produces 0x3C..0x3F. A comment saying "F2" on a line with a
+    key comparison is a claim about the keymap, and include/wubu_keys.h is the oracle. The check is
+    LINE-scoped because the comment is often at the end of a long if(), not beside the literal.
+    """
+    want = keymap_values(root)
+    out = []
+    named = re.compile(r"/\*[^*]*\bF(\d{1,2})\b[^*]*\*/")
+    lit = re.compile(r"(?:case\s+|==\s*|!=\s*)0x([0-9A-Fa-f]+)")
+    for dirpath, _, files in os.walk(os.path.join(root, "src")):
+        if "third_party" in dirpath:
+            continue
+        for f in files:
+            if not f.endswith(".c") or "_test" in f:
+                continue
+            path = os.path.join(dirpath, f)
+            for lineno, line in enumerate(open(path, errors="ignore"), 1):
+                if not re.search(r"\bkey|\bkeycode|\bcase\b", line, re.I):
+                    continue          # an x86 flag named after an "F" register is not a key
+                m = named.search(line)
+                if not m:
+                    continue
+                n = int(m.group(1))
+                if n not in want:
+                    continue
+                lits = [int(x, 16) for x in lit.findall(line)]
+                if not lits or want[n] in lits:
+                    continue
+                out.append(f"WRONG KEY CODE: {os.path.relpath(path, root)}:{lineno} compares "
+                           f"0x{lits[0]:X} for F{n}, but the keymap delivers 0x{want[n]:X} "
+                           f"(include/wubu_keys.h)")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--binary", default=os.path.join(ROOT, "src/hosted/wubu"))
@@ -130,6 +173,10 @@ def main():
             print(f"  known-dead  setting {knob:22s} no consumer  ({allow['knobs_without_consumer'][knob]})")
             continue
         findings.append(f"KNOB WITHOUT CONSUMER: settings field '{knob}' is serialised but read by no code outside wubu_settings*.c.")
+
+    # -- 3. function keys compared against codes the keymap never produces ----
+    for f in fkey_literal_findings():
+        findings.append(f)
 
     for f in findings:
         print("FAIL:", f)

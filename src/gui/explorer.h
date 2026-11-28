@@ -206,6 +206,22 @@ typedef struct {
     bool                used;
 } ExTab;
 
+/* -- Inline rename + properties dialog (explorer_rename.c, explorer_props.c) -----
+ * Both are modal state machines owned by the explorer, not by the renderer: a test drives them
+ * with no window, and the renderer only reads what they hold. */
+typedef struct {
+    bool                active;        /* the name field is open */
+    int                 entry;         /* index into entries[] being renamed */
+    char                buf[256];      /* the name being typed */
+    int                 cursor;        /* byte offset, always on a UTF-8 boundary */
+    bool                select_all;    /* the seed is selected: first keystroke replaces it */
+} ExRenameState;
+
+typedef struct {
+    bool                active;        /* the dialog is open; it swallows every key */
+    int                 entry;         /* index into entries[] */
+} ExPropsState;
+
 typedef struct {
     /* Tabs (Win11 explorer). tab 0..tab_count-1; tab_active is the live one. */
     ExTab               tabs[EX_MAX_TABS];
@@ -270,6 +286,10 @@ typedef struct {
 
     /* File operations */
     ExFileOperation     file_op;
+
+    /* Inline rename field and properties dialog (modal, see explorer_rename.c) */
+    ExRenameState       rename;
+    ExPropsState        props;
 
     /* Context menu */
     int                 menubar_open;   /* index of the open menu bar title, or -1 */
@@ -397,6 +417,22 @@ void explorer_cut(void);
 void explorer_paste(void);
 void explorer_delete(bool permanent);
 void explorer_rename(int idx);
+
+/* -- explorer_rename.c: the inline rename field ---------------------------- */
+void ex_rename_begin(ExExplorerState *ex, int idx);
+void ex_rename_cancel(ExExplorerState *ex);
+bool ex_rename_commit(ExExplorerState *ex);
+bool ex_rename_key(ExExplorerState *ex, uint32_t key);
+void ex_rename_render(ExExplorerState *ex, int x, int y, int w, int h);
+
+/* -- explorer_props.c: the properties dialog ------------------------------- */
+void ex_props_rect(int fb_w, int fb_h, int *x, int *y, int *w, int *h);
+void ex_props_open(ExExplorerState *ex, int idx);
+void ex_props_close(ExExplorerState *ex);
+bool ex_props_key(ExExplorerState *ex, uint32_t key);
+bool ex_props_hit(ExExplorerState *ex, int fb_w, int fb_h, int mx, int my);
+void ex_props_render(ExExplorerState *ex, int ox, int oy, int area_w, int area_h);
+
 void explorer_new_folder(void);
 void explorer_new_file(const char *template_name);
 

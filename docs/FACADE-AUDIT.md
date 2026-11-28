@@ -39,13 +39,38 @@ user-facing knobs that are stored, parsed back, and read by nothing**:
 This is the settings-shaped version of the same lie: the JSON round-trips perfectly, so a gate that
 tests serialisation passes, while the machine behaves exactly as before.
 
-## 3. Actions that pretend (OPEN: SLERM-2043)
+## 3. Actions that pretended (FIXED: SLERM-2043)
 
-- `explorer_rename()` in `src/gui/explorer_ops.c` does not prompt. It renames the selected file to
-  `name_renamed`, with the comment "for now, append _renamed to demonstrate".
-- `explorer_show_properties()` in `src/gui/explorer.c` prints "Properties: name (size)" into the
-  **status bar** and ends with "In real implementation: show modal dialog". There is no dialog.
-- `wubu_settings_get_cursor_size()` returns the literal `24`; the stored preference is ignored.
+- `explorer_rename()` renamed the selected file to `name_renamed` on click ("for now, append
+  _renamed to demonstrate") — destructive: the user asked for an edit and got a suffix. **Now** an
+  inline field (`src/gui/explorer_rename.c`): seeded with the current name and selected, Enter
+  applies exactly what was typed through the guest store's own rename, Esc leaves the file alone,
+  and an empty / duplicate / path-separator name keeps the field open with the reason on screen.
+- `explorer_show_properties()` printed "Properties: name (size)" into the **status bar**. **Now** a
+  real dialog (`src/gui/explorer_props.c`) with type, size, modified, created and the full path,
+  centred in its window at every resolution, dismissed by Enter, Esc or a click.
+- `wubu_settings_get_cursor_size()` still returns the literal `24`; the stored preference is ignored.
+
+### What driving it on a real desktop found (four defects a unit test could not)
+
+1. **F2 was unreachable in the shipped app.** The explorer compared `0xE03B` while
+   `input_scancode_to_key()` delivers the Set-1 code `0x3C`; F3/F4/F5 were equally fictional, and
+   `control_panel_ai/programs/people` used `0xE034` for F5 and `regedit` `0xE035` for F2. Fixed by
+   `include/wubu_keys.h` as the single owner, and `facade_audit` now fails any line that names a
+   function key and compares a literal the keymap never produces.
+2. **The field drew an empty box.** `vbe_ellipsize(text, w, text, cap)` clears its output before
+   measuring its input, so one buffer in and out erased the name. A render assertion (ink 81183 vs
+   9198, failing at 9198 vs 9198) now pins it.
+3. **The dialog was wired into a renderer the product does not use.** `explorer_render()` is the
+   standalone renderer the tests drive; the shipped window paints through `app_explorer_draw()`.
+   The product path now paints dialogs last, and the test drives `app_explorer_draw()` and requires
+   the dialog's rect to CHANGE between frames (0/30820 with the call removed, 1378/30820 with it).
+4. **Dismissing on the click's release closed the dialog the click had just opened.** Modal mouse
+   handling now acts on the press only.
+
+The test double was a facade too: `styxfs_rename()` in `explorer_test_stub.c` answered success
+without moving anything, so a rename test could have passed with no rename. It now renames in the
+guest store. `styxfs_remove()` and `styxfs_open()` remain success-answering stubs.
 
 ## 4. The stub surface, counted
 
@@ -64,10 +89,11 @@ when VBE is absent) and the wrong tool for required features, because the failur
 ## 5. What the gates now enforce
 
 - `test_facade_audit` (`tools/facade_audit.py`) is in the critical-runtime tier. It fails for a
-  dead launcher, for a knob without a consumer, and for a **stale allowlist entry** — an excuse that
-  starts passing is itself a failure, so the list can only shrink.
+  dead launcher, for a knob without a consumer, for a **function key compared against a code the
+  keymap never produces**, and for a **stale allowlist entry** — an excuse that starts passing is
+  itself a failure, so the list can only shrink.
 - Mutation-proven: deleting an allowlisted knob fails as a new finding; listing a live launcher
-  (Notepad) as dead fails as stale.
+  (Notepad) as dead fails as stale; restoring `0xE034` for F5 fails as a wrong key code.
 
 ## 6. Honest limits of this audit
 

@@ -6,6 +6,7 @@
  * runs once at page init and again only when the user asks (F5), and the page always shows WHEN the last
  * measurement happened, so a stale green cannot be mistaken for a live one.
  */
+#include "wubu_keys.h"
 #include "control_panel.h"
 #include "control_panel_text.h"
 #include "wubu_theme.h"
@@ -53,7 +54,7 @@ static void ai_applet_key(CpApplet *applet, unsigned key, unsigned mods)
     (void)applet; (void)mods;
 
     if (!g_edit.active) {
-        if (key == 0xE034) { ai_measure(); return; }               /* F5 */
+        if (key == WUBU_KEY_F5) { ai_measure(); return; }               /* F5 */
         if (key == 'e' || key == 'E') {                            /* start editing the endpoint */
             memset(&g_edit, 0, sizeof g_edit);
             g_edit.active = 1;

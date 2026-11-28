@@ -1226,6 +1226,8 @@ static void test_resolution_matrix(void) {
     }
 }
 
+#include "explorer_rename_props_test.c"
+
 int main(void) {
     printf("╔══════════════════════════════════════════════════════════╗\n");
     printf("║  explorer Test Suite                              ║\n");
@@ -1260,6 +1262,9 @@ int main(void) {
     test_ctx_menu_rows();
     test_library();
     test_menubar();
+    test_inline_rename();
+    test_properties_dialog();
+    test_modal_key_dispatch();
 
     printf("\n╔══════════════════════════════════════════════════════════╗\n");
     printf("║  Results: %d passed, %d failed                          ║\n", tests_passed, tests_failed);

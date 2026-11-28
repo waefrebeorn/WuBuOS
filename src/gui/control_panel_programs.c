@@ -8,6 +8,7 @@
  * Rows, like the other pages: how many packages, then each one with its version, then the root so a user
  * can find the directory they are installing into. F5 re-reads.
  */
+#include "wubu_keys.h"
 #include "control_panel.h"
 #include "control_panel_text.h"
 #include "wubu_theme.h"
@@ -34,7 +35,7 @@ static void programs_applet_init(CpApplet *applet)
 static void programs_applet_key(CpApplet *applet, unsigned key, unsigned mods)
 {
     (void)applet; (void)mods;
-    if (key == 0xE034) programs_reload();          /* F5 */
+    if (key == WUBU_KEY_F5) programs_reload();          /* F5 */
 }
 
 static void programs_render(CpApplet *applet, uint32_t *fb,

@@ -634,14 +634,14 @@
   {
    "n": 2043,
    "id": "SLERM-2043",
-   "status": "OPEN",
+   "status": "DONE",
    "replaces": "Rename and Properties that act without asking",
    "title": "Real rename prompt and a real properties dialog",
-   "module": "src/gui/explorer_ops.c + src/gui/explorer.c",
+   "module": "src/gui/explorer_rename.c",
    "oracle": "test_explorer drives the dialog: the typed name is applied, Esc cancels, and the file keeps its name when cancelled",
-   "criterion": "Rename opens an editable name field seeded with the current name and applies exactly what the user typed; Properties opens a dismissable dialog with the entry's name, size, type and path instead of writing to the status bar.",
+   "criterion": "Rename opens an editable field seeded with the current name and applies exactly what the user typed; Properties opens a dismissable dialog with the entry's name, type, size, timestamps and path instead of writing to the status bar.",
    "why": "Renaming to name_renamed on click is destructive: the user asked for an edit and got a suffix. A status line reading 'Properties: x (4 KB)' is not a properties dialog.",
-   "evidence": "explorer_ops.c:193 'for now, append _renamed to demonstrate'; explorer.c:575 'In real implementation: show modal dialog'",
+   "evidence": "src/gui/explorer_rename.c (field, keys, commit via guest_file_rename) + src/gui/explorer_props.c (dialog, geometry, paint). test_explorer 362 checks: Enter renames in the guest store, Esc leaves the file, duplicate/empty/separator names keep the field open with a reason, the field PAINTS its seed (mutation: 9198 vs 81183 ink), and the PRODUCT draw path changes the dialog rect (mutation: 0/30820 vs 1378/30820). Verified on X11: hello.wubu -> readme.txt by F2+Enter.",
    "gate": "test_explorer"
   }
  ]

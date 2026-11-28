@@ -8,6 +8,7 @@
  * Read-only by design: this surface lists, it does not pretend to be a full editor. F5 reloads, so an
  * external edit shows up without restarting the panel.
  */
+#include "wubu_keys.h"
 #include "control_panel.h"
 #include "control_panel_text.h"
 #include "wubu_theme.h"
@@ -50,7 +51,7 @@ static void people_applet_key(CpApplet *applet, unsigned key, unsigned mods)
 {
     (void)applet; (void)mods;
 
-    if (key == 0xE034) { people_reload(); return; }      /* F5 */
+    if (key == WUBU_KEY_F5) { people_reload(); return; }      /* F5 */
 
     if (!g_edit.active) {
         if (key == 'n' || key == 'N') {

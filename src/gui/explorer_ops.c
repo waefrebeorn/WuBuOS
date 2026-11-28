@@ -186,30 +186,9 @@ void explorer_delete(bool permanent) {
 }
 
 void explorer_rename(int idx) {
-    if (idx < 0 || idx >= g_explorer.entry_count) return;
-    ExEntry *entry = &g_explorer.entries[idx];
-    if (entry->hidden && !g_explorer.show_hidden) return;
-
-    /* Rename using an inline edit - for now, append _renamed to demonstrate */
-    char new_path[EX_MAX_PATH];
-    const char *old_name = entry->name;
-    const char *dot = strrchr(old_name, '.');
-    
-    if (dot) {
-        snprintf(new_path, sizeof(new_path), "%s/%.*s_renamed%s", 
-                 g_explorer.current_path, (int)(dot - old_name), old_name, dot);
-    } else {
-        snprintf(new_path, sizeof(new_path), "%s/%s_renamed", g_explorer.current_path, old_name);
-    }
-    
-    if (rename(entry->full_path, new_path) == 0) {
-        explorer_refresh();
-        WUBU_SNPRINTF(g_explorer.status_text, sizeof(g_explorer.status_text),
-                 "Renamed: %s", old_name);
-    } else {
-        WUBU_SNPRINTF(g_explorer.status_text, sizeof(g_explorer.status_text),
-                 "Rename failed: %s", strerror(errno));
-    }
+    /* Opens the inline field. The rename itself is ex_rename_commit(), on Enter. The old body
+     * renamed to "name_renamed" on click, which is destructive: the user asked for an edit. */
+    ex_rename_begin(&g_explorer, idx);
 }
 
 void explorer_new_folder(void) {
