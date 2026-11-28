@@ -11,6 +11,7 @@
  */
 #include "explorer_internal.h"
 #include "wubu_tokens.h"
+#include "wubu_keys.h"
 #include "../apps/guest_file.h"
 
 #include <errno.h>
@@ -153,8 +154,8 @@ static void ex_rename_insert(ExExplorerState *ex, int ch) {
 bool ex_rename_key(ExExplorerState *ex, uint32_t key) {
     if (!ex || !ex->rename.active) return false;
     if (key == '\r' || key == '\n' || key == 0xE01C) { ex_rename_commit(ex); return true; }
-    if (key == 27 || key == 0xE001) { ex_rename_cancel(ex); return true; }
-    if (key == 8 || key == 0xE04800) { ex_rename_backspace(ex); return true; }
+    if (key == WUBU_KEY_ESCAPE) { ex_rename_cancel(ex); return true; }
+    if (key == WUBU_KEY_BACKSPACE) { ex_rename_backspace(ex); return true; }
     if (key >= 32 && key < 127) { ex_rename_insert(ex, (int)key); return true; }
     return true;
 }
@@ -165,13 +166,8 @@ bool ex_rename_key(ExExplorerState *ex, uint32_t key) {
 void ex_rename_render(ExExplorerState *ex, int x, int y, int w, int h) {
     if (!ex || !ex->rename.active) return;
     vbe_fill_rect_rounded(x, y, w, h, WUBU_METRIC_RADIUS_CONTROL, tc()->win_face);
-    /* 1 px border in the accent colour: the field must read as editable, not as a selected row.
-     * Four 1-px fills, because vbe has no outline primitive and inventing one here would be a
-     * second owner for "draw a rectangle". */
-    vbe_fill_rect(x, y, w, 1, tc()->select_bg);
-    vbe_fill_rect(x, y + h - 1, w, 1, tc()->select_bg);
-    vbe_fill_rect(x, y, 1, h, tc()->select_bg);
-    vbe_fill_rect(x + w - 1, y, 1, h, tc()->select_bg);
+    /* Accent border: the field must read as editable, not as a selected row. */
+    vbe_rect(x, y, w, h, tc()->select_bg);
 
     int tx = x + WUBU_SPACE_XS;
     int ty = y + (h - WUBU_FONT_INK_H) / 2;

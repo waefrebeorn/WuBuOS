@@ -11,9 +11,6 @@
  "src/gui/explorer_info.c": {
   "colour": 15
  },
- "src/gui/explorer_input.c": {
-  "colour": 1
- },
  "src/gui/explorer_tree.c": {
   "colour": 3
  },

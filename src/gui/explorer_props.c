@@ -128,6 +128,9 @@ void ex_props_render(ExExplorerState *ex, int ox, int oy, int area_w, int area_h
     int bx = x + w - EX_PROPS_PAD - bw, by = y + h - EX_PROPS_PAD - bh;
     if (by > ry + EX_PROPS_ROW_H) {
         vbe_fill_rect_rounded(bx, by, bw, bh, WUBU_METRIC_RADIUS_CONTROL, tc()->btn_face);
+        /* Outlined with the shell's own rect primitive: a flat fill with no edge reads as a label,
+         * and it is what the flat-control audit exists to find. */
+        vbe_rect(bx, by, bw, bh, tc()->border_dark);
         wubu_label_fit_centered(bx, by + (bh - WUBU_FONT_INK_H) / 2, bw, "OK", tc()->btn_text);
     }
 }

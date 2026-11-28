@@ -637,7 +637,7 @@
    "status": "DONE",
    "replaces": "Rename and Properties that act without asking",
    "title": "Real rename prompt and a real properties dialog",
-   "module": "src/gui/explorer_rename.c",
+   "module": "src/gui/explorer.c",
    "oracle": "test_explorer drives the dialog: the typed name is applied, Esc cancels, and the file keeps its name when cancelled",
    "criterion": "Rename opens an editable field seeded with the current name and applies exactly what the user typed; Properties opens a dismissable dialog with the entry's name, type, size, timestamps and path instead of writing to the status bar.",
    "why": "Renaming to name_renamed on click is destructive: the user asked for an edit and got a suffix. A status line reading 'Properties: x (4 KB)' is not a properties dialog.",

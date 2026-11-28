@@ -3233,11 +3233,6 @@ test_link_line_audit:
 test_facade_audit:
 	python3 tools/facade_audit.py --binary src/hosted/wubu
 
-# SLERM-2043's gate: the inline rename field and the properties dialog are driven inside the
-# explorer suite, because both need the explorer's live state (entries, selection, guest store).
-# This alias names that gate by the module the goal owns instead of copying the 40-source recipe.
-test_explorer_rename: test_explorer
-
 # The label fitter: a deterministic metric, so the arithmetic of "shorten what does not fit" is
 # checked exactly instead of through the baked face.
 test_wubu_widgets: src/gui/wubu_widgets_test.c src/gui/wubu_widgets.c
