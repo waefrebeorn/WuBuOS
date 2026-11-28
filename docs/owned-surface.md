@@ -7,8 +7,8 @@ linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
 - product source modules: 4330
-- OWNED (appear in a test target recipe): 967
-- VENDORED / unproven (no test-target recipe reference): 3363
+- OWNED (appear in a test target recipe): 968
+- VENDORED / unproven (no test-target recipe reference): 3362
 
 ## OWNED modules (tested)
 
@@ -345,7 +345,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_9psrv.c`  -- tests: test_9psrv
 - `wubu_abi.c`  -- tests: test_kernel_abi;test_kernel_abi
 - `wubu_accel.c`  -- tests: test_hw_accel
-- `wubu_account.c`  -- tests: test_account;test_first_run;test_greeter
+- `wubu_account.c`  -- tests: test_wubu_account;test_first_run;test_greeter
 - `wubu_action_icons.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
 - `wubu_adreno600.c`  -- tests: test_hw_adreno600
 - `wubu_adreno700.c`  -- tests: test_hw_adreno700
@@ -784,7 +784,8 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_psych.c`  -- tests: test_psych;test_bonzi_study;test_tandem
 - `wubu_ptp.c`  -- tests: test_hw_ptp
 - `wubu_ptp_sync.c`  -- tests: test_hw_ptp_sync
-- `wubu_pwcrypt.c`  -- tests: test_pwcrypt;test_account;test_first_run;test_greeter
+- `wubu_pwcrypt.c`  -- tests: test_pwcrypt;test_wubu_account;test_first_run;test_greeter
+- `wubu_pwpolicy.c`  -- tests: test_wubu_account;test_first_run;test_greeter
 - `wubu_qos.c`  -- tests: test_hw_qos
 - `wubu_quadro.c`  -- tests: test_hw_quadro
 - `wubu_radeon_5000.c`  -- tests: test_hw_radeon_5000
@@ -4091,7 +4092,6 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_prover.c`
 - `wubu_prover2.c`
 - `wubu_proxy_route.c`
-- `wubu_pwpolicy.c`
 - `wubu_q4k_m.c`
 - `wubu_q8.c`
 - `wubu_quant_selector.c`
