@@ -7,8 +7,8 @@ linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
 - product source modules: 4352
-- OWNED (appear in a test target recipe): 977
-- VENDORED / unproven (no test-target recipe reference): 3375
+- OWNED (appear in a test target recipe): 979
+- VENDORED / unproven (no test-target recipe reference): 3373
 
 ## OWNED modules (tested)
 
@@ -330,6 +330,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wm_content.c`  -- tests: test_apps_weak;test_apps
 - `wm_ctxmenu.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
 - `wm_ctxmenu_engine.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
+- `wm_damage.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
 - `wm_icon_glyphs.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
 - `wm_icon_registry.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
 - `wm_icons.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
@@ -345,6 +346,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wm_test_stub.c`  -- tests: test_holyd;test_holyd_agi;test_wm;test_ui
 - `wm_toast.c`  -- tests: test_toast
 - `wm_tray_world.c`  -- tests: test_tray_world
+- `wm_wallpaper.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
 - `wm_window.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
 - `wm_window_state.c`  -- tests: test_wm_snap;test_wm;test_ui;test_calc
 - `wubu_6502_interp.c`  -- tests: test_drivers;test_isa_driver;test_mir_opt;test_gauntlet
@@ -3672,11 +3674,9 @@ the kernel/driver build or nowhere in the test recipes).
 - `windows_process.c`
 - `windows_screenshot.c`
 - `wm_cursor.c`
-- `wm_damage.c`
 - `wm_frame_live.c`
 - `wm_frame_policy.c`
 - `wm_systray_test_stub.c`
-- `wm_wallpaper.c`
 - `woff.c`
 - `word_doc.c`
 - `word_spell.c`
