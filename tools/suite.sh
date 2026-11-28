@@ -28,7 +28,10 @@ fi
 echo $$ > "$LOCK"
 trap 'rm -f "$LOCK"' EXIT INT TERM
 echo "suite started (pid $$), log -> $LOG"
-time make -k -j24 test > "$LOG" 2>&1
+# Job count is a knob. This box is a shared laptop: -j24 on the full suite pins every core at 100%
+# and takes the package past 95 C (measured 96 C at -j24, 67 C at -j6). The default stays 24 so the
+# gate is unchanged, but WUBU_SUITE_JOBS=6 keeps the machine usable while it runs.
+time make -k -j"${WUBU_SUITE_JOBS:-24}" test > "$LOG" 2>&1
 rc=$?
 echo "MAKE_RC=$rc"
 tail -2 "$LOG"
