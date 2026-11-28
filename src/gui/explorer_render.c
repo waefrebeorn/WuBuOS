@@ -58,14 +58,16 @@ void ex_render_breadcrumbs(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h
     vbe_fill_rect(x, y, w, ex_breadcrumb_h(), tc()->win_face);
     vbe_hline(x, x + w, y + ex_breadcrumb_h() - 1, tc()->border_dark);
 
-    int seg_x = x + 10;
+    int seg_x = x + WUBU_SPACE_SM;
     for (int i = 0; i < ex->breadcrumb_count; i++) {
-        int seg_w = vbe_text_width(ex->breadcrumb_segments[i], 1) + 12;
+        /* Padding, not cramping: the label used to sit 6 px from the chip's edge, which read as text
+         * squeezed into a block. */
+        int seg_w = vbe_text_width(ex->breadcrumb_segments[i], 1) + 2 * WUBU_SPACE_SM;
         bool is_last = (i == ex->breadcrumb_count - 1);
 
         vbe_fill_rect(seg_x, y + 2, seg_w, ex_breadcrumb_h() - 4, is_last ? tc()->select_bg : tc()->btn_face);
         vbe_rect_rounded(seg_x, y + 2, seg_w, ex_breadcrumb_h() - 4, 3, is_last ? tc()->border_dark : tc()->border_light);
-        vbe_draw_text(seg_x + 6, y + (ex_breadcrumb_h() - 8) / 2, ex->breadcrumb_segments[i], tc()->body_text, 1);
+        vbe_draw_text(seg_x + WUBU_SPACE_SM, y + (ex_breadcrumb_h() - 8) / 2, ex->breadcrumb_segments[i], tc()->body_text, 1);
 
         seg_x += seg_w + 4;
 
@@ -83,15 +85,23 @@ void ex_render_preview(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, in
 
     if (!ex->preview_visible) return;
 
-    vbe_fill_rect(x, y, w, h, tc()->win_face);
-    vbe_vline(x, y, y + h, tc()->border_dark);
+    /* An INSET CARD, not a slab. Edge-to-edge win_face plus a full-width title-coloured header made the
+     * pane read as one big empty block; a margin and a hairline give it edges the eye can rest on. */
+    /* FRAMED, not filled. A fill in a colour that differs from the pane reads as a slab, and a fill
+     * in the SAME colour is invisible; an outline plus a header rule defines a card in ANY palette,
+     * which matters because the colour tokens differ per theme. */
+    vbe_rect_rounded(x + WUBU_SPACE_XS, y + WUBU_SPACE_XS,
+                     w - 2 * WUBU_SPACE_XS, h - 2 * WUBU_SPACE_XS,
+                     WUBU_METRIC_RADIUS_CONTROL, tc()->border_face);
 
-    /* Preview header */
-    vbe_fill_rect(x, y, w, ex_title_h(), tc()->win_title_inactive);
-    vbe_draw_text(x + 8, y + (ex_title_h() - 8) / 2, "Preview", tc()->body_text, 1);
+    /* Header: a label with a rule under it, not a filled band. */
+    vbe_draw_text(x + WUBU_SPACE_SM, y + WUBU_SPACE_SM + (ex_title_h() - 8) / 2,
+                  "Preview", tc()->body_text, 1);
+    vbe_hline(x + WUBU_SPACE_SM, x + w - WUBU_SPACE_SM,
+              y + WUBU_SPACE_SM + ex_title_h(), tc()->border_dark);
 
-    int content_y = y + ex_title_h() + 4;
-    int content_h = h - ex_title_h() - 4;
+    int content_y = y + WUBU_SPACE_SM + ex_title_h() + WUBU_SPACE_XS;
+    int content_h = h - WUBU_SPACE_SM - ex_title_h() - WUBU_SPACE_XS;
 
     if (ex->preview.type == EX_PREVIEW_NONE) {
         vbe_draw_text(x + 10, content_y + 10, "Select a file to preview", tc()->body_text_ina, 1);
@@ -335,9 +345,9 @@ void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
         int col_x = x;
         for (int d = 0; d < ndisp; d++) {
             int i = disp_idx[d];
-            vbe_fill_rect(col_x, y, disp_w[d], ex_title_h(), tc()->win_title_inactive);
-            vbe_3d_raised_colors(col_x, y, disp_w[d], ex_title_h(),
-                                tc()->border_light, tc()->border_face, tc()->border_dark, tc()->border_darkest);
+            /* A quiet header band with one rule, not a raised 3-D block per column: the columns are a
+             * table, and the previous treatment made each header cell look like a button. */
+            vbe_fill_rect(col_x, y, disp_w[d], ex_title_h(), tc()->win_face);
             draw_in_column(col_x + 6, y + (ex_title_h() - 8) / 2, ex->columns[i].name, disp_w[d], tc()->body_text);
             col_x += disp_w[d];
             vbe_vline(col_x - 1, y, y + h, tc()->border_dark);
@@ -361,14 +371,24 @@ void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
             ExEntry *entry = &ex->entries[i];
             if (entry->hidden && !ex->show_hidden) continue;
 
+            /* The selection is ONE inset, rounded bar for the whole row. Drawn per column it met at
+             * hard edges and read as a slab of blue across the whole window -- the "big ugly block". */
+            if (entry->is_selected || i == ex->focus_idx) {
+                int row_w = 0;
+                for (int d2 = 0; d2 < ndisp; d2++) row_w += disp_w[d2];
+                int hx = x + WUBU_SPACE_XS, hw = row_w - 2 * WUBU_SPACE_XS;
+                vbe_fill_rect_rounded(hx, row_y + 1, hw, row_h - 2,
+                                      WUBU_METRIC_RADIUS_CONTROL, tc()->startmenu_hover);
+                /* A 3 px accent bar marks the selection without flooding the row: the old full-bleed
+                 * select_bg bar was the "big ugly block". */
+                vbe_fill_rect_rounded(hx, row_y + 1, WUBU_SPACE_2XS + 1, row_h - 2,
+                                      WUBU_METRIC_RADIUS_CONTROL, tc()->select_bg);
+            }
+
             int col_x2 = x;
             for (int d = 0; d < ndisp; d++) {
                 int c = disp_idx[d];
                 int col_w = disp_w[d];
-
-                if (entry->is_selected || i == ex->focus_idx) {
-                    vbe_fill_rect(col_x2, row_y, col_w, row_h, tc()->select_bg);
-                }
 
                 if (c == 0) { /* Name with the TYPE's icon */
                     /* A glyph per file type, not a tinted square: every row used to be
