@@ -231,3 +231,23 @@ and 1899 px in a 143 px band, at the same two damage origins every run (window p
 top of the screen, damage beginning at y=-57 and y=-32). The band lies INSIDE the damage rect, so it
 is the "painted less than you damaged" direction, not the escaping one. That is the remaining defect
 and it is why the path is still opt-in: 0.2% wrong is still wrong.
+
+## The oracle was measuring its own double blend (fixed)
+
+Before blaming the renderer, check the instrument. `hosted_verify_region_inside()` composed the full
+scene on top of the ALREADY REPAINTED frame, so every translucent pixel counted twice and the
+elevation shadow was reported as a defect. The colour sample named it: greys one gradient step
+apart (**0x191919 vs 0x292929**), a band below the window, 1 frame in 1499. The reference must start
+from the same base the repaint started from -- the pre-repaint snapshot the escape oracle already
+keeps -- and with no snapshot there is no verdict at all, rather than a guessed one.
+
+Two methods earned their keep here and are now standard:
+
+- `WUBU_WINDOW_AT=x,y` pins a window at an exact position, so a defect seen once in fifteen hundred
+  frames becomes reproducible on demand. A 1-in-1499 bug is not debuggable by waiting.
+- the mismatch print includes the COLOURS at the first differing pixels. A mask says where; a colour
+  says which painter (wallpaper, translucent shadow, chrome).
+
+Residual after the fix: a ~31 px band at the window's bottom edge spanning the damage width
+(`bbox 168,808..1259,839`, `SHADOW_BLUR` is 32) at some window positions, 0 at others -- still
+shadow-shaped, still inside the damage rect, still the reason the path is opt-in.

@@ -118,7 +118,14 @@ void hosted_verify_region_inside(uint32_t *target, int tw, int th, const int rec
     static uint32_t *inside_scratch;
     if (!inside_scratch) inside_scratch = malloc((size_t)tw * (size_t)th * 4u);
     if (!inside_scratch) return;
-    memcpy(inside_scratch, target, (size_t)tw * (size_t)th * 4u);
+    /* The reference must start from the SAME base the repaint started from, not from the repainted
+     * result: translucent paint (the elevation shadow) composites differently over a frame that
+     * already contains it, so a full compose on top of the finished repaint double-blends and the
+     * oracle reports the shadow as a defect (measured: greys differing by 0x10 -- 0x191919 vs
+     * 0x292929 -- over a band below the window, 1 frame in 1499). */
+    if (!g_region_before) return;   /* no pre-repaint base means no honest reference; do not guess */
+    const uint32_t *base = g_region_before;
+    memcpy(inside_scratch, base, (size_t)tw * (size_t)th * 4u);
     wm_render_set_cursor_draw(false);
     wm_render_set_buddy_draw(false);
     vbe_set_render_target(inside_scratch, tw, th);
@@ -146,6 +153,17 @@ void hosted_verify_region_inside(uint32_t *target, int tw, int th, const int rec
         fprintf(stderr, "[verify] damage rect %d,%d %dx%d differs from a full compose: %ld px"
                 " -> bbox %d,%d..%d,%d\n", rect[0], rect[1], rect[2], rect[3], bad,
                 bx0, by0, bx1, by1);
+        /* The COLOURS name the painter faster than a mask does: one number per pixel says whether
+         * the missing thing is the wallpaper, the shadow (dark, translucent) or chrome. */
+        int shown = 0;
+        for (int y = y0; y < y1 && shown < 6; y++)
+            for (int x = x0; x < x1 && shown < 6; x++) {
+                size_t o = (size_t)y * (size_t)tw + (size_t)x;
+                if (inside_scratch[o] == target[o]) continue;
+                fprintf(stderr, "[verify]   px %d,%d: repaint=%06x full=%06x\n", x, y,
+                        target[o] & 0xFFFFFFu, inside_scratch[o] & 0xFFFFFFu);
+                shown++;
+            }
         /* The same mask trick as the escape oracle: WHITE = pixels a full compose paints but the
          * scissored repaint did not (or painted differently). Naming the band from a screenshot is
          * guessing; this is the measurement. Dump once, into WUBU_VERIFY_DUMP_INSIDE. */

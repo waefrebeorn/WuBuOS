@@ -24,6 +24,22 @@ void hosted_move_probe(void) {
     /* The value is the cadence in frames: 100 (the default) nudges once every 100 frames, which
      * exercises the move path; 1 moves on every frame, i.e. a drag. Without a knob a 50-move gate
      * takes eleven minutes at desktop frame rates, so nobody runs it. */
+    /* WUBU_WINDOW_AT=x,y pins a window at an exact position, once. A defect that shows up in one
+     * frame of fifteen hundred is not debuggable by waiting for it; it is debuggable when the state
+     * that produces it can be asked for by name. */
+    {
+        static bool placed;
+        const char *at = getenv("WUBU_WINDOW_AT");
+        if (at && *at && !placed) {
+            placed = true;
+            int wx = 0, wy = 0;
+            if (sscanf(at, "%d,%d", &wx, &wy) == 2) {
+                wm_move_window_to(1, wx, wy);
+                hosted_mark_scene_input();
+            }
+            return;
+        }
+    }
     long every = strtol(mp, NULL, 10);
     if (every < 1) every = 100;
     if (++frame_no % every) return;
