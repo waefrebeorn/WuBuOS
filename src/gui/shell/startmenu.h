@@ -68,6 +68,9 @@ int  startmenu_is_open(void);
 void startmenu_logo_rect(int *x, int *y, int *w, int *h);
 void startmenu_toggle(void);
 void startmenu_open(void);
+
+/* Record a launched program in the Recommended list (MRU, deduped, capped). */
+void startmenu_note_recent(const char *name);
 void startmenu_close(void);
 
 /* -- Rendering --------------------------------------------------- */

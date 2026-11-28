@@ -107,6 +107,33 @@ SmSearchState g_search = {0};
 SmProgramEntry g_recent[DOSGUI_MAX_RECENT] = {0};
 int g_recent_count = 0;
 
+/* Recent programs. MEASURED DEFECT, seen on screen: g_recent_count was initialised to 0 and NEVER
+ * incremented anywhere in the tree, so "Recommended" could only ever render as an empty box under a
+ * heading -- dead UI that reads as broken. This is the writer: most-recent-first, deduped by name,
+ * capped at DOSGUI_MAX_RECENT. */
+void startmenu_note_recent(const char *name) {
+    if (!name || !*name) return;
+    int n = g_recent_count;
+    if (n > DOSGUI_MAX_RECENT) n = DOSGUI_MAX_RECENT;
+
+    int found = -1;
+    for (int i = 0; i < n; i++) {
+        if (strncmp(g_recent[i].name, name, sizeof g_recent[i].name - 1) == 0) { found = i; break; }
+    }
+    if (found >= 0) {                       /* move an existing entry to the front, don't duplicate */
+        for (int i = found; i + 1 < n; i++) g_recent[i] = g_recent[i + 1];
+        n--;
+    }
+    if (n >= DOSGUI_MAX_RECENT) n = DOSGUI_MAX_RECENT - 1;
+    for (int i = n; i > 0; i--) g_recent[i] = g_recent[i - 1];
+
+    memset(&g_recent[0], 0, sizeof g_recent[0]);
+    snprintf(g_recent[0].name, sizeof g_recent[0].name, "%s", name);
+    g_recent[0].last_run++;
+    g_recent[0].run_count = 1;
+    g_recent_count = n + 1;
+}
+
 SmTreeNode g_tree_nodes[32] = {0};
 SmTreeNode g_tree_root = {0};
 int g_tree_node_count = 0;
@@ -440,10 +467,12 @@ static void startmenu_render_win11(uint32_t *fb, int fb_w, int fb_h) {
                       d->name, c->startmenu_text, 1);
     }
 
-    /* Recommended: recent programs, two columns. */
+    /* Recommended: recent programs, two columns. The heading is drawn ONLY when there is something
+     * under it: an empty "Recommended" is indistinguishable from a broken panel. */
+    int n = g_recent_count < 6 ? g_recent_count : 6;
+    if (n > 0) {
     vbe_draw_text(L.px + WUBU_SPACE_LG, L.rec_label_y, "Recommended",
                   c->startmenu_text, 1);
-    int n = g_recent_count < 6 ? g_recent_count : 6;
     for (int i = 0; i < n; i++) {
         int col = i % L.rec_cols, row = i / L.rec_cols;
         int ix = L.rec_x + col * (L.rec_item_w + WUBU_SPACE_SM);
@@ -455,6 +484,7 @@ static void startmenu_render_win11(uint32_t *fb, int fb_w, int fb_h) {
         vbe_draw_text(ix + WUBU_SPACE_SM, iy + WUBU_SPACE_LG, g_recent[i].name,
                       c->startmenu_text, 1);
     }
+    }   /* n > 0 */
     }   /* !searching */
 
     /* Footer: user chip + power. */

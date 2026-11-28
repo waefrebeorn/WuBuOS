@@ -185,7 +185,56 @@ static void test_registry_apps_reach_the_start_menu(void) {
     PASS();
 }
 
+
+/* The Recommended list had NO writer: g_recent_count was 0 forever. These checks are about the
+ * mechanism, not the rendering -- an empty list that renders perfectly is still dead UI. */
+static void test_recent_writer(void) {
+    TEST("recent: a launch is recorded");
+    g_recent_count = 0;
+    startmenu_note_recent("Calculator");
+    CHECK(g_recent_count == 1, "one recent after one launch");
+    CHECK(strcmp(g_recent[0].name, "Calculator") == 0, "the launched app is first");
+    PASS();
+
+    TEST("recent: the same app is not duplicated");
+    startmenu_note_recent("Calculator");
+    CHECK(g_recent_count == 1, "dedupe by name");
+    PASS();
+
+    TEST("recent: most recent comes first");
+    startmenu_note_recent("Notes");
+    CHECK(g_recent_count == 2 && strcmp(g_recent[0].name, "Notes") == 0, "MRU order");
+    CHECK(strcmp(g_recent[1].name, "Calculator") == 0, "the older entry moves down");
+    PASS();
+
+    TEST("recent: relaunching an old app moves it to the front");
+    startmenu_note_recent("Calculator");
+    CHECK(g_recent_count == 2 && strcmp(g_recent[0].name, "Calculator") == 0, "moved to front");
+    PASS();
+
+    TEST("recent: empty and null names are ignored");
+    int before = g_recent_count;
+    startmenu_note_recent(NULL);
+    startmenu_note_recent("");
+    CHECK(g_recent_count == before, "nothing recorded");
+    PASS();
+
+    TEST("recent: the list is capped and keeps the newest");
+    g_recent_count = 0;
+    char name[32];
+    for (int i = 0; i < DOSGUI_MAX_RECENT + 4; i++) {
+        snprintf(name, sizeof name, "App%d", i);
+        startmenu_note_recent(name);
+    }
+    CHECK(g_recent_count == DOSGUI_MAX_RECENT, "capped at DOSGUI_MAX_RECENT");
+    snprintf(name, sizeof name, "App%d", DOSGUI_MAX_RECENT + 3);
+    CHECK(strcmp(g_recent[0].name, name) == 0, "newest is first");
+    CHECK(strcmp(g_recent[DOSGUI_MAX_RECENT - 1].name, "App4") == 0, "oldest kept is App4");
+    PASS();
+}
+
 int main(void) {
+    test_recent_writer();
     printf("+========================================================+\n");
     printf("|  WuBuOS DosGui Start Menu Test Suite (Cell 402)        |\n");
     printf("+========================================================+\n\n");

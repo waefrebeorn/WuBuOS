@@ -265,6 +265,7 @@ void desktop_launch_exec(const char *exec) {
 }
 
 void launch_app(const char *name) {
+    startmenu_note_recent(name);   /* the Recommended list had no writer at all */
     /* Daemon panel windows */
     if (strcmp(name, "Container Manager") == 0) {
         archd_tray_click();
