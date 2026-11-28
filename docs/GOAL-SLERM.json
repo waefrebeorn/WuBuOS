@@ -1,7 +1,7 @@
 {
  "note": "Gap-slerm backlog. Kept OUT of wubuwizard/docs/GOALS-1000.json so the exactly-1000 / 16-domain invariant survives. Every vendored mechanism in third_party/tiny MUST have exactly one goal here, and a goal may only be marked DONE when its gate target exists and passes.",
  "policy": "Every small gap filled is a slerm goal. A vendored file is a SCAFFOLD and a test oracle; it never ships in the product. The end state is own C11 for every mechanism.",
- "next_n": 2045,
+ "next_n": 2046,
  "goals": [
   {
    "n": 2001,
@@ -19,7 +19,8 @@
     "archive",
     "office",
     "files"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2002,
@@ -36,7 +37,8 @@
    "fills": [
     "media",
     "files"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2003,
@@ -53,7 +55,8 @@
    "fills": [
     "a11y",
     "aesthetics"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2004,
@@ -69,7 +72,8 @@
    "licence": "MIT",
    "fills": [
     "media"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2005,
@@ -85,7 +89,8 @@
    "licence": "public domain / MIT",
    "fills": [
     "media"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2006,
@@ -101,7 +106,8 @@
    "licence": "public domain / MIT-0",
    "fills": [
     "media"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2007,
@@ -118,7 +124,8 @@
    "fills": [
     "media"
    ],
-   "progress": "STAGE 1 DONE (frame layer): wubu_mp3_info walks every frame (MPEG-1/2/2.5, Layer III), skips ID3v2 (syncsafe length + footer), detects Xing/Info, and reports version/rate/layout/bitrate/frames/duration. Oracle is ffmpeg-encoded, ffprobe-decoded fixtures: frame counts within 1 (gapless trimming), durations within 1 ms, 37 checks 0 failed. Mutation-proven twice (MPEG-1 frame length for all versions -> MPEG-2 duration 522 vs 1071 ms; ID3v2 not skipped -> tagged case fails). ONE CONTRACT DISTINCTION THE ORACLE FORCED: the Xing/Info frame is a tag with a valid header -- it counts as an MPEG frame but carries no audio, so `frames` and `audio_frames` are separate and duration uses the latter; without that split our durations were 26 ms long. REACHABLE: the explorer preview describes an MP3 as 'MP3 44100 Hz stereo, 1.04 s' via wubu_preview_mp3_summary (unit-tested in test_wubu_preview_decode, 6 checks). STAGE 2 OPEN: Huffman, requantisation, reordering, stereo processing, alias reduction, IMDCT and polyphase synthesis -- no samples decode yet and the header says so. STAGE 2a DONE (side information): wubu_mp3_side_info parses main_data_begin, scfsi, and every granule/channel field for MPEG-1 and MPEG-2, with wubu_mp3_frame_header exposing per-frame length. 43 checks 0 failed over 181 frames. TWO FINDINGS THE ORACLE FORCED: (1) the published MPEG-2 side info sizes (9/17 bytes) are ROUNDED DOWN -- the real counts are 73 and 138 bits, so main data starts mid-byte and asserting bytes*8 failed every MPEG-2 frame; side_info_bits now carries the derived exact count (136/256 MPEG-1, 73/138 MPEG-2) and all 181 frames land on it exactly. (2) A frame's granule bits may CONTINUE into following frames' main data -- that is what the reservoir is for -- so a per-frame 'does it fit' test is not an invariant; my first version asserted it and flagged three healthy MPEG-2 frames. The honest bound is global: granule bits <= main-data bits (measured 334757 <= 424048, 78.9%). Mutation-proven twice: 4-bit scalefac_compress -> 18 frames miss; MPEG-1 scfsi width used for MPEG-2 -> 13 miss. STAGE 2b OPEN: Huffman tables, requantisation, reordering, stereo processing, alias reduction, IMDCT, polyphase synthesis. STAGE 2b DATA SOURCING RESOLVED (2026-11-28): four routes checked. (1) The ISO 11172-3 PDF on the ossrs mirror is a partial 'title page provided by ISO': the syntax is present (Huffmancodebits, hcod[x][y]) but the numeric Table B.7 pages are missing, so pdftotext extracts nothing usable. (2) ISO 13818-3 full text references Table B.7 and never reproduces it. (3) oxideav_mp3 (MIT) has the raw (len, code) tuple form but its table module is not served by docs.rs, so the data is unreachable. (4) PDMP3 (Krister Lagerstrom / technosaurus) is PUBLIC DOMAIN (Unlicense) with a complete packed set. DECISION: vendor PDMP3's blob as DATA with provenance and a pinned digest, and write our own walker over its documented format: a leaf when the high byte of the entry is zero (x from the high nibble, y from the low nibble); otherwise high byte = left link and low byte = right link, values of 250 or more chaining; linbits escape when x or y is 15 then a sign bit; count1 tables are quadruples packed into y with one sign bit per non-zero value. PD data plus our code keeps the decoder's shape ours. STAGE 2b HUFFMAN DECODE LANDED: wubu_mp3_huff.c decodes scalefactors + big_values + count1 for MPEG-1 and refuses MPEG-2/2.5 (their band tables are ISO 13818-3 and are not in the decoder; guessing would produce plausible nonsense). 81 checks 0 failed. THREE BUGS THE GATE FOUND, two of them in code I had already called done: (1) the scalefactor-band data needed the spec's block-type-dependent DEFAULTS -- region0_count is 7 for block types 01/11 and 8 for 10, not 8 always, and short blocks start region 1 at 36 lines, not band[9]=44; (2) mixed blocks read short scalefactors for 3 windows, not 2. And three checks of MINE were wrong on good data: used==declared is unattainable because part2_3_length may cut the last count1 code (the reference discards that partial code); a +/-19-bit bound on the leftover was invented (the count1 region stops at 576 VALUES while the declared length can describe more bits, so the tail is padding); only a negative leftover is a defect. The gate's real teeth are a MEASURED FLOOR on granules that decode to exactly the declared length (50/59/75/69 of 78/84/78/78, may only rise) -- needed because a shifted codebook tree still walks to valid leaves and passed 77/0 until the floor existed. HONEST LIMIT: bit accounting cannot prove values are right (correct lengths with inverted signs would pass); PCM vs ffmpeg needs requantisation + IMDCT, which is stage 3. STAGE 3 DEFERRED BY USER INSTRUCTION (2026-11-28): \"import ffmpeg and add that ... move on from media\". Rather than hand-roll requantisation + IMDCT + polyphase synthesis next, the tree now has a REAL libavcodec import (src/runtime/wubu_media_ffmpeg.c, linked through pkg-config: libavcodec 60.31.102, libavformat 60.16.100, libswresample 4.12.100, headers installed via the sudo python piper). It decodes every format ffmpeg supports to interleaved float PCM: 45 checks 0 failed over the four MP3 fixtures plus the MPEG-2 one -- notably the MPEG-2 fixture that OUR decoder still refuses, which is the honest architectural statement (our decoder = no-dependency path and second opinion; the import = working audio now). Gapless handling is ffmpeg's: it trims encoder delay/padding, so a 1071 ms file yields exactly 1.0 s of samples; the gate asserts rate/channels/range/rms, not sample-exact parity, because both paths ARE ffmpeg. Our own stages 1-2b remain the owned mechanism, still bit-accounted, still open at stage 3."
+   "progress": "STAGE 1 DONE (frame layer): wubu_mp3_info walks every frame (MPEG-1/2/2.5, Layer III), skips ID3v2 (syncsafe length + footer), detects Xing/Info, and reports version/rate/layout/bitrate/frames/duration. Oracle is ffmpeg-encoded, ffprobe-decoded fixtures: frame counts within 1 (gapless trimming), durations within 1 ms, 37 checks 0 failed. Mutation-proven twice (MPEG-1 frame length for all versions -> MPEG-2 duration 522 vs 1071 ms; ID3v2 not skipped -> tagged case fails). ONE CONTRACT DISTINCTION THE ORACLE FORCED: the Xing/Info frame is a tag with a valid header -- it counts as an MPEG frame but carries no audio, so `frames` and `audio_frames` are separate and duration uses the latter; without that split our durations were 26 ms long. REACHABLE: the explorer preview describes an MP3 as 'MP3 44100 Hz stereo, 1.04 s' via wubu_preview_mp3_summary (unit-tested in test_wubu_preview_decode, 6 checks). STAGE 2 OPEN: Huffman, requantisation, reordering, stereo processing, alias reduction, IMDCT and polyphase synthesis -- no samples decode yet and the header says so. STAGE 2a DONE (side information): wubu_mp3_side_info parses main_data_begin, scfsi, and every granule/channel field for MPEG-1 and MPEG-2, with wubu_mp3_frame_header exposing per-frame length. 43 checks 0 failed over 181 frames. TWO FINDINGS THE ORACLE FORCED: (1) the published MPEG-2 side info sizes (9/17 bytes) are ROUNDED DOWN -- the real counts are 73 and 138 bits, so main data starts mid-byte and asserting bytes*8 failed every MPEG-2 frame; side_info_bits now carries the derived exact count (136/256 MPEG-1, 73/138 MPEG-2) and all 181 frames land on it exactly. (2) A frame's granule bits may CONTINUE into following frames' main data -- that is what the reservoir is for -- so a per-frame 'does it fit' test is not an invariant; my first version asserted it and flagged three healthy MPEG-2 frames. The honest bound is global: granule bits <= main-data bits (measured 334757 <= 424048, 78.9%). Mutation-proven twice: 4-bit scalefac_compress -> 18 frames miss; MPEG-1 scfsi width used for MPEG-2 -> 13 miss. STAGE 2b OPEN: Huffman tables, requantisation, reordering, stereo processing, alias reduction, IMDCT, polyphase synthesis. STAGE 2b DATA SOURCING RESOLVED (2026-11-28): four routes checked. (1) The ISO 11172-3 PDF on the ossrs mirror is a partial 'title page provided by ISO': the syntax is present (Huffmancodebits, hcod[x][y]) but the numeric Table B.7 pages are missing, so pdftotext extracts nothing usable. (2) ISO 13818-3 full text references Table B.7 and never reproduces it. (3) oxideav_mp3 (MIT) has the raw (len, code) tuple form but its table module is not served by docs.rs, so the data is unreachable. (4) PDMP3 (Krister Lagerstrom / technosaurus) is PUBLIC DOMAIN (Unlicense) with a complete packed set. DECISION: vendor PDMP3's blob as DATA with provenance and a pinned digest, and write our own walker over its documented format: a leaf when the high byte of the entry is zero (x from the high nibble, y from the low nibble); otherwise high byte = left link and low byte = right link, values of 250 or more chaining; linbits escape when x or y is 15 then a sign bit; count1 tables are quadruples packed into y with one sign bit per non-zero value. PD data plus our code keeps the decoder's shape ours. STAGE 2b HUFFMAN DECODE LANDED: wubu_mp3_huff.c decodes scalefactors + big_values + count1 for MPEG-1 and refuses MPEG-2/2.5 (their band tables are ISO 13818-3 and are not in the decoder; guessing would produce plausible nonsense). 81 checks 0 failed. THREE BUGS THE GATE FOUND, two of them in code I had already called done: (1) the scalefactor-band data needed the spec's block-type-dependent DEFAULTS -- region0_count is 7 for block types 01/11 and 8 for 10, not 8 always, and short blocks start region 1 at 36 lines, not band[9]=44; (2) mixed blocks read short scalefactors for 3 windows, not 2. And three checks of MINE were wrong on good data: used==declared is unattainable because part2_3_length may cut the last count1 code (the reference discards that partial code); a +/-19-bit bound on the leftover was invented (the count1 region stops at 576 VALUES while the declared length can describe more bits, so the tail is padding); only a negative leftover is a defect. The gate's real teeth are a MEASURED FLOOR on granules that decode to exactly the declared length (50/59/75/69 of 78/84/78/78, may only rise) -- needed because a shifted codebook tree still walks to valid leaves and passed 77/0 until the floor existed. HONEST LIMIT: bit accounting cannot prove values are right (correct lengths with inverted signs would pass); PCM vs ffmpeg needs requantisation + IMDCT, which is stage 3. STAGE 3 DEFERRED BY USER INSTRUCTION (2026-11-28): \"import ffmpeg and add that ... move on from media\". Rather than hand-roll requantisation + IMDCT + polyphase synthesis next, the tree now has a REAL libavcodec import (src/runtime/wubu_media_ffmpeg.c, linked through pkg-config: libavcodec 60.31.102, libavformat 60.16.100, libswresample 4.12.100, headers installed via the sudo python piper). It decodes every format ffmpeg supports to interleaved float PCM: 45 checks 0 failed over the four MP3 fixtures plus the MPEG-2 one -- notably the MPEG-2 fixture that OUR decoder still refuses, which is the honest architectural statement (our decoder = no-dependency path and second opinion; the import = working audio now). Gapless handling is ffmpeg's: it trims encoder delay/padding, so a 1071 ms file yields exactly 1.0 s of samples; the gate asserts rate/channels/range/rms, not sample-exact parity, because both paths ARE ffmpeg. Our own stages 1-2b remain the owned mechanism, still bit-accounted, still open at stage 3.",
+   "evidence": ""
   },
   {
    "n": 2008,
@@ -135,7 +142,8 @@
    "fills": [
     "security",
     "online"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2009,
@@ -153,7 +161,8 @@
     "system",
     "files"
    ],
-   "progress": "DONE (2026-11-28). Decompressor: token/literal-run/offset/match-length walk with the format's own refusals (offset 0 or beyond produced, truncated extension, output overflow, a block ending on a match). Encoder: greedy 8K-entry hash matcher obeying both end-of-block rules the reference enforces (last 5 bytes are literals, last match starts >=12 bytes from the end). 8 fixtures -- text, 64K zeros, 8K noise, a real tree source, 3 and 12 byte edges, mixed, 70K run -- pinned by sha256 with a --check gate. MEASURED: 60 checks 0 failed; our blocks 8/8 decode in the reference; ratios 92 / 267 / 285 IDENTICAL to the reference on text/zeros/longrun, real_source 6085 vs 5816 (ours is a greedy single-pass matcher, not optimal -- recorded rather than hidden). MUTATIONS: mlen off-by-one -> 10 failures; ignoring the last-5-literal rule -> the reference rejects 3 of 8 blocks. The test's own negative fixtures were wrong on paper first (a 'bad tail' that tripped the offset check, an 'overflow' that ran out of input) and were fixed before being trusted."
+   "progress": "DONE (2026-11-28). Decompressor: token/literal-run/offset/match-length walk with the format's own refusals (offset 0 or beyond produced, truncated extension, output overflow, a block ending on a match). Encoder: greedy 8K-entry hash matcher obeying both end-of-block rules the reference enforces (last 5 bytes are literals, last match starts >=12 bytes from the end). 8 fixtures -- text, 64K zeros, 8K noise, a real tree source, 3 and 12 byte edges, mixed, 70K run -- pinned by sha256 with a --check gate. MEASURED: 60 checks 0 failed; our blocks 8/8 decode in the reference; ratios 92 / 267 / 285 IDENTICAL to the reference on text/zeros/longrun, real_source 6085 vs 5816 (ours is a greedy single-pass matcher, not optimal -- recorded rather than hidden). MUTATIONS: mlen off-by-one -> 10 failures; ignoring the last-5-literal rule -> the reference rejects 3 of 8 blocks. The test's own negative fixtures were wrong on paper first (a 'bad tail' that tripped the offset check, an 'overflow' that ran out of input) and were fixed before being trusted.",
+   "evidence": ""
   },
   {
    "n": 2010,
@@ -170,7 +179,8 @@
    "fills": [
     "dev",
     "agentic"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2011,
@@ -187,7 +197,8 @@
    "fills": [
     "a11y",
     "i18n"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2012,
@@ -203,7 +214,8 @@
    "licence": "zlib",
    "fills": [
     "apps"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2013,
@@ -216,7 +228,8 @@
    "gate": "make test_wubu_pwpolicy",
    "source": "devils-advocate-2026-11-27",
    "licence": "n/a",
-   "fills": []
+   "fills": [],
+   "evidence": ""
   },
   {
    "n": 2014,
@@ -230,7 +243,8 @@
    "source": "devils-advocate-2026-11-27",
    "licence": "n/a",
    "fills": [],
-   "progress": "DONE (2026-11-28). CORRECTION TO AN EARLIER CLAIM IN THIS FIELD: the test file WAS running. A recipe named test_account already existed (mk/tests.mk) and is wired into a tier; what did not exist was the name the goal cites, test_wubu_account. My first fix added a SECOND recipe running the same test -- a one-owner violation of my own making -- and that duplicate has been removed; the real recipe now carries the new dependencies (wubu_pwpolicy.c + wubu_utf8.c). FEATURE: wubu_account_reset_password() checks the CURRENT password FIRST (that is the re-authentication) and every failure path leaves the record byte-identical, verified by serialising before and comparing after. New passwords pass the existing wubu_pw_check policy, reuse is refused, and the hash is built into a TEMPORARY record so a failed hash cannot leave a value that verifies later. Tests 19 -> 33 checks; refusal path asserted first and alone (wrong current -> ERR_REAUTH with old password alive and new one dead). Mutation-proven: skipping re-auth fails 4 checks, skipping policy fails 3. LINKAGE COST, recorded so it is not repeated: wubu_account.c now calls wubu_pw_check, which broke SIX targets at once (hosted, linux_product, greeter, first_run, era_apps, account) because ~24 recipes each enumerate runtime sources by hand; wubu_pwpolicy.o went into RT_OBJS and the naming recipes were patched, with duplicates removed per RULE (not per line -- the first dedupe pass found nothing because the duplicates sat on different continuation lines). FOLLOW-UP (documented, not done here): fold those recipes onto RT_OBJS so a new runtime dependency cannot be forgotten in one of them again."
+   "progress": "DONE (2026-11-28). CORRECTION TO AN EARLIER CLAIM IN THIS FIELD: the test file WAS running. A recipe named test_account already existed (mk/tests.mk) and is wired into a tier; what did not exist was the name the goal cites, test_wubu_account. My first fix added a SECOND recipe running the same test -- a one-owner violation of my own making -- and that duplicate has been removed; the real recipe now carries the new dependencies (wubu_pwpolicy.c + wubu_utf8.c). FEATURE: wubu_account_reset_password() checks the CURRENT password FIRST (that is the re-authentication) and every failure path leaves the record byte-identical, verified by serialising before and comparing after. New passwords pass the existing wubu_pw_check policy, reuse is refused, and the hash is built into a TEMPORARY record so a failed hash cannot leave a value that verifies later. Tests 19 -> 33 checks; refusal path asserted first and alone (wrong current -> ERR_REAUTH with old password alive and new one dead). Mutation-proven: skipping re-auth fails 4 checks, skipping policy fails 3. LINKAGE COST, recorded so it is not repeated: wubu_account.c now calls wubu_pw_check, which broke SIX targets at once (hosted, linux_product, greeter, first_run, era_apps, account) because ~24 recipes each enumerate runtime sources by hand; wubu_pwpolicy.o went into RT_OBJS and the naming recipes were patched, with duplicates removed per RULE (not per line -- the first dedupe pass found nothing because the duplicates sat on different continuation lines). FOLLOW-UP (documented, not done here): fold those recipes onto RT_OBJS so a new runtime dependency cannot be forgotten in one of them again.",
+   "evidence": ""
   },
   {
    "n": 2015,
@@ -243,7 +257,8 @@
    "gate": "make test_wubu_webview",
    "source": "devils-advocate-2026-11-27",
    "licence": "n/a",
-   "fills": []
+   "fills": [],
+   "evidence": ""
   },
   {
    "n": 2016,
@@ -256,7 +271,8 @@
    "gate": "make test_wubu_clip",
    "source": "devils-advocate-2026-11-27",
    "licence": "n/a",
-   "fills": []
+   "fills": [],
+   "evidence": ""
   },
   {
    "n": 2017,
@@ -269,7 +285,8 @@
    "gate": "make test_app_manifest",
    "source": "devils-advocate-2026-11-27",
    "licence": "n/a",
-   "fills": []
+   "fills": [],
+   "evidence": ""
   },
   {
    "n": 2018,
@@ -282,7 +299,8 @@
    "gate": "make test_wubu_agent_log",
    "source": "devils-advocate-2026-11-27",
    "licence": "n/a",
-   "fills": []
+   "fills": [],
+   "evidence": ""
   },
   {
    "n": 2019,
@@ -299,7 +317,8 @@
    "fills": [
     "aesthetics",
     "a11y"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2020,
@@ -316,7 +335,8 @@
    "fills": [
     "aesthetics"
    ],
-   "progress": "DONE (2026-11-28). 15 own masters in assets/icons/action; tools/icon_bake.py emits an action manifest (names+masks+count) so art and code share one source of truth; src/gui/icons/wubu_action_icons.c resolves by NAME. WIRED: 14 context-menu items now draw them through chrome_icon_draw_mask -- the same scaled blit the chrome and file-type icons use -- via ctx_menu_add_item_icon (Open, Play, Rename, Delete, Create shortcut, Pin to taskbar, Properties, Restore, Minimize, Maximize, Close, Refresh x2, and the desktop menu). TWO gates: test_wubu_action_icons (218 checks: both directions art<->resolver, measured ink band 0.02-0.55, pairwise distinctness >2000) and test_action_icon_wiring (14 call sites, every name must exist in the manifest, floor of 14 so the wiring cannot be quietly deleted). Mutation-proven four ways: removing delete.svg -> 197/1; copying a glyph -> 217/1 'the same glyph (difference 0)'; a call-site typo 'deleta' -> named at file:line; deleting two wirings -> 'only 12 wired menu items (floor 14)'. Linkage lesson repeated: the resolver had to be added wherever wm_ctxmenu_engine.c is named (objects.mk GUI_OBJS + 20 test recipes)."
+   "progress": "DONE (2026-11-28). 15 own masters in assets/icons/action; tools/icon_bake.py emits an action manifest (names+masks+count) so art and code share one source of truth; src/gui/icons/wubu_action_icons.c resolves by NAME. WIRED: 14 context-menu items now draw them through chrome_icon_draw_mask -- the same scaled blit the chrome and file-type icons use -- via ctx_menu_add_item_icon (Open, Play, Rename, Delete, Create shortcut, Pin to taskbar, Properties, Restore, Minimize, Maximize, Close, Refresh x2, and the desktop menu). TWO gates: test_wubu_action_icons (218 checks: both directions art<->resolver, measured ink band 0.02-0.55, pairwise distinctness >2000) and test_action_icon_wiring (14 call sites, every name must exist in the manifest, floor of 14 so the wiring cannot be quietly deleted). Mutation-proven four ways: removing delete.svg -> 197/1; copying a glyph -> 217/1 'the same glyph (difference 0)'; a call-site typo 'deleta' -> named at file:line; deleting two wirings -> 'only 12 wired menu items (floor 14)'. Linkage lesson repeated: the resolver had to be added wherever wm_ctxmenu_engine.c is named (objects.mk GUI_OBJS + 20 test recipes).",
+   "evidence": ""
   },
   {
    "n": 2021,
@@ -334,7 +354,8 @@
     "media",
     "files",
     "aesthetics"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2022,
@@ -351,7 +372,8 @@
    "fills": [
     "security",
     "online"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2023,
@@ -368,7 +390,8 @@
    "fills": [
     "security",
     "online"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2024,
@@ -386,7 +409,8 @@
     "media",
     "files",
     "aesthetics"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2025,
@@ -401,7 +425,8 @@
    "licence": "n/a",
    "fills": [
     "gui"
-   ]
+   ],
+   "evidence": ""
   },
   {
    "n": 2026,
@@ -417,7 +442,8 @@
    "fills": [
     "image"
    ],
-   "progress": "GIF ANIMATION DONE: wubu_gif_frame_count/_frame_delay/_frame compositing with disposal 0/1/2/3, transparency, frame offsets and interlacing. Oracle is Pillow (independent, browsers agree): 5 real fixtures, per-frame FNV-1a digests, frame counts and delays -- 57 checks, 0 failed. Mutation-proven twice (ignore transparency -> 7 fail; ignore disposal 2 -> 2 fail). Three real defects found by the oracle: (1) lzw_decode stops at w*h pixels, usually BEFORE the end-of-information code, leaving the cursor inside compressed data so every frame after the first read 'damaged'; (2) disposal 2 is restore-to-BACKGROUND-COLOUR, which Pillow composites as (bg_r,bg_g,bg_b,0) -- not black; (3) the canvas starts at the background, not black, which is what disposal 3 restores to. Reachable: preview decodes frame 0 through the compositor and all three symbols are in the shipped binary. STILL OPEN: progressive JPEG (SOF2), still deliberately refused by design. PROGRESSIVE JPEG DONE: SOF2 decodes. Refactor first (bit reader/Huffman/IDCT/sampling moved to wubu_jpeg_core.c behind wubu_jpeg_internal.h) and verified PIXEL-IDENTICAL to the pre-refactor decoder (same 0.34/2, 0.04/2, 0.01/1). Then wubu_jpeg_prog.c implements the four entropy modes, transcribed from libjpeg jdphuff.c (DC_first, DC_refine, AC_first, AC_refine), with EOBRUN as decoder state and correction bits for already-nonzero coefficients. The driver keeps the parser and now continues reading markers after a scan instead of breaking at the first SOS. Oracle, twice over: Pillow pixels within tolerance (prog_420 0.34/2, prog_444 0.04/2, prog_grey 0.01/1, low-quality 40x32 0.35/8) AND byte-identical agreement with our own baseline path on the same source and quality (libjpeg quantises to the same coefficients either way) -- which a mean tolerance could never prove. 37 checks, 0 failed. Mutation-proven: EOBRUN ignored -> 5 fail; correction bits dropped -> 5 fail. Defect found: a non-interleaved AC scan encodes ceil(comp_width/8) blocks per row, NOT the padded mx*hs we walked, so one phantom block per row desynchronised the stream."
+   "progress": "GIF ANIMATION DONE: wubu_gif_frame_count/_frame_delay/_frame compositing with disposal 0/1/2/3, transparency, frame offsets and interlacing. Oracle is Pillow (independent, browsers agree): 5 real fixtures, per-frame FNV-1a digests, frame counts and delays -- 57 checks, 0 failed. Mutation-proven twice (ignore transparency -> 7 fail; ignore disposal 2 -> 2 fail). Three real defects found by the oracle: (1) lzw_decode stops at w*h pixels, usually BEFORE the end-of-information code, leaving the cursor inside compressed data so every frame after the first read 'damaged'; (2) disposal 2 is restore-to-BACKGROUND-COLOUR, which Pillow composites as (bg_r,bg_g,bg_b,0) -- not black; (3) the canvas starts at the background, not black, which is what disposal 3 restores to. Reachable: preview decodes frame 0 through the compositor and all three symbols are in the shipped binary. STILL OPEN: progressive JPEG (SOF2), still deliberately refused by design. PROGRESSIVE JPEG DONE: SOF2 decodes. Refactor first (bit reader/Huffman/IDCT/sampling moved to wubu_jpeg_core.c behind wubu_jpeg_internal.h) and verified PIXEL-IDENTICAL to the pre-refactor decoder (same 0.34/2, 0.04/2, 0.01/1). Then wubu_jpeg_prog.c implements the four entropy modes, transcribed from libjpeg jdphuff.c (DC_first, DC_refine, AC_first, AC_refine), with EOBRUN as decoder state and correction bits for already-nonzero coefficients. The driver keeps the parser and now continues reading markers after a scan instead of breaking at the first SOS. Oracle, twice over: Pillow pixels within tolerance (prog_420 0.34/2, prog_444 0.04/2, prog_grey 0.01/1, low-quality 40x32 0.35/8) AND byte-identical agreement with our own baseline path on the same source and quality (libjpeg quantises to the same coefficients either way) -- which a mean tolerance could never prove. 37 checks, 0 failed. Mutation-proven: EOBRUN ignored -> 5 fail; correction bits dropped -> 5 fail. Defect found: a non-interleaved AC scan encodes ceil(comp_width/8) blocks per row, NOT the padded mx*hs we walked, so one phantom block per row desynchronised the stream.",
+   "evidence": ""
   },
   {
    "n": 2027,
@@ -433,7 +459,8 @@
     "font_family in settings has no consumer today: a setting that changes nothing is the same defect class as a theme that claims a radius it does not draw."
    ],
    "progress": "stages 1-2 DONE: sfnt/cmap/metrics; glyf simple+composite outlines; quadratic flattening; scanline coverage (test_wubu_truetype, 18 checks, mutation-proven). stage 3a DONE: Selawik 1.01 vendored digest-pinned with acceptance probe test_selawik_font (8 checks; found the short-hmtx defect). stage 3b DONE: glyph cache keyed (gid, ppem, subpixel quarter) over a shelf-packed atlas, hit byte-identical to a fresh raster, mutation-proven (test_wubu_text_cache, 27 checks). stage 3c OPEN: call the cache from the shell's text path with the Microsoft epx type ramp, replacing the 13px compiled cell. stage 3c CLOSED with one clause DELIBERATELY DECLINED: the glyph cache IS called from the shell text path (shell_text_draw_heading at 20 epx, page titles at 28, both re-rasterised at any magnification via SLERM-2031), which is the reachability the criterion asks for. What was NOT done is replacing the 13px compiled cell at 1x: SLERM-2031 measured that re-rasterising at 13px moves every panel layout for no visual gain, and the cell is the bare-metal fallback where no filesystem exists to load a face from. The cell's PROVENANCE was fixed instead (SLERM-2028: Selawik, no Segoe). Recording the declined clause rather than quietly redefining the criterion.",
-   "gate": "test_wubu_truetype"
+   "gate": "test_wubu_truetype",
+   "evidence": ""
   },
   {
    "id": "SLERM-2028",
@@ -447,7 +474,8 @@
    "n": 2028,
    "replaces": "segoeuil.ttf / segoeuib.ttf baked coverage (Segoe-derived cells)",
    "why": "The shipped text cells are derived from Microsoft's Segoe UI, which is not redistributable; Selawik is the OFL metric-compatible substitute, but its metrics move every string, so the swap needs measured layout adaptation rather than a table swap.",
-   "progress": "DONE: both cells baked from Selawik (regular + DejaVu fallback for the 12 codepoints Selawik lacks; bold vendored 44,068 B, digest-pinned). The blocker was not the face but a real padding defect it exposed: five control panels anchored their footer to h - line_h - WUBU_SPACE_XS, i.e. a 4px bottom pad against the 6px MIN_PAD rule, and Segoe's taller line height (19 vs 16) had been hiding the violation by lifting the footer 3px. Discriminated by experiment: anchoring firmware's footer 3px higher (literal 19) restored y[16..893] and passed; the pad, not the glyphs, was at fault. Fixed by using WUBU_SPACE_SM (8) at all five sites, which satisfies 6px for any face. test_applet_layout 276/0 with both the Selawik and the old cells, test_font_aa 0 failed, standards/ratchet/docs/owned-surface green."
+   "progress": "DONE: both cells baked from Selawik (regular + DejaVu fallback for the 12 codepoints Selawik lacks; bold vendored 44,068 B, digest-pinned). The blocker was not the face but a real padding defect it exposed: five control panels anchored their footer to h - line_h - WUBU_SPACE_XS, i.e. a 4px bottom pad against the 6px MIN_PAD rule, and Segoe's taller line height (19 vs 16) had been hiding the violation by lifting the footer 3px. Discriminated by experiment: anchoring firmware's footer 3px higher (literal 19) restored y[16..893] and passed; the pad, not the glyphs, was at fault. Fixed by using WUBU_SPACE_SM (8) at all five sites, which satisfies 6px for any face. test_applet_layout 276/0 with both the Selawik and the old cells, test_font_aa 0 failed, standards/ratchet/docs/owned-surface green.",
+   "evidence": ""
   },
   {
    "n": 2029,
@@ -460,7 +488,8 @@
    "criterion": "A face opened from a path or from memory draws UTF-8 at any ppem into an ARGB8888 target, composed advance within 2px of FreeType's fractional sum, ink ratio 0.89..1.05, second pass rasterises nothing, malformed UTF-8 refused.",
    "why": "The baked cell can only draw one size, so the shell cannot have a type ramp (Win11 uses 12/14/18/20/28/40 epx). The parser, outline decoder, rasteriser and cache existed but nothing composed a string.",
    "progress": "DONE: wubu_text_face.{h,c} (open_file owns its bytes, open_memory borrows), pen accumulates in quarter pixels -- rounding each glyph to whole pixels drifts 5.5px over 20 glyphs and fails the gate (mutation recorded) -- glyph cache keyed by subpixel bucket, draw returns the advance (not the pen). Measured: worst advance delta 1.9px on a 20-glyph run, 0.9px on a 44-character line; ink 0.91..1.02 over 24 string/size rows; 99 checks pass. Wiring it into the shell's display sizes is SLERM-2030.",
-   "gate": "test_wubu_text_face"
+   "gate": "test_wubu_text_face",
+   "evidence": ""
   },
   {
    "n": 2030,
@@ -473,7 +502,8 @@
    "criterion": "A heading drawn at the ramp's 20 epx step sits inside its band and is centred within 2px, and returns -1 when no face is loaded so the caller falls back to the baked cell.",
    "why": "Win11's caption step is 12 epx, so the 13px cell is right for captions and body text. The visual deficit is hierarchy: every heading in the shell was also 13px, so nothing read as a title.",
    "progress": "DONE: shell_text owns one face, draws 20 epx headings, returns -1 as the fallback signal (bare metal keeps the baked cell). Control Panel's 'Settings' is the first surface using it; hosted loads the vendored Selawik at startup with WUBU_FACE as an override. Centring uses the string's MEASURED ink box, not hhea extents: em-centring left 'Settings' 6px low (gap above 9, below 3), after the fix 6/6. Mutations: em-ish centring fails 2 checks; returning 0 instead of -1 fails 1. 14 checks pass. Extended to every settings page: thirteen applet pages each drew their own title by scaling the 13px baked cell 2x (antialiasing enlarged, not outlines), now one owner in cp_page_title() drawing at the Title step (28px) with the scaled cell as fallback. test_applet_layout runs all 117 panel/size checks twice -- with the face and with WUBU_LAYOUT_FACE=none -- so the layout is proven to fit with the taller titles, not only with them missing. shell_text 17 checks; mutation (Title step == heading step) fails 'the title is larger than the heading'.",
-   "gate": "test_shell_text"
+   "gate": "test_shell_text",
+   "evidence": ""
   },
   {
    "n": 2031,
@@ -486,7 +516,8 @@
    "criterion": "At text scale 2 the scaled path asks a registered face renderer for ppem 26 and draws from it; with no renderer registered the output is byte-identical to the previous bilinear resample.",
    "why": "Microsoft's text-scaling guidance states DirectWrite/GDI do not natively scale text and apps must render at the larger size; resampling a 13px cell enlarges its antialiasing, so accessibility text was the blurriest text in the shell.",
    "progress": "DONE: vbe holds an optional VbeFaceTextFn (kernel keeps no GUI/filesystem dependency); shell_text_vbe registers an adapter that converts box-top to baseline by the face's own ascent. Measured on 'Settings' at 200%: soft edge pixels are 368/753 (49%) crisp vs 931/1202 (78%) bilinear -- ink mass alone cannot tell them apart (1.01 ratio), which is why the gate measures the soft share. Mutations: an adapter that always declines fails 3 checks; detaching reproduces the old bytes exactly. 13 checks.",
-   "gate": "test_shell_text_vbe"
+   "gate": "test_shell_text_vbe",
+   "evidence": ""
   },
   {
    "n": 2032,
@@ -499,7 +530,8 @@
    "criterion": "All 117 panel/size checks pass at text scale 2 as well as 1, with 6px MIN_PAD; no panel clips its content when text is doubled.",
    "why": "Microsoft's text-scaling docs illustrate the failure mode as 'text scaling with text clipping'. Measured here: 20 of 276 checks fail at scale 2 -- the shell does not survive its own accessibility setting.",
    "progress": "DONE: 200% text went from 20 failures to 0. Three defects, and only one was obvious: (1) cp_row drew values unclipped past the row edge -> cp_draw_text_fit (vbe_ellipsize); (2) 15 prose sentences were drawn as single lines up to 1222px wide on an 800px panel -> wrapped; (3) cp_text_wrapped itself wrapped by max_w/(8*scale) CHARACTERS, assuming a fixed 8px glyph -- the AA face is not 8px and a re-rasterised 26px glyph is ~13px, so wrapping was present and panels still overflowed. It now wraps by measured width and advances by cp_text_line_h()*scale. Mutation: restoring the 8px assumption gives 258 passed/18 failed; with the measured wrapper all three recipe runs are 276/0 (face, baked fallback, scale 2).",
-   "gate": "test_applet_layout"
+   "gate": "test_applet_layout",
+   "evidence": ""
   },
   {
    "n": 2033,
@@ -512,7 +544,8 @@
    "criterion": "Zero entries in tools/contrast_baseline.txt: every measured text/background pair meets 4.5:1 (normal) or 3:1 (large), with inactive-component pairs recorded as exempt rather than skipped.",
    "why": "Measured: themes 0 and 1 draw an unfocused window caption as white on #808080 = 3.95:1, below the 4.5:1 normal-text threshold. Every other pair passes; the worst margin is select_text/select_bg at 4.53:1 against a 3:1 large-text rule.",
    "progress": "DONE: themes 0 and 1 draw the unfocused caption as white on #6E6E6E = 5.10:1 (was white on #808080 = 3.95:1). All 56 measured pairs now pass; 7 exempt (inactive components); tools/contrast_baseline.txt is empty of violations. The gate demonstrated its two-way check on the way: after the colour change it reported both baseline entries as STALE and failed until they were removed. Note for the next session: wubu_theme.c already carried the comment 'WCAG darker for inactive-title text' above the unchanged value -- the intent was recorded, the measurement was not. Contrast is symmetric, so darkening the TEXT could not have fixed this; the bar itself had to change. test_settings 37/0, test_control_panel 276/0, test_gui_metrics ALL PASSED.",
-   "gate": "test_theme_contrast"
+   "gate": "test_theme_contrast",
+   "evidence": ""
   },
   {
    "n": 2034,
@@ -525,7 +558,8 @@
    "criterion": "Zero non-text entries in tools/contrast_baseline.txt.",
    "why": "Measured: 31 of 98 pairs are below 3:1 and every one is a control boundary. Scrollbar thumb vs track fails in all 7 themes, button face vs window face in all 7, and the classic themes identify buttons by 3D edges that are themselves only ~2.2:1.",
    "progress": "Measured 2026-11-28: 31 of 98 pairs below 3:1, all non-text. CLEARED 14: scroll_thumb/track 7 (theme 0 had thumb == track, an INVISIBLE thumb) and border_darkest/win_face 5, plus icon plate 2 -- each at the minimal passing value, tints preserved. RECLASSIFIED 6: border_dark is inner bevel SHADING; the boundary is border_darkest, which now conforms 3.12..17.14:1. REMAINING 11 (baselined): btn_face/win_face 7 and start_btn_face/taskbar_bg 4 -- for controls drawn FLAT the fill IS the boundary (verified: the start button is a fill-only rounded rect in wm_taskbar.c), so those need real design work, not a token change. Visible side effect to review: dark themes' control outlines went from black (invisible on dark faces) to grey. VISUAL REVIEW done (the flag is cleared): a probe drew theme 2's bevel with the old black outline beside the new grey one; the black edge reads as 'barely visible, can appear invisible/disabled', the grey as 'clearly visible'. The fill alone (btn_face #3A3A3A on win_face #2A2A2A, 1.26:1) would not identify a control, which is exactly why the outline carries the boundary and why the start button -- drawn flat, with no outline -- is a real remaining violation rather than a reclassification candidate. CLASSIFICATION EVIDENCE (2026-11-28, second pass -- this corrects an earlier claim of mine): the start button is NOT fill-only. wm_taskbar.c:720 fills it and the very next call, vbe_3d_raised_rounded_colors(...), draws border_darkest around it; my earlier grep for start_btn_face showed the fill and I concluded 'no outline' from a search that could not have shown one. Also: THEME_DARK takes an early return into render_modern_taskbar(), where the start tile is identified by the FLAG GLYPH with no fill and no border -- so start_btn_face/taskbar_bg is not even drawn in that theme and is not a candidate violation there. By contrast choice_dialog.c:260, print_dialog.c:209 and wubu_lua_gui.c:145 fill a rounded rect with btn_face and add NO outline, so for those surfaces the fill really is the boundary. Conclusion: the 11 remaining pairs need a per-draw-site audit, not a blanket reclassification -- and the flag glyph's own contrast is a pair nobody has measured yet. START MARK fixed (4th invisible-control defect): the mark was drawn in select_bg, which in the Luna theme EQUALS taskbar_bg (1.00:1) -- an invisible logo. Reusing start_btn_text failed too (dark ink on the dark themes' bars, 1.08-1.27:1). It now has its own role, start_mark, per theme, audited as start_mark/taskbar_bg: WIN98 C0C0C0/black 11.54, LUNA 316AC5/white 5.25, MEDIA 1A1A1A/white 17.40, GREEN 0A2A1A/white 15.45, ZUNE 111111/white 18.88, DARK 1F1F1F/white 16.48, WIN11 F3F3F3/black 18.93. Lesson recorded: the mark sits on the BAR, so no existing role is guaranteed to contrast. CLOSED: 31 -> 0 outstanding. The closure does not rest on reclassification alone; it rests on two independent measurements. (1) test_flat_controls proves every control fill (9/9) has an outline at the draw site, both-directionally gated. (2) border_darkest/win_face -- the adjacency 1.4.11 is actually about -- measures 3.12 to 17.14 across all seven themes, PASS in every one. With the boundary proven present and proven contrasting, a button FILL of 1.1:1 is informational: requiring it to contrast would demand a flat slab of colour, which is not what the criterion asks for. border_darkest/btn_face (2.47-2.94 in themes 2-4) is likewise info -- outline against its own fill only says the fill has a similar colour. Final: 98 pairs, 0 failed, 35 exempt/info.",
-   "gate": "test_theme_contrast"
+   "gate": "test_theme_contrast",
+   "evidence": ""
   },
   {
    "n": 2035,
@@ -538,7 +572,8 @@
    "criterion": "--screenshot x.png produces PNG bytes; .ppm and unknown extensions produce P6; bad arguments are refused.",
    "why": "hosted_run.c hardcoded P6 regardless of the path, so --screenshot shot.png wrote PPM under a .png name: no viewer opens it and any tool trusting the extension fails confusingly. Found by a visual review that could not even open the file it was given.",
    "progress": "DONE: writing extracted to hosted_screenshot_write(); .png (case-insensitive) goes through the tree's existing png_encode_rgba, everything else keeps P6. Gate checks MAGIC BYTES rather than 'a file appeared' -- the old code passed that weaker check. Mutation: ignoring the extension fails 2 checks. End-to-end: ./src/hosted/wubu -h --screenshot /tmp/e2e.png -> 89504e470d0a1a0a, 162 KB (was a 6.2 MB PPM). The gate stubs the encoder deliberately: it tests dispatch and file writing, not PNG encoding, which has its own coverage.",
-   "gate": "test_hosted_screenshot"
+   "gate": "test_hosted_screenshot",
+   "evidence": ""
   },
   {
    "n": 2036,
@@ -551,7 +586,8 @@
    "criterion": "No surface shows a pre-1970 date for an unset timestamp.",
    "why": "The details pane showed 'Modified: 1969-12-31 19:00' for a drive entry whose stat never ran. The formatter passed 0 to localtime, which is a valid time, so nothing flagged it.",
    "progress": "DONE: explorer_format_time returns 'Unknown' for t <= 0. The defect survived because the test asserted only strlen(buf) > 0 -- which an epoch string satisfies perfectly; the check now pins the contract (zero Unknown, negative Unknown, real timestamp shaped YYYY-MM-DD HH:MM). Mutation: restoring the guard failure gives 226 passed / 3 failed; fixed, 229/0.",
-   "gate": "test_explorer"
+   "gate": "test_explorer",
+   "evidence": ""
   },
   {
    "n": 2037,
@@ -564,7 +600,8 @@
    "criterion": "No control is drawn with a face fill and no outline; the baseline can only shrink.",
    "why": "contrast_audit can prove btn_face measures 1.1:1 against win_face but cannot know whether that fill is the boundary the eye uses. Dialogs drew Cancel buttons as a bare rounded fill -- a button invisible against its own window.",
    "progress": "DONE: static scan of 9 control fills found 2 genuinely flat (choice_dialog.c:260, open_with_dialog.c:276) and 1 false positive of my own (startmenu_power.c uses vbe_3d_sunken_rounded_colors, which my regex did not know). Both Cancels now carry a border_darkest outline. Gate is both-directional: removing an outline FAILS, a baselined entry that becomes outlined FAILS as stale. choice_dialog 53/0. Also: the duplicate 88x22 geometry moved into WUBU_DIALOG_BTN_W/H, so the hardcode ratchet LOWERED 411 -> 407 -- a fix that reduces debt rather than trading it.",
-   "gate": "test_flat_controls"
+   "gate": "test_flat_controls",
+   "evidence": ""
   },
   {
    "n": 2038,
@@ -577,7 +614,8 @@
    "criterion": "An animated GIF in the preview advances through all frames, honouring per-frame delays and disposal, and the preview stops the timer when the file changes or the pane closes.",
    "why": "SLERM-2026 made the compositor correct and reachable for frame 0, but the preview decodes once per selection, so a GIF still appears frozen. Playback needs a repaint timer, frame-index-by-elapsed-ms, and cancellation -- a different concern from decoding, which is why it is not smuggled into 2026.",
    "progress": "OPEN. Blocked only on UI plumbing: preview_decode is called on selection change (explorer_preview.c:86) and caches pixels, so there is no tick to advance a frame. Deliberately NOT shipped as a dead helper (wubu_preview_gif_frames was written and deleted rather than left without a caller).",
-   "gate": "test_wubu_gif_anim"
+   "gate": "test_wubu_gif_anim",
+   "evidence": ""
   },
   {
    "n": 2039,
@@ -590,7 +628,8 @@
    "criterion": "No test leaves an untracked file in the repo; the allowlist entry for 'ab' is deleted and the gate stays green with an empty allowlist.",
    "why": "'ab' is a 35-byte, 4x2 P6 PPM (header 'P6\\n4 2\\n255\\n' + 24 bytes = 4*2*3) that appears in the repo root after a full suite. It is not reproducible from test_explorer, test_wubu_preview_decode, test_split_links or test_owned_surface, so the writer is still unknown. Ignoring it in .gitignore would hide a stray write inside the tree.",
    "progress": "OPEN. A 4x2 canvas export is the shape (wubu_canvas_io_ppm.c writes exactly that header), but no caller with a 4x2 canvas and a relative filename has been found yet. The gate now names any NEW stray immediately, so the next occurrence reports itself at suite time rather than being found by hand.",
-   "gate": "test_workspace_clean"
+   "gate": "test_workspace_clean",
+   "evidence": ""
   },
   {
    "n": 2040,
@@ -655,6 +694,18 @@
    "criterion": "With no input for two seconds the compositor performs no window content draw: a cached frame is presented, and the measured idle cost falls below 3% of a core at 1920x1080 (from 14.8%). Any state change -- key, click, clock tick, mascot frame, window move -- marks the region dirty and it is recomposed before presentation.",
    "why": "Measured with the shipped binary: 30 fps idle = 28.8% of a core, 15 = 12.5%, 8 = 12.9% (a floor, so frame rate is not the only cost). Stage probe (WUBU_RENDER_PROBE=2): background 1.84 ms, icons+windows 6.94 ms of which window content 5.34 ms and shadow 0.98 ms, taskbar 0.10, overlays 0.06 -- i.e. ~9 ms per frame to redraw two windows that did not change.",
    "evidence": "[stage] bg=1.84ms icons+windows=6.94ms (shadow=0.98 content=5.34) taskbar=0.10ms overlays=0.06ms; idle CPU 28.8/12.5/12.9 at 30/15/8 fps"
+  },
+  {
+   "n": 2045,
+   "id": "SLERM-2045",
+   "status": "DONE",
+   "title": "One screen-drawing standard: damage regions with buffer age, adopted by WEMU",
+   "replaces": "every renderer inventing its own blitter; WEMU had no screen path at all",
+   "module": "src/wemu/src/wemu_damage.c",
+   "gate": "test_wemu_damage",
+   "criterion": "Frame damage and buffer damage are computed by one module: rectangles are clipped, unioned, simplified above a cap, and promoted to full when the buffer's age is unknown; a presenter is not called at all when nothing changed.",
+   "why": "Rules taken from emersion's damage-tracking article, the X.Org DAMAGE 1.1 protocol and wl_surface.damage_buffer, not invented: frame vs buffer damage, buffer age, 'damage, do the thing, damage again', the Swiss-cheese simplification, and present-the-frame-damage.",
+   "evidence": "wemu test_damage 24 checks + test_display 19 checks through a presenter spy, run by `make test` in src/wemu and reached from the main suite by test_wemu_screen (mutations: ignoring buffer age fails 2; removing the level-zero check fails 5). docs/SCREEN-DRAWING.md records the sources."
   }
  ]
 }

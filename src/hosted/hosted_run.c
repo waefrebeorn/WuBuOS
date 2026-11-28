@@ -20,6 +20,7 @@
 
 #include "../kernel/vbe.h"
 #include "../gui/wm.h"
+#include "../gui/wm_frame_policy.h"
 #include "../runtime/wubu_agi_play.h"
 #include "../gui/shell/shell_session.h"
 #include "../gui/shell/startmenu.h"
@@ -56,6 +57,46 @@ static long g_present_calls;   /* a cheap slot and a DEAD slot look identical wi
 static long g_present_calls_shown;
 static int g_perf_n;
 static struct timespec g_perf_start;
+/* -- Frame cache -------------------------------------------------------------
+ * Measured: an idle desktop redrew two windows 15 times a second (5.34 ms of content a frame) while
+ * nothing on screen changed. The policy (wm_frame_policy.h) says when the composed frame is still
+ * what the screen should show; then it is re-presented with one copy instead of a redraw. The
+ * mascot rests after 12 s idle, which is what makes "nothing changed" reachable at all.
+ *
+ * The cache is only ever a copy of a frame that was DRAWN, so it cannot invent pixels; when the
+ * policy is unsure it says REDRAW, and the cache follows the drawing. */
+static uint32_t *g_frame_cache;
+static int       g_frame_cache_w, g_frame_cache_h, g_frame_cache_valid;
+static long      g_frames_drawn, g_frames_reused;
+
+/* Returns true when the frame was reused (no drawing happened). */
+static bool frame_cache_try_reuse(hosted_state_t *state, uint32_t *target, long since_input_ms) {
+    if (!target || !g_frame_cache_valid) return false;
+    if (g_frame_cache_w != state->width || g_frame_cache_h != state->height) return false;
+    WmFrameNeed need;
+    wm_frame_need(&need);
+    need.input_recent = since_input_ms < 1500;
+    if (wm_frame_needs_redraw(&need)) return false;
+    memcpy(target, g_frame_cache, (size_t)state->width * (size_t)state->height * 4u);
+    g_frames_reused++;
+    return true;
+}
+
+static void frame_cache_store(hosted_state_t *state, const uint32_t *drawn) {
+    size_t bytes = (size_t)state->width * (size_t)state->height * 4u;
+    if (g_frame_cache_w != state->width || g_frame_cache_h != state->height) {
+        free(g_frame_cache);
+        g_frame_cache = malloc(bytes);
+        g_frame_cache_w = state->width;
+        g_frame_cache_h = state->height;
+        g_frame_cache_valid = 0;
+    }
+    if (!g_frame_cache) return;
+    memcpy(g_frame_cache, drawn, bytes);
+    g_frame_cache_valid = 1;
+    g_frames_drawn++;
+}
+
 static int g_perf_frames;
 static void perf_begin(void) { if (perf_on()) clock_gettime(CLOCK_MONOTONIC, &g_perf_t0); }
 static void perf_end(int slot) {
@@ -169,10 +210,19 @@ struct timespec last_input;
                 shm_buffer_t *rb = &g_shm_bufs[g_shm_render_idx];
                 if (rb->pixels)
                     vbe_set_render_target(rb->pixels, rb->width, rb->height);
+                struct timespec tnow;
+                clock_gettime(CLOCK_MONOTONIC, &tnow);
+                long since_input = tnow.tv_sec * 1000L + tnow.tv_nsec / 1000000L - last_input_ms;
                 perf_begin();
-                hosted_render_desktop(state);
-                vbe_swap();
+                bool reused = rb->pixels && frame_cache_try_reuse(state, rb->pixels, since_input);
+                if (!reused) {
+                    hosted_render_desktop(state);
+                    vbe_swap();
+                    if (rb->pixels) frame_cache_store(state, rb->pixels);
+                }
                 perf_end(0);
+                if (getenv("WUBU_FRAME_STATS") && (frame_count % 150) == 0)
+                    fprintf(stderr, "[frame] drawn=%ld reused=%ld\n", g_frames_drawn, g_frames_reused);
                 /* The GUI presents straight out of the VBE/Shm buffer; the
                  * shadow framebuffer is only needed for screenshots. */
                 if (state->screenshot_path) {

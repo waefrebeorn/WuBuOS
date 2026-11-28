@@ -78,6 +78,11 @@ void wubu_bonzi_mood(int state);
 void wubu_bonzi_set_enabled(bool on);
 bool wubu_bonzi_is_enabled(void);
 
+/* True while the companion is animating (bobbing, blinking, talking or holding a mood). False once
+ * it has settled after BONZI_REST_MS without interaction -- the frame policy reads this to decide
+ * whether an idle desktop may present a cached frame. */
+bool wubu_bonzi_is_animating(void);
+
 /* Place the mascot at desktop coordinates (x,y). Idempotent; re-arms the
  * animation clock. Returns true on success. */
 bool wubu_bonzi_init(int x, int y);

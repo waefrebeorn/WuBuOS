@@ -255,7 +255,9 @@ void wubu_bonzi_draw(uint32_t *fb, int fb_w, int fb_h) {
     (void)fb;
     if (!g_bonzi_enabled) return;
 
-    BonziAnim a = compute_animation(g_clock_ms);
+    /* Resting: hold the rest pose instead of freezing mid-bob, which would look like a bug. */
+    int anim_clock = wubu_bonzi_is_animating() ? g_clock_ms : 0;
+    BonziAnim a = compute_animation(anim_clock);
     int ox = g_bx;
     int oy = g_by + (int)a.bob_y;  /* smooth vertical bob */
 
@@ -350,6 +352,20 @@ bool wubu_bonzi_is_enabled(void)     { return g_bonzi_enabled; }
 static unsigned long long g_last_activity_ms;
 static unsigned long long g_last_mood_ms;
 static int g_mood_override;          /* WORK/SUCCESS/ERROR, -1 = none */
+
+/* A companion that bobs forever keeps the whole compositor awake: an animation nobody asked for is
+ * a frame cost paid at every idle tick. After BONZI_REST_MS without interaction the buddy settles
+ * into its rest pose and this goes false, so the frame policy may reuse the composed frame. */
+#define BONZI_REST_MS 12000
+
+bool wubu_bonzi_is_animating(void) {
+    if (!g_bonzi_enabled) return false;
+    if (g_mood_override == WUBU_BUDDY_STATE_SUCCESS ||
+        g_mood_override == WUBU_BUDDY_STATE_ERROR) return true;   /* an explicit mood plays out */
+    if (g_clock_ms - g_last_activity_ms < BONZI_REST_MS) return true;
+    float alpha = compute_animation(g_clock_ms).bubble_alpha;
+    return alpha > 5.0f && alpha < 69.0f;                         /* still fading the bubble in */
+}
 
 void wubu_bonzi_activity(void) {
     g_last_activity_ms = g_clock_ms;

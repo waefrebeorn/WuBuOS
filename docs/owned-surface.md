@@ -6,9 +6,9 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4338
+- product source modules: 4343
 - OWNED (appear in a test target recipe): 977
-- VENDORED / unproven (no test-target recipe reference): 3361
+- VENDORED / unproven (no test-target recipe reference): 3366
 
 ## OWNED modules (tested)
 
@@ -2223,6 +2223,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_cuda_graph.c`
 - `test_cuda_kernels.c`
 - `test_cutout.c`
+- `test_damage.c`
 - `test_datamosh.c`
 - `test_db_cross.c`
 - `test_debt.c`
@@ -2244,6 +2245,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_dialog.c`
 - `test_diffusion_sampler.c`
 - `test_disagg_prefill_decode.c`
+- `test_display.c`
 - `test_divmul.c`
 - `test_dn2.c`
 - `test_doc_cache.c`
@@ -3648,7 +3650,9 @@ the kernel/driver build or nowhere in the test recipes).
 - `wb_ytpmv_vfx.c`
 - `wb_ytpmv_vfx_pipeline.c`
 - `wemu_cpu.c`
+- `wemu_damage.c`
 - `wemu_decode.c`
+- `wemu_display.c`
 - `wemu_elf.c`
 - `wemu_exception.c`
 - `wemu_exec.c`
@@ -3662,6 +3666,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wibu_mips_interp.c`
 - `windows_process.c`
 - `windows_screenshot.c`
+- `wm_frame_policy.c`
 - `wm_systray_test_stub.c`
 - `woff.c`
 - `word_doc.c`
