@@ -6,8 +6,8 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4329
-- OWNED (appear in a test target recipe): 966
+- product source modules: 4330
+- OWNED (appear in a test target recipe): 967
 - VENDORED / unproven (no test-target recipe reference): 3363
 
 ## OWNED modules (tested)
@@ -346,6 +346,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_abi.c`  -- tests: test_kernel_abi;test_kernel_abi
 - `wubu_accel.c`  -- tests: test_hw_accel
 - `wubu_account.c`  -- tests: test_account;test_first_run;test_greeter
+- `wubu_action_icons.c`  -- tests: test_wubu_action_icons
 - `wubu_adreno600.c`  -- tests: test_hw_adreno600
 - `wubu_adreno700.c`  -- tests: test_hw_adreno700
 - `wubu_aec.c`  -- tests: test_hw_aec

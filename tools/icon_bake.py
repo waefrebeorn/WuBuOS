@@ -122,7 +122,21 @@ def main():
         print(f"== {f.relative_to(SRC)}")
         for y in range(SIZE):
             print("   " + "".join(" .:-=+*#%@"[min(9, mask[y * SIZE + x] * 10 // 256)] for x in range(SIZE)))
-    out += ["", "#endif", ""]
+    # Manifest of the action set, so the resolver and the art cannot drift apart: the gate asserts that
+    # every baked action has a resolver entry AND every entry a baked mask. One source of truth (the SVG
+    # directory), two consumers (the C table and the gate), neither able to invent names.
+    acts = [f for f in files if f.parent.name == "action"]
+    out += ["", "/* ---- action manifest (assets/icons/action) ---- */",
+            "#define WUBU_ICON_ACTION_COUNT %d" % len(acts),
+            "static const char *const wubu_icon_action_names[WUBU_ICON_ACTION_COUNT] = {"]
+    for f in acts:
+        out.append('    "%s",' % f.stem)
+    out += ["};", "",
+            "static const unsigned char *const wubu_icon_action_masks[WUBU_ICON_ACTION_COUNT] = {"]
+    for f in acts:
+        name = f"{f.parent.name}_{f.stem}".upper().replace("-", "_")
+        out.append("    wubu_icon_%s," % name.lower())
+    out += ["};", "", "#endif", ""]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(out))
     print(f"wrote {OUT.relative_to(ROOT)} ({len(files)} icon(s))")

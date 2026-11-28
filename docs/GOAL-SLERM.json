@@ -313,7 +313,8 @@
       "licence": "MIT",
       "fills": [
         "aesthetics"
-      ]
+      ],
+      "progress": "HALF DONE (2026-11-28): the art and the resolver exist and are gated; the menus do not draw them yet, so the goal stays OPEN. 15 own masters in assets/icons/action (open, new_folder, delete, rename, properties, refresh, view, play, restore, pin, shortcut + the existing check/close/minimize/maximize), authored as polygon SVGs for this tree -- no upstream set. tools/icon_bake.py now also emits an ACTION MANIFEST (names + masks + count) so the art and the code cannot drift: src/gui/icons/wubu_action_icons.c resolves by NAME (an ordinal silently changes meaning when a master is added; a string that fails to resolve is a loud miss). Gate test_wubu_action_icons, 218 checks: both directions (a shell action without a master fails, an orphan master fails), ink coverage of every glyph inside a measured 0.02-0.55 band, and pairwise glyph distinctness >2000 measured difference. Mutation-proven twice: removing delete.svg fails 'the shell requests delete but no master exists' (197/1); copying delete.svg over open.svg fails 'the same glyph (difference 0)' (217/1). NEXT: draw them in the context menus and toolbar via the existing window_chrome blit path, then raise this goal to DONE."
     },
     {
       "n": 2021,
