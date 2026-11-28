@@ -58,6 +58,43 @@ int main(void)
     bad.hash[0] = 'x';
     OK(!wubu_account_verify(&bad, "hunter2"), "corrupt stored hash never verifies");
 
+    /* ---- SLERM-2014: reset requires re-authentication ------------------------------------
+     * The refusal path is asserted FIRST and on its own, because an implementation that skips it is
+     * exactly the pre-fix behaviour: the password changes for anyone who asks. */
+    {
+        wubu_account_t a;
+        char before[WUBU_ACCOUNT_RECORD_MAX];
+        OK(wubu_account_build(&a, "wubu", "omar-x1", "us", "hunter2", "fixedsalt") == 0, "reset: base account");
+        wubu_account_record_str(&a, before, sizeof before);
+
+        const char *strong = "Correct-Horse-9";
+        OK(wubu_account_reset_password(&a, "wrong-current", strong, "salt2") == WUBU_ACCOUNT_ERR_REAUTH,
+           "a wrong current password is REFUSED");
+        OK(wubu_account_verify(&a, "hunter2"), "after a refused reset the old password still works");
+        OK(!wubu_account_verify(&a, strong), "after a refused reset the new password does not work");
+        {
+            char after[WUBU_ACCOUNT_RECORD_MAX];
+            wubu_account_record_str(&a, after, sizeof after);
+            OK(strcmp(before, after) == 0, "a refused reset leaves the record byte-identical");
+        }
+
+        OK(wubu_account_reset_password(&a, "hunter2", "short", "salt2") == WUBU_ACCOUNT_ERR_POLICY,
+           "a weak new password is refused by policy");
+        OK(wubu_account_verify(&a, "hunter2"), "after a policy refusal the old password still works");
+
+        OK(wubu_account_reset_password(&a, "hunter2", "hunter2", "salt2") == WUBU_ACCOUNT_ERR_SAME,
+           "reusing the current password is refused");
+
+        OK(wubu_account_reset_password(&a, "hunter2", strong, "salt2") == WUBU_ACCOUNT_OK,
+           "reset succeeds after re-authentication");
+        OK(wubu_account_verify(&a, strong), "the new password works");
+        OK(!wubu_account_verify(&a, "hunter2"), "the old password is dead");
+
+        OK(wubu_account_reset_password(NULL, "x", "y", NULL) == WUBU_ACCOUNT_ERR_ARGS, "null record refused");
+        OK(wubu_account_reset_password(&a, "", strong, NULL) == WUBU_ACCOUNT_ERR_ARGS, "empty current refused");
+        OK(wubu_account_reset_password(&a, strong, NULL, NULL) == WUBU_ACCOUNT_ERR_ARGS, "null new refused");
+    }
+
     printf(fails ? "FAIL %d\n" : "PASS %d checks\n", fails ? fails : checks);
     return fails ? 1 : 0;
 }

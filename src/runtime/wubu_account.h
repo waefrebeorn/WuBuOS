@@ -57,4 +57,25 @@ int wubu_account_record_str(const wubu_account_t *rec, char *out, size_t cap);
  * guard. */
 bool wubu_account_verify(const wubu_account_t *rec, const char *password);
 
+/* ---- password reset, after re-authentication ---------------------------------------
+ * Changing a password is the one operation where a half-done job is worse than none: if the new
+ * password is written before the caller proves they are the account holder, anyone at an unlocked
+ * session can take the account. So the CURRENT password is the re-authentication, it is checked
+ * FIRST, and every failure path leaves `rec` byte-for-byte untouched.
+ *
+ * The new password must also pass wubu_pw_check -- a reset is how people are told "a reset" and
+ * quietly keep the weak password they had, which is not a reset. */
+enum {
+    WUBU_ACCOUNT_OK             =  0,
+    WUBU_ACCOUNT_ERR_ARGS       = -1,   /* null/empty input: nothing changes */
+    WUBU_ACCOUNT_ERR_REAUTH     = -2,   /* current password wrong: refusal, nothing changes */
+    WUBU_ACCOUNT_ERR_POLICY     = -3,   /* new password rejected: nothing changes */
+    WUBU_ACCOUNT_ERR_SAME       = -4,   /* new password is the current one: nothing changes */
+    WUBU_ACCOUNT_ERR_INTERNAL   = -5    /* hashing refused the input: nothing changes */
+};
+
+/* Pass `fixed_salt` (<=16 chars) to pin the salt for a hermetic test; NULL for a fresh one. */
+int wubu_account_reset_password(wubu_account_t *rec, const char *current_password,
+                                const char *new_password, const char *fixed_salt);
+
 #endif /* WUBU_ACCOUNT_H */

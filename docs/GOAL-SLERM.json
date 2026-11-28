@@ -220,7 +220,7 @@
     {
       "n": 2014,
       "id": "SLERM-2014",
-      "status": "OPEN",
+      "status": "DONE",
       "title": "Password reset after re-authentication",
       "replaces": "D2",
       "module": "src/runtime/wubu_account.c",
@@ -228,7 +228,8 @@
       "gate": "make test_wubu_account",
       "source": "devils-advocate-2026-11-27",
       "licence": "n/a",
-      "fills": []
+      "fills": [],
+      "progress": "DONE (2026-11-28). First finding was not the feature but the GATE: the goal cited make test_wubu_account and NO RECIPE EXISTED, so the test file had never run in any suite -- the goal had looked gated for as long as it has been open. Recipe wired into test_critical_runtime (with its real dependencies: wubu_pwpolicy + wubu_pwcrypt + wubu_utf8, learned from a link error). FEATURE: wubu_account_reset_password(rec, current, new, salt) checks the CURRENT password FIRST -- that is the re-authentication -- and every failure path leaves the record byte-identical (verified by serialising before and comparing after). New passwords go through the existing wubu_pw_check policy, reusing the current password is refused, and the hash is built into a TEMPORARY record so a failed hash can never leave a value that would verify later. Tests 19 -> 33 checks, refusal path asserted first and alone: wrong current -> ERR_REAUTH with the old password still working and the new one dead; weak new -> ERR_POLICY; reuse -> ERR_SAME; success -> old password dead, new works. Mutation-proven: skipping the re-auth check fails 4 checks; skipping the policy fails 3. A first attempt at the test block silently did not insert (wrong anchor string) and the mutation then PASSED at 19 checks -- caught by checking the count, which is why the count matters."
     },
     {
       "n": 2015,

@@ -1,5 +1,6 @@
 /* wubu_account.c -- see wubu_account.h. */
 #include "wubu_account.h"
+#include "wubu_pwpolicy.h"
 #include "wubu_pwcrypt.h"
 #include <string.h>
 #include <stdio.h>
@@ -81,4 +82,31 @@ bool wubu_account_verify(const wubu_account_t *rec, const char *password)
     char hash[WUBU_PWCRYPT_OUT];
     if (!wubu_pw_crypt_sha512(password, salt, hash)) return false;
     return strcmp(hash, rec->hash) == 0;
+}
+
+int wubu_account_reset_password(wubu_account_t *rec, const char *current_password,
+                                const char *new_password, const char *fixed_salt)
+{
+    if (!rec || !current_password || !*current_password || !new_password || !*new_password)
+        return WUBU_ACCOUNT_ERR_ARGS;
+
+    /* Re-authentication FIRST. Everything after this point may rewrite the record; nothing before it
+     * is allowed to touch it. */
+    if (!wubu_account_verify(rec, current_password))
+        return WUBU_ACCOUNT_ERR_REAUTH;
+
+    if (wubu_account_verify(rec, new_password))
+        return WUBU_ACCOUNT_ERR_SAME;
+
+    int pol = wubu_pw_check(new_password, rec->user);
+    if (pol != WUBU_PW_OK)
+        return WUBU_ACCOUNT_ERR_POLICY;
+
+    /* Build into a TEMPORARY record and copy only the hash on success: a failed hash must never leave a
+     * half-written value that would verify later. */
+    wubu_account_t tmp;
+    if (wubu_account_build(&tmp, rec->user, rec->hostname, rec->keyboard, new_password, fixed_salt) != 0)
+        return WUBU_ACCOUNT_ERR_INTERNAL;
+    memcpy(rec->hash, tmp.hash, sizeof(rec->hash));
+    return WUBU_ACCOUNT_OK;
 }
