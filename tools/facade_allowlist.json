@@ -1,0 +1,32 @@
+{
+ "dead_launchers": {},
+ "knobs_without_consumer": {
+  "last_modified": "data field, not a control -- nothing to consume (SLERM-2042 scope note)",
+  "trusted_sync_url_count": "data field, not a control -- nothing to consume (SLERM-2042 scope note)",
+  "primary_monitor": "data field, not a control -- nothing to consume (SLERM-2042 scope note)",
+  "bounce_keys": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "capslock_ctrl": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "compose_key": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "double_click_time": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "fractional_scaling": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "left_handed": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "location_services": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "mirror_displays": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "monospace_size": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "mouse_keys": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "natural_scroll": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "numlock_on": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "reduce_animations": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "remember_history": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "remember_recent": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "repeat_delay": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "repeat_rate": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "screen_magnifier": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "screen_reader": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "scroll_lines": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "scroll_tick_lines": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "slow_keys": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "sticky_keys": "SLERM-2042: exposed in Settings but no runtime reads it yet",
+  "use_custom_colors": "SLERM-2042: exposed in Settings but no runtime reads it yet"
+ }
+}

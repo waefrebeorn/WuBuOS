@@ -1,0 +1,78 @@
+# Facade audit: where the OS is not real yet
+
+Measured on branch `main` at the commit that introduced `tools/facade_audit.py`. Counts below are
+produced by the commands named beside them; a number without a command is a claim, not evidence.
+
+## Headline
+
+The shell is not a fake: windows, files, terminals and menus are backed by real code. What is fake is
+the **edges** — the controls that promise a capability and then call a null pointer, write a status
+line, or store a preference nobody reads. Those are invisible to a screenshot and invisible to a test
+that only asserts "no crash", which is why they accumulated.
+
+## 1. Buttons that did nothing (FIXED)
+
+`nm src/hosted/wubu` reported the launcher symbols of two desktop entries as **`w` (weak undefined)**:
+`launch_vws_designer` and `launch_wet_applet`. Both had complete implementations
+(`src/apps/vws_designer.c`, `src/apps/wet_applet.c`) that were compiled into **their own tests only**
+— never into `GUI_OBJS`. Clicking "VWS Designer" or "WET Applet" called through an `if (fn)` guard
+that was false forever, so the click did nothing and no error was printed.
+
+Fixed by linking them and their real dependencies (`vws_lua.c`, `vws_form.c`, `vws_templates.c`,
+`vws_emit.c`, `vws_load.c`) into the product object list. `tools/facade_audit.py` now fails when any
+of the 29 registry entries has a launcher that is weak-undefined or absent in the shipped binary.
+
+## 2. Settings controls that change nothing (OPEN: SLERM-2042)
+
+`tools/facade_audit.py` compares every field of the settings structs against code outside
+`wubu_settings*.c`. **27 fields have no consumer**; 3 of those are data, not controls, leaving **24
+user-facing knobs that are stored, parsed back, and read by nothing**:
+
+- input: `repeat_rate`, `repeat_delay`, `double_click_time`, `natural_scroll`, `scroll_lines`,
+  `scroll_tick_lines`, `left_handed`, `mouse_keys`, `sticky_keys`, `slow_keys`, `bounce_keys`,
+  `capslock_ctrl`, `compose_key`, `numlock_on`
+- accessibility: `screen_reader`, `screen_magnifier`, `reduce_animations`
+- display: `fractional_scaling`, `mirror_displays`
+- history/theme/fonts: `remember_history`, `remember_recent`, `use_custom_colors`, `monospace_size`
+- (`location_services` also has no consumer but is a privacy store, not a UI control)
+
+This is the settings-shaped version of the same lie: the JSON round-trips perfectly, so a gate that
+tests serialisation passes, while the machine behaves exactly as before.
+
+## 3. Actions that pretend (OPEN: SLERM-2043)
+
+- `explorer_rename()` in `src/gui/explorer_ops.c` does not prompt. It renames the selected file to
+  `name_renamed`, with the comment "for now, append _renamed to demonstrate".
+- `explorer_show_properties()` in `src/gui/explorer.c` prints "Properties: name (size)" into the
+  **status bar** and ends with "In real implementation: show modal dialog". There is no dialog.
+- `wubu_settings_get_cursor_size()` returns the literal `24`; the stored preference is ignored.
+
+## 4. The stub surface, counted
+
+| class | count | command |
+|---|---|---|
+| stub / "not implemented" / placeholder mentions | 642 | `grep -rn -iE 'not implemented\|unimplemented\|stub\|placeholder\|coming soon' src --include=*.c \| grep -v _test` |
+| TODO / FIXME / XXX | 502 | `grep -rn -E 'TODO\|FIXME\|XXX' src --include=*.c \| grep -v _test` |
+| weak symbols | 395 | `grep -rn '__attribute__((weak))' src --include=*.c` |
+| `#if 0` blocks | 101 | `grep -rn '#if 0' src --include=*.c` |
+| function bodies with no statements | 218 | `tools/facade_audit.py` companion scan |
+
+Weak linkage deserves the emphasis: it is the mechanism that turns a missing module into a silent
+no-op instead of a link error. That is the right tool for optional backends (`vbe_set_text_scale`
+when VBE is absent) and the wrong tool for required features, because the failure has no symptom.
+
+## 5. What the gates now enforce
+
+- `test_facade_audit` (`tools/facade_audit.py`) is in the critical-runtime tier. It fails for a
+  dead launcher, for a knob without a consumer, and for a **stale allowlist entry** — an excuse that
+  starts passing is itself a failure, so the list can only shrink.
+- Mutation-proven: deleting an allowlisted knob fails as a new finding; listing a live launcher
+  (Notepad) as dead fails as stale.
+
+## 6. Honest limits of this audit
+
+- "Has a consumer" is a text search for the field name, not a proof the consumer uses it correctly.
+- Empty function bodies counted by brace inspection can include legitimate no-op hooks
+  (allocator frees on a static arena).
+- The audit covers the shell and settings. The kernel's syscall table, the WSL/VSL bridge and the
+  .wet applet surface are not covered by these two checks and need their own contracts.

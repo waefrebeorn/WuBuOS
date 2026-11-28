@@ -615,6 +615,30 @@
    "criterion": "For scale factors 100/140/200 percent the shell picks the atlas whose baked px matches, vbe_text_width and vbe_line_height report that atlas's metrics, and no control needs its height hardcoded to fit the text.",
    "why": "Scaling today is integer-only (g_text_scale) and the AA glyph table is baked at a single px size, so a larger UI means either a stretched projection or blocky magnified glyphs -- both rejected. tools/font_bake.py already takes --size, so the missing piece is a multi-atlas vbe plus metric accessors the layout reads.",
    "evidence": "open: font_bake.py --size exists; wubu_font_text.h records px: 13 ascent: 13 descent: 3; vbe_text_width branches on mag==1 (aa atlas) else an 8 px cell path"
+  },
+  {
+   "n": 2042,
+   "id": "SLERM-2042",
+   "status": "OPEN",
+   "replaces": "settings controls that round-trip and change nothing",
+   "title": "Give every settings knob a consumer, or stop showing it",
+   "module": "src/gui/wubu_settings.c + the consumers",
+   "oracle": "tools/facade_audit.py counts knobs with no consumer outside wubu_settings*.c",
+   "criterion": "The allowlist's 24 knob entries reach zero: each either drives its runtime path (repeat_rate governs key repeat, left_handed swaps the pointer buttons, screen_reader announces focus, fractional_scaling feeds the UI scale) or is removed from the Settings UI.",
+   "why": "A field is implemented when a CONSUMER reads it, not when the codec round-trips it.",
+   "evidence": "facade_audit: 27 fields with no consumer, 3 data fields, 24 controls; allowlist names each one"
+  },
+  {
+   "n": 2043,
+   "id": "SLERM-2043",
+   "status": "OPEN",
+   "replaces": "Rename and Properties that act without asking",
+   "title": "Real rename prompt and a real properties dialog",
+   "module": "src/gui/explorer_ops.c + src/gui/explorer.c",
+   "oracle": "test_explorer drives the dialog: the typed name is applied, Esc cancels, and the file keeps its name when cancelled",
+   "criterion": "Rename opens an editable name field seeded with the current name and applies exactly what the user typed; Properties opens a dismissable dialog with the entry's name, size, type and path instead of writing to the status bar.",
+   "why": "Renaming to name_renamed on click is destructive: the user asked for an edit and got a suffix. A status line reading 'Properties: x (4 KB)' is not a properties dialog.",
+   "evidence": "explorer_ops.c:193 'for now, append _renamed to demonstrate'; explorer.c:575 'In real implementation: show modal dialog'"
   }
  ]
 }
