@@ -248,6 +248,17 @@ Two methods earned their keep here and are now standard:
 - the mismatch print includes the COLOURS at the first differing pixels. A mask says where; a colour
   says which painter (wallpaper, translucent shadow, chrome).
 
-Residual after the fix: a ~31 px band at the window's bottom edge spanning the damage width
-(`bbox 168,808..1259,839`, `SHADOW_BLUR` is 32) at some window positions, 0 at others -- still
-shadow-shaped, still inside the damage rect, still the reason the path is opt-in.
+Residual after the fix, characterise it before touching renderer code:
+
+- it is NOT the shadow: `WUBU_NO_SHADOW=1` does not remove it (it changes the rate, not the shape);
+- it is NOT a missing or wrong paint: adjacent pixels EXCHANGE values
+  (`px 1251,782: repaint=3a3a3a full=242424` and `px 1252,782: repaint=242424 full=3a3a3a`), which is
+  the signature of a one-pixel horizontal displacement;
+- it sits in the window's bottom ~35 px strip (its status-bar area): the band straddles the window's
+  bottom edge (window at y=120..817, band 782..818);
+- the clip is never used as a drawing ORIGIN anywhere in `vbe.c` (every use is a comparison), so the
+  shift does not come from the scissor; and `vbe_hgradient` iterates its whole span and clips per
+  column, so it is not the gradient's ramp either.
+
+Reproduce exactly with `WUBU_WINDOW_AT=250,120` (deterministic placement) plus the two oracles. That
+is the next thread to pull, and it is a one-pixel thread -- still the reason the path is opt-in.
