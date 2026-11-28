@@ -1,0 +1,62 @@
+{
+  "producer": "lz4.block.compress(store_size=False)",
+  "python": "/usr/bin/python3",
+  "fixtures": {
+    "text_repeat": {
+      "orig_size": 9000,
+      "lz4_size": 92,
+      "orig_sha256": "e8d2d9bd40420ea778ca3da0590877596046ec721b904fa9c11e31b6144c1d25",
+      "lz4_sha256": "b90a21e5df0a166e50976e043eafdee9aec7caedcd61081d4d5b32677ea297cf",
+      "ratio": 0.0102
+    },
+    "zeros_64k": {
+      "orig_size": 65536,
+      "lz4_size": 267,
+      "orig_sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31",
+      "lz4_sha256": "463e3441b25245b90cae6fdc85f209bb13637a493bb270b381d499663413f898",
+      "ratio": 0.0041
+    },
+    "noise_8k": {
+      "orig_size": 8192,
+      "lz4_size": 8226,
+      "orig_sha256": "59744746ec4d89241ba69d1589afa460aacd0ef08d01edd4fce47f4892a7f1eb",
+      "lz4_sha256": "8dc235e416cf523c4df9f8e4061f3d51422bb9c410cfbbb4f531c67abadd9bfa",
+      "ratio": 1.0042
+    },
+    "real_source": {
+      "orig_size": 11979,
+      "lz4_size": 5816,
+      "orig_sha256": "55606bc9f34e14d9d0f3e1d44b8e78bbb7e0110eff452a546ce77b480013dd62",
+      "lz4_sha256": "c3f87f04dac585c237657c870ffef79e913f0a54af8e6f9b20ae4473f442db94",
+      "ratio": 0.4855
+    },
+    "tiny3": {
+      "orig_size": 3,
+      "lz4_size": 4,
+      "orig_sha256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "lz4_sha256": "d75f07fa91427d55a84476e6ecd1fe888a5a7e4545aaf9986f0580a3d37dd0c0",
+      "ratio": 1.3333
+    },
+    "twelve": {
+      "orig_size": 12,
+      "lz4_size": 13,
+      "orig_sha256": "d407ad901895723f32d31e6515f5284beb4c01e70e56720d65099da4771f3193",
+      "lz4_sha256": "c47737f18aa61d13cb471a9ed49a469fa8646e2b14bc1ddf7ce7eb3b0657a268",
+      "ratio": 1.0833
+    },
+    "mixed": {
+      "orig_size": 8192,
+      "lz4_size": 4141,
+      "orig_sha256": "3e00a1bf6cde5855effe92706994cf671808764703d05d31954d4a3bd1702df3",
+      "lz4_sha256": "624d6fed5263561c46070c22a945ef3156b25fb1f02c42097cf97831a46ad06b",
+      "ratio": 0.5055
+    },
+    "longrun": {
+      "orig_size": 70000,
+      "lz4_size": 285,
+      "orig_sha256": "26e2a23981174adecde7c006e3dfe4a226bcf14080e8fa794b3c8cff31051313",
+      "lz4_sha256": "07be806d58bd4668a95d7be3e17cc9d71c92036d5d27cf6c9034a379a0bc0e70",
+      "ratio": 0.0041
+    }
+  }
+}
