@@ -15,7 +15,7 @@ RT_ALWAYS := $(RT)/wubu_crc32.c $(RT)/wubu_str.c
 SHELL_TEXT := $(GUI)/shell/shell_text.c $(RT)/wubu_text_face.c $(RT)/wubu_text_cache.c \
               $(RT)/wubu_truetype.c $(RT)/wubu_truetype_raster.c $(RT)/wubu_utf8.c
 
-test_critical_runtime: test_action_icon_wiring test_wubu_action_icons test_wubu_media_ffmpeg test_mp3_huffman_tables test_workspace_clean test_split_links test_wubu_mp3 test_wubu_gif_anim test_wubu_truetype test_hosted_screenshot test_flat_controls test_theme_contrast test_wubu_text_face test_shell_text test_shell_text_vbe test_wubu_text_cache test_selawik_font test_owned_coverage test_web test_hardcode_ratchet test_tiny_upstreams test_slerm_backlog test_wubu_expr test_wubu_inflate test_wubu_utf8 test_wubu_pixmap test_wubu_gif test_wubu_wav test_wubu_agent_log test_wubu_pwpolicy test_wubu_clip test_wubu_jpeg test_wubu_preview_decode test_hosted_ns_read test_wubu_json test_wubu_blake2b test_wubu_aead test_wubu_x25519 test_tiny_miniz check_parity check_vendor test_x11_fill test_x11_draw test_x11_windows test_x11_surface test_x11_requests test_x11_client test_x11_bridge test_gate_layer_gui test_gate_reachability test_no_ct_residue test_nt_ordinals test_cross_tree_overlap test_holyc_elf_in_wemu test_x86_decode_parity test_gate_scripts test_metal_model test_vmm_huge test_9psrv runtime test_network test_wifi test_timesync test_snapshot test_vsl test_vsl_exec test_holyd test_holyd_agi test_proton test_proton2 test_spawn test_gpu_driver test_kernel_xchg test_buddy_anim test_buddy_rig test_buddy_orb test_buddy_emotion test_wubutime test_gui_metrics test_gui_gfx test_wm_shadow test_crc32 test_system test_uuid test_kernel_ahciseq test_kernel_bridge test_kernel_macho test_wubu_font_text
+test_critical_runtime: test_wubu_account test_action_icon_wiring test_wubu_action_icons test_wubu_media_ffmpeg test_mp3_huffman_tables test_workspace_clean test_split_links test_wubu_mp3 test_wubu_gif_anim test_wubu_truetype test_hosted_screenshot test_flat_controls test_theme_contrast test_wubu_text_face test_shell_text test_shell_text_vbe test_wubu_text_cache test_selawik_font test_owned_coverage test_web test_hardcode_ratchet test_tiny_upstreams test_slerm_backlog test_wubu_expr test_wubu_inflate test_wubu_utf8 test_wubu_pixmap test_wubu_gif test_wubu_wav test_wubu_agent_log test_wubu_pwpolicy test_wubu_clip test_wubu_jpeg test_wubu_preview_decode test_hosted_ns_read test_wubu_json test_wubu_blake2b test_wubu_aead test_wubu_x25519 test_tiny_miniz check_parity check_vendor test_x11_fill test_x11_draw test_x11_windows test_x11_surface test_x11_requests test_x11_client test_x11_bridge test_gate_layer_gui test_gate_reachability test_no_ct_residue test_nt_ordinals test_cross_tree_overlap test_holyc_elf_in_wemu test_x86_decode_parity test_gate_scripts test_metal_model test_vmm_huge test_9psrv runtime test_network test_wifi test_timesync test_snapshot test_vsl test_vsl_exec test_holyd test_holyd_agi test_proton test_proton2 test_spawn test_gpu_driver test_kernel_xchg test_buddy_anim test_buddy_rig test_buddy_orb test_buddy_emotion test_wubutime test_gui_metrics test_gui_gfx test_wm_shadow test_crc32 test_system test_uuid test_kernel_ahciseq test_kernel_bridge test_kernel_macho test_wubu_font_text
 	@echo "✅ Critical Tier (Runtime Core) complete"
 
 # ── Runtime Core Tests ─────────────────────────────────────────────
@@ -2496,7 +2496,7 @@ test_wubu_pkgbuild: $(RT)/wubu_pkgbuild.c src/runtime/wubu_pkgbuild.h
 	./src/runtime/wubu_pkgbuild_test
 
 test_wubu_aur: $(RT)/wubu_aur.c src/runtime/wubu_aur.h $(RT)/wubu_json.c $(RT)/wubu_utf8.c
-	$(CC) $(CFLAGS) -Isrc/runtime -Isrc/gui -Isrc/runtime $(RT)/wubu_aur_test.c $(RT)/wubu_aur.c $(RT)/wubu_json.c  -o src/runtime/wubu_aur_test -Iinclude $(RT_ALWAYS) 
+	$(CC) $(CFLAGS) -Isrc/runtime -Isrc/gui -Isrc/runtime $(RT)/wubu_aur_test.c $(RT)/wubu_aur.c $(RT)/wubu_json.c $(RT)/wubu_utf8.c -o src/runtime/wubu_aur_test -Iinclude $(RT_ALWAYS) 
 	./src/runtime/wubu_aur_test
 
 test_wubu_hook: $(RT)/wubu_hook.c src/runtime/wubu_hook.h
@@ -3221,12 +3221,11 @@ test_wubu_preview_decode:
 # so this gate needs the dev packages. It says why rather than failing with an undefined reference.
 # A menu action without a master must fail here, not look blank on screen. The bake is the single source
 # of truth; this gate checks both directions (art without a resolver entry, entry without art) and measures
+# the pixels so a copied glyph cannot pass.
 # Static: every icon name a menu asks for must have a master, and the wiring may not be quietly removed.
 test_action_icon_wiring:
 	python3 tools/action_icon_wiring.py
 
-# A menu action without a master must fail here, not look blank on screen. The bake is the single source of
-# truth; this gate checks both directions and measures the pixels so a copied glyph cannot pass.
 test_wubu_action_icons: src/gui/icons/action_icons_test.c src/gui/icons/wubu_action_icons.c src/gui/icons/wubu_icons_data.h
 	$(CC) $(CFLAGS) -Isrc/gui/icons -o $${TMPDIR:-/tmp}/wubu_action_icons_test src/gui/icons/action_icons_test.c src/gui/icons/wubu_action_icons.c
 	$${TMPDIR:-/tmp}/wubu_action_icons_test
@@ -6969,7 +6968,7 @@ $(GUI)/wm.c $(GUI)/wm_window.c $(GUI)/wm_icon_registry.c $(GUI)/wm_input.c $(GUI
 $(RT)/wubu_effect.c \
 		$(GUI)/shell/wubu_wallpaper.c $(GUI)/wubu_image_ffmpeg.c $(GUI)/wubu_theme.c $(RT)/wubu_palette.c $(GUI)/buddy_sprite.c $(GUI)/wubu_mascot.c $(GUI)/wm_test_stub.c \
 		$(KERNEL)/vbe.c $(KERNEL)/vbe_font.c $(KERNEL)/wubu_math.c $(GUI)/shell/wubu_notify.c $(GUI)/wubu_settings.c $(GUI)/wubu_settings_defaults.c $(GUI)/wubu_settings_io.c $(RT)/wubu_json.c $(RT)/wubu_utf8.c $(GUI)/wubu_trash.c \
-		$(RT)/wubu_onboarding.c $(RT)/wubu_pwcrypt.c $(RT)/wubu_account.c $(RT)/wubu_pwpolicy.c  $(RT)/wubu_guest_root.c $(RT)/wubu_session.c $(RT)/wubu_compat_db.c $(RT)/wubu_container.c $(RT)/wubu_arch.c $(RT)/wubu_archd_util.c \
+		$(RT)/wubu_onboarding.c $(RT)/wubu_pwcrypt.c $(RT)/wubu_account.c $(RT)/wubu_pwpolicy.c $(RT)/wubu_guest_root.c $(RT)/wubu_session.c $(RT)/wubu_compat_db.c $(RT)/wubu_container.c $(RT)/wubu_arch.c $(RT)/wubu_archd_util.c \
 		$(COMP)/holyd_codegen.c $(COMP)/holyd_codegen_emit.c $(COMP)/holyd_codegen_expr.c $(COMP)/holyd_codegen_stmt.c $(COMP)/holyd_codegen_api.c $(COMP)/wubu_preproc.c $(COMP)/holyd_runtime.c $(COMP)/holyd_parse.c $(COMP)/holyd_parse_ast.c $(COMP)/holyd_lexer.c $(JIT_SRCS) $(RT)/wubu_spawn.c \
 		-o $(GUI)/wubu_shell_greeter_test -lm
 	$(GUI)/wubu_shell_greeter_test
@@ -6982,7 +6981,7 @@ $(GUI)/wm.c $(GUI)/wm_window.c $(GUI)/wm_icon_registry.c $(GUI)/wm_input.c $(GUI
 $(RT)/wubu_effect.c \
 		$(GUI)/shell/wubu_wallpaper.c $(GUI)/wubu_image_ffmpeg.c $(GUI)/wubu_theme.c $(RT)/wubu_palette.c $(GUI)/buddy_sprite.c $(GUI)/wubu_mascot.c $(GUI)/wm_test_stub.c \
 		$(KERNEL)/vbe.c $(KERNEL)/vbe_font.c $(KERNEL)/wubu_math.c $(GUI)/shell/wubu_notify.c $(GUI)/wubu_settings.c $(GUI)/wubu_settings_defaults.c $(GUI)/wubu_settings_io.c $(RT)/wubu_json.c $(RT)/wubu_utf8.c $(GUI)/wubu_trash.c \
-		$(RT)/wubu_onboarding.c $(RT)/wubu_pwcrypt.c $(RT)/wubu_account.c $(RT)/wubu_pwpolicy.c  $(RT)/wubu_guest_root.c $(RT)/wubu_session.c $(RT)/wubu_compat_db.c $(RT)/wubu_container.c $(RT)/wubu_arch.c $(RT)/wubu_archd_util.c \
+		$(RT)/wubu_onboarding.c $(RT)/wubu_pwcrypt.c $(RT)/wubu_account.c $(RT)/wubu_pwpolicy.c $(RT)/wubu_guest_root.c $(RT)/wubu_session.c $(RT)/wubu_compat_db.c $(RT)/wubu_container.c $(RT)/wubu_arch.c $(RT)/wubu_archd_util.c \
 		$(COMP)/holyd_codegen.c $(COMP)/holyd_codegen_emit.c $(COMP)/holyd_codegen_expr.c $(COMP)/holyd_codegen_stmt.c $(COMP)/holyd_codegen_api.c $(COMP)/wubu_preproc.c $(COMP)/holyd_runtime.c $(COMP)/holyd_parse.c $(COMP)/holyd_parse_ast.c $(COMP)/holyd_lexer.c $(JIT_SRCS) $(RT)/wubu_spawn.c \
 		-o wubu_greeter_shot -lm
 	./wubu_greeter_shot
