@@ -17,6 +17,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <X11/Xlib.h>
+#include <X11/Xatom.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 /* MIT-SHM: without it every frame is a 3.8 MB socket transfer at 1200x800, which measured the loop at
@@ -60,7 +61,7 @@ static int x11_error_handler(Display *d, XErrorEvent *e) {
     return 0;
 }
 
-int hosted_x11_present_open(int width, int height, const char *title) {
+int hosted_x11_present_open(int width, int height, const char *title, int fullscreen) {
     XSetErrorHandler(x11_error_handler);
     if (width <= 0 || height <= 0) return -1;
     g_xdpy = XOpenDisplay(NULL);
@@ -97,14 +98,35 @@ int hosted_x11_present_open(int width, int height, const char *title) {
 
     XStoreName(g_xdpy, g_xwin, title ? title : "WuBuOS");
 
+    /* FULLSCREEN MUST BE SET BEFORE THE WINDOW IS MAPPED.
+     * A ClientMessage sent after mapping does set _NET_WM_STATE_FULLSCREEN (xprop confirms it), but
+     * Cinnamon/Muffin has already decided whether its panel shows for this window, so the panel stays
+     * on top of the OS -- measured, with the state atom present and the window 1920x1080 at 0,0. A
+     * WM-managed app that sets the property pre-map (a plain tkinter fullscreen window was the control)
+     * does hide the panel. So: set the property here, let the WM create us fullscreen, and keep the
+     * ClientMessage path for the F11 toggle. */
+    if (fullscreen) {
+        Atom fs_state = XInternAtom(g_xdpy, "_NET_WM_STATE", False);
+        Atom fs_full = XInternAtom(g_xdpy, "_NET_WM_STATE_FULLSCREEN", False);
+        XChangeProperty(g_xdpy, g_xwin, fs_state, XA_ATOM, 32, PropModeReplace,
+                        (unsigned char *)&fs_full, 1);
+    }
+
     /* Pin the geometry. A managed window gets maximised by the WM to the screen size, and the
      * OS then paints 1024x768 into a 1920-wide window -- the right half reads as dead black.
      * Fixed size hints make the WM keep the OS's own resolution. */
     XSizeHints *hints = XAllocSizeHints();
     if (hints) {
-        hints->flags = PMinSize | PMaxSize | PBaseSize;
-        hints->min_width = hints->max_width = hints->base_width = width;
-        hints->min_height = hints->max_height = hints->base_height = height;
+        if (fullscreen) {
+            /* A pinned PMaxSize prevents the WM from making the window fullscreen, so a fullscreen
+             * session asks only for a floor. */
+            hints->flags = PMinSize;
+            hints->min_width = 320; hints->min_height = 240;
+        } else {
+            hints->flags = PMinSize | PMaxSize | PBaseSize;
+            hints->min_width = hints->max_width = hints->base_width = width;
+            hints->min_height = hints->max_height = hints->base_height = height;
+        }
         XSetWMNormalHints(g_xdpy, g_xwin, hints);
         XFree(hints);
     }

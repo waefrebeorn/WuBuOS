@@ -120,7 +120,7 @@ void hosted_wl_frame_render(void);
 
 /* X11 presenter: the REAL screen when the host runs X11 (no nested compositor, no headless
  * stand-in). Same framebuffer the renderer fills, blitted zero-copy. */
-int  hosted_x11_present_open(int width, int height, const char *title);
+int  hosted_x11_present_open(int width, int height, const char *title, int fullscreen);
 void hosted_x11_present_frame(const void *fb);
 int  hosted_x11_present_pump(void);
 /* 1 when new X events arrived since the last call (activity for the frame-rate decision). */

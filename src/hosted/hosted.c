@@ -127,6 +127,7 @@ int hosted_init(hosted_state_t *state, int argc, char **argv) {
     state->width = HOSTED_DEFAULT_W;
     state->height = HOSTED_DEFAULT_H;
     state->mode = HMODE_GUI;
+    state->fullscreen = true;       /* -W / --windowed opts out */
     state->running = true;
 
     bool size_explicit = false;     /* -w wins over everything the host reports */
@@ -134,10 +135,14 @@ int hosted_init(hosted_state_t *state, int argc, char **argv) {
         if (strcmp(argv[i], "-w") == 0 && i + 2 < argc) {
             state->width = atoi(argv[++i]); state->height = atoi(argv[++i]);
             size_explicit = true;
+            state->fullscreen = false;   /* an explicit size means a window that size */
         } else if (strcmp(argv[i], "-t") == 0) state->mode = HMODE_TEMPLE;
         else if (strcmp(argv[i], "-c") == 0) state->mode = HMODE_CONSOLE;
         else if (strcmp(argv[i], "-h") == 0) state->mode = HMODE_HEADLESS;
         else if (strcmp(argv[i], "-f") == 0) state->fullscreen = true;
+        /* An OS session owns the screen. Windowed is the exception now, not the default: the host
+         * panel drew ON TOP of the desktop when this opened as a window. */
+        else if (strcmp(argv[i], "-W") == 0 || strcmp(argv[i], "--windowed") == 0) state->fullscreen = false;
         else if (strcmp(argv[i], "--screenshot") == 0 && i + 1 < argc) {
             state->screenshot_path = argv[++i];
             state->mode = HMODE_HEADLESS;
@@ -393,7 +398,7 @@ int hosted_init(hosted_state_t *state, int argc, char **argv) {
         const char *wl = getenv("WAYLAND_DISPLAY");
         const char *xd = getenv("DISPLAY");
         if ((!wl || !*wl) && xd && *xd) {
-            if (hosted_x11_present_open(state->width, state->height, "WuBuOS") == 0) {
+            if (hosted_x11_present_open(state->width, state->height, "WuBuOS", state->fullscreen) == 0) {
                 g_hosted_x11 = 1;
                 fprintf(stderr, "WuBuOS: presenting on the X11 display %s\n", xd);
                 /* `-f` used to be parsed and then ignored. It now means what it says, through the same
