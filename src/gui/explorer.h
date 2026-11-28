@@ -34,6 +34,7 @@
 #define EX_MAX_SELECTION      256
 #define EX_MAX_ZIP_ENTRIES    2048
 #define EX_COLUMN_NAME_W      220
+#define EX_COLUMN_NAME_MIN   120   /* below this the name is useless; other columns drop instead */
 #define EX_COLUMN_SIZE_W      80
 #define EX_COLUMN_TYPE_W      120
 #define EX_COLUMN_DATE_W      140

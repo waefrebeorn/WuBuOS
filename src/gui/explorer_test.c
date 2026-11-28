@@ -1170,6 +1170,33 @@ static void test_ctx_menu_icons_resolve(void) {
     }
 }
 
+
+/* Column fitting: the declared widths are wider than a narrow pane, and the overflow used to be painted
+ * past the list edge -- "File Folder" rendered as "File". The layout is a contract, so it is tested as
+ * one: a wide pane shows every column, a narrow one drops Date first and KEEPS Type readable. */
+static void test_column_fit(void) {
+    printf("\n=== Test: columns fit the pane ===\n");
+    const int others[3] = { EX_COLUMN_SIZE_W, EX_COLUMN_TYPE_W, EX_COLUMN_DATE_W };
+    int name_w = 0;
+
+    int shown = ex_fit_columns(560, EX_COLUMN_NAME_MIN, others, 3, &name_w);
+    TEST_ASSERT(shown == 3, "a wide pane shows Size, Type and Date");
+    TEST_ASSERT(name_w + others[0] + others[1] + others[2] <= 560, "the total fits the pane");
+
+    shown = ex_fit_columns(320, EX_COLUMN_NAME_MIN, others, 3, &name_w);
+    TEST_ASSERT(shown == 2, "a narrow pane drops Date, not Type");
+    TEST_ASSERT(name_w + others[0] + others[1] <= 320, "and the total still fits");
+    TEST_ASSERT(name_w >= EX_COLUMN_NAME_MIN, "the name keeps its floor");
+
+    shown = ex_fit_columns(200, EX_COLUMN_NAME_MIN, others, 3, &name_w);
+    TEST_ASSERT(shown == 1, "a very narrow pane keeps Size only");
+    TEST_ASSERT(name_w + others[0] <= 200, "and fits");
+
+    shown = ex_fit_columns(100, EX_COLUMN_NAME_MIN, others, 3, &name_w);
+    TEST_ASSERT(shown == 0, "below the floor no other column fits");
+    TEST_ASSERT(name_w == 100, "the name takes what there is");
+}
+
 int main(void) {
     printf("╔══════════════════════════════════════════════════════════╗\n");
     printf("║  explorer Test Suite                              ║\n");
@@ -1188,6 +1215,7 @@ int main(void) {
     test_list_scrolling();
     test_right_click_opens_menu();
     test_ctx_menu_icons_resolve();
+    test_column_fit();
     test_standard_folders();
     test_file_association();
     test_file_ops();

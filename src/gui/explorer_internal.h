@@ -178,4 +178,7 @@ void ex_render_context_menu(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_
 /* Action-master name for a context-menu item, or NULL. One table serves render, input and test. */
 const char *ex_ctx_icon_name(int item);
 
+/* Pure layout: how many of the columns AFTER Name fit in `avail`, and how wide Name may be. */
+int ex_fit_columns(int avail, int name_min, const int *others, int n_others, int *name_w_out);
+
 #endif /* WUBU_DOSGUI_EXPLORER_INTERNAL_H */

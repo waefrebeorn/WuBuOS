@@ -382,6 +382,46 @@ void explorer_render(uint32_t *fb, int fb_w, int fb_h) {
     ex_render_context_menu(ex, fb, fb_w, fb_h);
 }
 
+/* COLUMN FITTING. The declared widths (Name 220 + Size 80 + Type 120 + Date 140) are wider than a
+ * narrow pane, and the overflow used to be painted straight past the list edge -- on screen "File Folder"
+ * read as "File" and "Document" as "Do", which looks like missing DATA and is a layout bug. Name is the
+ * flexible column; the others are kept in priority order (Size, Type, Date) and the last ones are dropped
+ * rather than clipped. Pure function so a test can hold the contract without a framebuffer. */
+int ex_fit_columns(int avail, int name_min, const int *others, int n_others, int *name_w_out)
+{
+    if (name_w_out) *name_w_out = name_min;
+    if (avail <= 0 || n_others < 0) return 0;
+    int used = 0, fit = 0;
+    for (int i = 0; i < n_others; i++) {
+        if (used + others[i] + name_min <= avail) { used += others[i]; fit++; }
+        else break;
+    }
+    /* The floor is a BUDGET test, never a forced minimum: when the pane is smaller than name_min the
+     * honest answer is what the pane actually is. Clamping up here is exactly the overflow this
+     * function exists to prevent (the first version of it did that, and the test caught it). */
+    int name_w = avail - used;
+    if (name_w < 0) name_w = 0;
+    if (name_w_out) *name_w_out = name_w;
+    return fit;
+}
+
+/* Draw a string inside `col_w`, with ".." when it does not fit: text must never bleed into the next
+ * column or off the pane. The font is a fixed 8 px cell, so the character budget is arithmetic. */
+static void draw_in_column(int x, int y, const char *text, int col_w, uint32_t ink)
+{
+    if (!text) return;
+    int max_chars = (col_w - 12) / 8;
+    if (max_chars < 1) return;
+    int len = (int)strlen(text);
+    if (len <= max_chars) { vbe_draw_text(x, y, text, ink, 1); return; }
+    char buf[128];
+    int keep = max_chars > 2 ? max_chars - 2 : max_chars;
+    if (keep > (int)sizeof buf - 3) keep = (int)sizeof buf - 3;
+    memcpy(buf, text, (size_t)keep);
+    buf[keep] = '.'; buf[keep + 1] = '.'; buf[keep + 2] = 0;
+    vbe_draw_text(x, y, buf, ink, 1);
+}
+
 void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, int x, int y, int w, int h) {
     /* One sync per frame: the list below is drawn from the filtered view, and the search field's
      * keystroke only marks it dirty. */
@@ -392,14 +432,32 @@ void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
 
     if (ex->view_mode == EX_VIEW_DETAILS) {
         /* Column headers */
+        /* The columns that fit, decided once: header and rows read the same list, so a column cannot
+         * be labelled in one place and drawn in another. */
+        int disp_idx[8], disp_w[8], ndisp = 0;
+        {
+            int others[8], other_idx[8], n_others = 0;
+            for (int i = 1; i < ex->column_count && i < 8; i++) {
+                if (!ex->columns[i].visible) continue;
+                others[n_others] = ex->columns[i].width;
+                other_idx[n_others] = i;
+                n_others++;
+            }
+            int name_w = ex->columns[0].width;
+            int shown = ex_fit_columns(w, EX_COLUMN_NAME_MIN, others, n_others, &name_w);
+            ex->columns[0].width = name_w;
+            disp_idx[ndisp] = 0; disp_w[ndisp] = name_w; ndisp++;
+            for (int k = 0; k < shown; k++) { disp_idx[ndisp] = other_idx[k]; disp_w[ndisp] = others[k]; ndisp++; }
+        }
+
         int col_x = x;
-        for (int i = 0; i < ex->column_count; i++) {
-            if (!ex->columns[i].visible) continue;
-            vbe_fill_rect(col_x, y, ex->columns[i].width, ex_title_h(), tc()->win_title_inactive);
-            vbe_3d_raised_colors(col_x, y, ex->columns[i].width, ex_title_h(),
+        for (int d = 0; d < ndisp; d++) {
+            int i = disp_idx[d];
+            vbe_fill_rect(col_x, y, disp_w[d], ex_title_h(), tc()->win_title_inactive);
+            vbe_3d_raised_colors(col_x, y, disp_w[d], ex_title_h(),
                                 tc()->border_light, tc()->border_face, tc()->border_dark, tc()->border_darkest);
-            vbe_draw_text(col_x + 6, y + (ex_title_h() - 8) / 2, ex->columns[i].name, tc()->body_text, 1);
-            col_x += ex->columns[i].width;
+            draw_in_column(col_x + 6, y + (ex_title_h() - 8) / 2, ex->columns[i].name, disp_w[d], tc()->body_text);
+            col_x += disp_w[d];
             vbe_vline(col_x - 1, y, y + h, tc()->border_dark);
         }
 
@@ -422,9 +480,9 @@ void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
             if (entry->hidden && !ex->show_hidden) continue;
 
             int col_x2 = x;
-            for (int c = 0; c < ex->column_count; c++) {
-                if (!ex->columns[c].visible) continue;
-                int col_w = ex->columns[c].width;
+            for (int d = 0; d < ndisp; d++) {
+                int c = disp_idx[d];
+                int col_w = disp_w[d];
 
                 if (entry->is_selected || i == ex->focus_idx) {
                     vbe_fill_rect(col_x2, row_y, col_w, row_h, tc()->select_bg);
@@ -443,13 +501,16 @@ void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
                 } else if (c == 1) { /* Size */
                     char size_str[32];
                     explorer_format_size(entry->size, size_str, sizeof(size_str));
-                    vbe_draw_text(col_x2 + 6, row_y + (row_h - 8) / 2, size_str, entry->is_selected ? tc()->select_text : tc()->icon_text, 1);
+                    draw_in_column(col_x2 + 6, row_y + (row_h - 8) / 2, size_str, col_w,
+                                   entry->is_selected ? tc()->select_text : tc()->icon_text);
                 } else if (c == 2) { /* Type */
-                    vbe_draw_text(col_x2 + 6, row_y + (row_h - 8) / 2, entry->type_str, entry->is_selected ? tc()->select_text : tc()->icon_text, 1);
+                    draw_in_column(col_x2 + 6, row_y + (row_h - 8) / 2, entry->type_str, col_w,
+                                   entry->is_selected ? tc()->select_text : tc()->icon_text);
                 } else if (c == 3) { /* Date */
                     char date_str[64];
                     explorer_format_time(entry->modified, date_str, sizeof(date_str));
-                    vbe_draw_text(col_x2 + 6, row_y + (row_h - 8) / 2, date_str, entry->is_selected ? tc()->select_text : tc()->icon_text, 1);
+                    draw_in_column(col_x2 + 6, row_y + (row_h - 8) / 2, date_str, col_w,
+                                   entry->is_selected ? tc()->select_text : tc()->icon_text);
                 }
 
                 col_x2 += col_w;
