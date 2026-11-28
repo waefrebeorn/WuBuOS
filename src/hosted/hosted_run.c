@@ -21,6 +21,8 @@
 #include "../kernel/vbe.h"
 #include "../gui/wm.h"
 #include "../gui/wm_frame_policy.h"
+#include "../gui/wm_internal.h"   /* g_dwm: the pointer position the renderer eased */
+#include "../gui/wm_cursor.h"
 #include "../runtime/wubu_agi_play.h"
 #include "../gui/shell/shell_session.h"
 #include "../gui/shell/startmenu.h"
@@ -65,12 +67,39 @@ static struct timespec g_perf_start;
  *
  * The cache is only ever a copy of a frame that was DRAWN, so it cannot invent pixels; when the
  * policy is unsure it says REDRAW, and the cache follows the drawing. */
+/* Two clocks: ANY input keeps the frame rate up (the pointer must stay smooth), while only input
+ * that can change CONTENT (keys, buttons, wheel) forces a scene repaint. */
+static long g_last_scene_input_ms;
+static int  g_last_clock_minute = -1;
+
+static long wall_now_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
+}
+
+void hosted_mark_scene_input(void) { g_last_scene_input_ms = wall_now_ms(); }
+
+/* The taskbar clock is part of the scene. Reusing a frame across a minute boundary would freeze
+ * the displayed time until something else happened to redraw -- so a minute change invalidates. */
+static bool clock_minute_changed(void) {
+    time_t now = time(NULL);
+    struct tm tm_now;
+    localtime_r(&now, &tm_now);
+    if (tm_now.tm_min != g_last_clock_minute) { g_last_clock_minute = tm_now.tm_min; return true; }
+    return false;
+}
+
 static WmFrameNeed g_last_need;   /* why the last frame was (or was not) reused */
 static long         g_last_since_input = -1;
 static uint32_t *g_frame_cache;
 static int       g_frame_cache_w, g_frame_cache_h, g_frame_cache_valid;
 static uint32_t *g_frame_cache_src;   /* the surface the cached frame already sits in */
 static long      g_frames_drawn, g_frames_reused;
+static long      g_cursor_frames;   /* frames where only the pointer was recomposed */
+/* The rectangles this frame changed, for a rect-scoped present. Set to count 0 for a full present. */
+static int  g_present_rects[8];      /* x,y,w,h per entry */
+static int  g_present_nrects;
 
 /* Returns true when the frame was reused (no drawing happened). */
 static bool frame_cache_try_reuse(uint32_t *target, int w, int h, long since_input_ms) {
@@ -78,10 +107,14 @@ static bool frame_cache_try_reuse(uint32_t *target, int w, int h, long since_inp
     if (g_frame_cache_w != w || g_frame_cache_h != h) return false;
     WmFrameNeed need;
     wm_frame_need(&need);
-    need.input_recent = since_input_ms < 1500;
+    long since_scene = g_last_scene_input_ms ? (wall_now_ms() - g_last_scene_input_ms) : 1000000L;
+    need.input_recent = since_scene < 400;      /* content input, not pointer motion */
+    if (clock_minute_changed()) return false;    /* the clock text must tick */
     g_last_need = need;
     g_last_since_input = since_input_ms;
-    if (wm_frame_needs_redraw(&need)) return false;
+    /* The cache holds the SCENE, so a moving cursor does not force a scene redraw: the pointer is
+     * composed on top with save-under every frame. */
+    if (wm_frame_scene_needs_redraw(&need)) return false;
     /* When the same surface holds the frame we composed (single-buffered host surface: fb == back),
      * the pixels are ALREADY there -- copying 8 MB to say "unchanged" was costing ~5% of a core. */
     if (target != g_frame_cache_src)
@@ -232,15 +265,38 @@ struct timespec last_input;
                 perf_begin();
                 bool reused = target && frame_cache_try_reuse(target, tw, th, since_input);
                 if (!reused) {
+                    wm_render_set_cursor_draw(false);   /* scene only: the pointer is composed below */
                     hosted_render_desktop(state);
+                    wm_cursor_invalidate();             /* whatever was under the pointer is gone */
                     vbe_swap();
                     if (target) frame_cache_store(target, tw, th);
                 }
+                g_present_nrects = 0;
+                if (target) {
+                    int ox = 0, oy = 0, ow = 0, oh = 0;
+                    bool had_old = wm_cursor_saved_rect(&ox, &oy, &ow, &oh);
+                    /* Compose the pointer: restore the background it covered, save the new spot,
+                     * then draw. Restore is a no-op after a scene redraw (invalidated), which is
+                     * what keeps a stale widget from being resurrected. */
+                    wm_cursor_restore(target, tw, th);
+                    /* Only the pointer moved: present the old and the new cursor rects, not 8 MB. */
+                    if (reused && had_old) {
+                        g_present_rects[0] = ox; g_present_rects[1] = oy;
+                        g_present_rects[2] = ow; g_present_rects[3] = oh;
+                        g_present_rects[4] = g_dwm.cursor_x; g_present_rects[5] = g_dwm.cursor_y;
+                        g_present_rects[6] = WMB_CURSOR_W; g_present_rects[7] = WMB_CURSOR_H;
+                        g_present_nrects = 2;
+                    }
+                    vbe_set_render_target(target, tw, th);
+                    wm_cursor_save(target, tw, th, g_dwm.cursor_x, g_dwm.cursor_y);
+                    vbe_draw_cursor(g_dwm.cursor_x, g_dwm.cursor_y);
+                    g_cursor_frames++;
+                }
                 perf_end(0);
                 if (getenv("WUBU_FRAME_STATS") && (frame_count % 150) == 0)
-                    fprintf(stderr, "[frame] drawn=%ld reused=%ld need{in=%ld cursor=%d buddy=%d "
+                    fprintf(stderr, "[frame] drawn=%ld reused=%ld cursor=%ld need{in=%ld cursor=%d buddy=%d "
                             "overlay=%d osd=%d saver=%d wanim=%d}\n",
-                            g_frames_drawn, g_frames_reused, g_last_since_input,
+                            g_frames_drawn, g_frames_reused, g_cursor_frames, g_last_since_input,
                             (int)g_last_need.cursor_moving, (int)g_last_need.buddy_animating,
                             (int)g_last_need.overlay_open, (int)g_last_need.osd_active,
                             (int)g_last_need.screensaver_active, (int)g_last_need.window_animating);
@@ -280,7 +336,13 @@ struct timespec last_input;
         } else if (hosted_x11_present_active()) {
             VBEState *vs = vbe_state();
             perf_begin();
-            if (vs && vs->fb) { hosted_x11_present_frame(vs->fb); g_present_calls++; }
+            if (vs && vs->fb) {
+                bool partial = g_present_nrects > 0 && !getenv("WUBU_NO_PARTIAL") &&
+                               hosted_x11_present_rects(vs->fb, g_present_rects, g_present_nrects);
+                if (!partial) hosted_x11_present_frame(vs->fb);
+                g_present_calls++;
+                g_present_nrects = 0;
+            }
             perf_end(1);
         }
 

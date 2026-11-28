@@ -61,3 +61,36 @@ a redraw touches only the changed rectangles instead of the whole frame.
   frame. Mutation: removing the level-zero check fails 5 checks.
 
 Both gates fail when the mechanism is broken, and both run where the code runs.
+
+## The pointer: save-under and rect-scoped present (measured)
+
+Moving the mouse used to repaint 1920x1080 because the pointer was baked into the composed frame.
+It is now composed on top, the way X.Org's miSprite does it: save the pixels under the cursor,
+restore them on a move, draw again, and forget the save when something else paints over it.
+
+The invariant that makes it safe: **the cached frame holds the scene WITHOUT the cursor**. Every
+presented frame is (scene from cache or fresh render) + (cursor composed with save-under), so a
+restore can never resurrect a stale widget.
+
+Measured on the shipped desktop, 10 s pointer sweep:
+
+- before: 44.4% of a core, `drawn=417` scene redraws while merely moving the pointer
+- after: **3.0%**, `drawn=51 reused=399 cursor=450`
+
+Three bugs had to be fixed for that number to be real:
+
+1. **The X server's own cursor was never hidden.** The shell draws its own pointer (it eases toward
+   the input position); the server drew another. With a full repaint they sat on top of each other;
+   with a cached scene they visibly diverged into two arrows. Fixed with a 1x1 blank pixmap cursor.
+2. **Motion was treated as content input.** `mev.kind` is 0 for a move, so "kind <= 2" counted every
+   motion as a press, and every motion woke the desktop companion. Now only press/release/wheel
+   (or a change of hover target, which changes the buddy's balloon help) marks scene input.
+3. **The taskbar clock would have frozen.** A cached frame across a minute boundary keeps the old
+   time on screen, so a minute change now invalidates the cache. Verified: two captures a minute
+   apart differ by 51 pixels, all inside the clock digits (x 1131..1137).
+
+Presentation is rect-scoped too: `hosted_x11_present_rects` copies and `XShmPutImage`s only the old
+and new cursor rectangles instead of the full 8 MB.
+
+Still OPEN (SLERM-2046): window CONTENT is repainted whole-frame whenever content input arrives.
+The cursor is the proof that the model works; the window path needs per-window damage next.

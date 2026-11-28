@@ -17,3 +17,10 @@ bool wm_frame_needs_redraw(const WmFrameNeed *n) {
     if (n->window_animating) return true;      /* a moving window leaves a trail otherwise */
     return false;
 }
+
+bool wm_frame_scene_needs_redraw(const WmFrameNeed *n) {
+    if (!n) return true;
+    WmFrameNeed scene = *n;
+    scene.cursor_moving = false;   /* composed on top of the scene, not part of it */
+    return wm_frame_needs_redraw(&scene);
+}

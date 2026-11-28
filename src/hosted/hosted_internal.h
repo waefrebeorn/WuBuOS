@@ -122,6 +122,8 @@ void hosted_wl_frame_render(void);
  * stand-in). Same framebuffer the renderer fills, blitted zero-copy. */
 int  hosted_x11_present_open(int width, int height, const char *title, int fullscreen);
 void hosted_x11_present_frame(const void *fb);
+/* Present only these rects (x,y,w,h per entry). False when it cannot, so the caller presents fully. */
+bool hosted_x11_present_rects(const void *fb, const int *xywh, int nrects);
 int  hosted_x11_present_pump(void);
 /* 1 when new X events arrived since the last call (activity for the frame-rate decision). */
 int  hosted_x11_present_activity(void);
@@ -162,3 +164,7 @@ int  hosted_kernel_ready(void);
 int  hosted_wm_has_windows(void);
 
 #endif /* WUBU_HOSTED_INTERNAL_H */
+
+/* Called by the input pump when an event can change CONTENT (key, button, wheel). Pointer motion
+ * alone does not: it only moves the composed cursor. */
+void hosted_mark_scene_input(void);

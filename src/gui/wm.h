@@ -200,6 +200,10 @@ void wm_get_mouse(int *x, int *y);
 /* -- Rendering --------------------------------------------------- */
 
 void wm_render(uint32_t *fb, int fb_w, int fb_h);
+
+/* When false, wm_render composes the scene WITHOUT the pointer; the caller draws it with
+ * save-under (wm_cursor.h), so a frame that only moves the mouse need not redraw the desktop. */
+void wm_render_set_cursor_draw(bool on);
 void wm_render_desktop(uint32_t *fb, int fb_w, int fb_h);
 
 /* -- Taskbar / Desktop ------------------------------------------- */

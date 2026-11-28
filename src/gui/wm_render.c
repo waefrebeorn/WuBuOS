@@ -27,6 +27,12 @@
 #include "shell/power_menu.h"
 #include "wubu_a11y.h"
 #include "buddy_sprite.h"
+#include <stdbool.h>
+
+/* The pointer is composed by the caller (hosted_run) with save-under, so a frame that only moves
+ * the mouse does not repaint the desktop. Tests and screenshots keep the default: drawn here. */
+static bool g_draw_cursor = true;
+void wm_render_set_cursor_draw(bool on) { g_draw_cursor = on; }
 #include "../kernel/vbe.h"
 #include "../runtime/wubu_effect.h"   /* the pure effect engine (no deps) */
 #include "../hosted/wubu_vk_effect.h" /* the GPU leg of the same engine */
@@ -427,7 +433,7 @@ if (g_dwm.lasso_active) {
         g_dwm.cursor_x = g_dwm.mouse_x;
         g_dwm.cursor_y = g_dwm.mouse_y;
     }
-    vbe_draw_cursor(g_dwm.cursor_x, g_dwm.cursor_y);
+    if (g_draw_cursor) vbe_draw_cursor(g_dwm.cursor_x, g_dwm.cursor_y);
 
     /* Surface effects, from /n/effect.  A program writes "tint 50 ff0000" to
      * /n/effect/set and the NEXT frame is tinted: the stack it edits is the

@@ -11,8 +11,13 @@
  * wheel-up.
  */
 #ifndef HOSTED_INPUT_MAP_H
+#include <stdint.h>
 #define HOSTED_INPUT_MAP_H
 
 int hosted_held_button(int mask);
 
 #endif
+
+/* X11 evdev keycode -> Set-1 scancode, with the 0xE0 prefix for extended keys (the kernel's
+ * input_scancode_to_key tells Left from keypad 4 by it). */
+uint32_t hosted_x11_scancode(unsigned kc);

@@ -16,6 +16,7 @@
 #include "../kernel/vbe.h"
 #include "../kernel/input.h"
 #include "../gui/wm.h"
+#include "../gui/wm_internal.h"
 #include "../gui/shell/shell_session.h"
 #include "../gui/shell/startmenu.h"
 #include "../gui/buddy_sprite.h"
@@ -67,6 +68,7 @@ bool hosted_input_dispatch(void) {
     bool any = false;
     KeyEvent kev;
     while (input_key_poll(&kev)) {
+        hosted_mark_scene_input();
         any = true;
         /* The WM is press-driven: hotkeys toggle and text widgets append, so
          * a key-up would fire every action twice (Win+W open+close, "not"
@@ -85,7 +87,22 @@ bool hosted_input_dispatch(void) {
         int kind = (mev.kind >= 0) ? mev.kind
                                    : (mev.buttons ? 1 : 2); /* 1=down, 2=up */
         wm_handle_mouse(mev.x, mev.y, mev.buttons, kind);
-        wubu_bonzi_activity();
+        /* Motion is not content: moving the pointer changes the cursor and at most a hover state,
+         * and the cursor is composed on top of the cached scene (save-under). Only a press, a
+         * release or a wheel notch can change what a window draws -- and only those wake the
+         * companion. Treating every motion as "input" repainted 1080p per mouse event and kept the
+         * desktop from ever being idle (measured: drawn=441 while the pointer was merely moving). */
+        if (mev.kind == 1 || mev.kind == 2 || mev.scroll || (mev.kind < 0 && mev.buttons)) {
+            hosted_mark_scene_input();
+            wubu_bonzi_activity();
+        } else {
+            /* Motion is not content -- UNLESS it changes what is under the pointer: the buddy's
+             * balloon help names the icon it hovers, and the taskbar draws hover previews. Compare
+             * the hover target and invalidate only when it actually changed. */
+            static int hover_sig = -2;
+            int sig = icon_hit_test(mev.x, mev.y) * 1000 + taskbar_hover_slot();
+            if (sig != hover_sig) { hover_sig = sig; hosted_mark_scene_input(); }
+        }
     }
     return any;
 }

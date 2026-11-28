@@ -52,6 +52,17 @@ int main(void) {
 
     OK(wm_frame_needs_redraw(NULL), "no information means draw, never reuse");
 
+    /* The scene may be reused while only the cursor moves -- that is what save-under buys. */
+    memset(&n, 0, sizeof n);
+    n.cursor_moving = true;
+    OK(!wm_frame_scene_needs_redraw(&n), "a moving cursor alone does NOT require a scene redraw");
+    OK(wm_frame_needs_redraw(&n), "but it does require the cursor to be recomposed");
+    n.overlay_open = true;
+    OK(wm_frame_scene_needs_redraw(&n), "an open menu still requires a scene redraw with the cursor moving");
+    n.overlay_open = false; n.buddy_animating = true;
+    OK(wm_frame_scene_needs_redraw(&n), "as does an animating companion");
+    OK(wm_frame_scene_needs_redraw(NULL), "no information still means draw the scene");
+
     printf("=== wm_frame_policy: %d passed, %d failed ===\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

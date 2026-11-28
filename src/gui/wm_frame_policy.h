@@ -29,6 +29,11 @@ typedef struct {
  * screen should show, so it can be re-presented instead of redrawn. */
 bool wm_frame_needs_redraw(const WmFrameNeed *need);
 
+/* The same question for the SCENE only: cursor movement does not require repainting the desktop,
+ * because the pointer is composed on top of a cached scene with save-under (wm_cursor.h). Every
+ * other reason still forces a full scene redraw. */
+bool wm_frame_scene_needs_redraw(const WmFrameNeed *n);
+
 /* Fills a WmFrameNeed from live shell state. Implemented in wm_render.c, where the state lives. */
 void wm_frame_need(WmFrameNeed *out);
 

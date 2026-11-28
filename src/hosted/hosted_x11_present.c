@@ -135,6 +135,21 @@ int hosted_x11_present_open(int width, int height, const char *title, int fullsc
     Atom wm_delete = XInternAtom(g_xdpy, "WM_DELETE_WINDOW", False);
     XSetWMProtocols(g_xdpy, g_xwin, &wm_delete, 1);
 
+    /* The shell draws its OWN pointer (it eases toward the input position, "human lag"), so the
+     * server's cursor must be hidden or the desktop shows two arrows. It only became visible when
+     * the scene started being cached: the two diverged whenever the pointer moved faster than the
+     * eased one. A 1x1 blank pixmap cursor is the standard way to say "I paint the pointer". */
+    {
+        char zero[1] = { 0 };
+        Pixmap blank = XCreateBitmapFromData(g_xdpy, g_xwin, zero, 1, 1);
+        if (blank) {
+            XColor dummy;
+            memset(&dummy, 0, sizeof dummy);
+            Cursor none = XCreatePixmapCursor(g_xdpy, blank, blank, &dummy, &dummy, 0, 0);
+            if (none) XDefineCursor(g_xdpy, g_xwin, none);
+            XFreePixmap(g_xdpy, blank);
+        }
+    }
     XMapWindow(g_xdpy, g_xwin);
     /* Focus is set on MapNotify, never here: X_SetInputFocus on a window that is not yet
      * viewable is a BadMatch, and an unhandled X error kills the client outright (the OS
@@ -198,26 +213,7 @@ void hosted_x11_present_frame(const void *fb) {
     XFlush(g_xdpy);
 }
 
-/* X11 evdev keycode -> Set-1 scancode. Extended keys carry the 0xE0 prefix, which is how the
- * kernel's input_scancode_to_key tells Left from keypad 4. */
-static uint32_t x11_scancode(unsigned kc) {
-    switch (kc) {                      /* extended (E0-prefixed) keys */
-    case 111: return 0xE048u;          /* Up    */
-    case 116: return 0xE050u;          /* Down  */
-    case 113: return 0xE04Bu;          /* Left  */
-    case 114: return 0xE04Du;          /* Right */
-    case 110: return 0xE047u;          /* Home  */
-    case 115: return 0xE04Fu;          /* End   */
-    case 112: return 0xE049u;          /* PgUp  */
-    case 117: return 0xE051u;          /* PgDn  */
-    case 118: return 0xE052u;          /* Ins   */
-    case 119: return 0xE053u;          /* Del   */
-    case 105: return 0xE04Du;          /* keypad right (same arrow) */
-    default: break;
-    }
-    if (kc >= 8) return kc - 8;        /* everything else is a plain Set-1 code */
-    return 0;
-}
+
 
 static uint32_t x11_mods(unsigned state) {
     uint32_t m = 0;
@@ -427,7 +423,7 @@ int hosted_x11_present_pump(void) {
                 g_xquit = 1;
                 break;
             }
-            uint32_t sc = x11_scancode(ev.xkey.keycode);
+            uint32_t sc = hosted_x11_scancode(ev.xkey.keycode);
             if (!sc) break;
             if (getenv("WUBU_DBG_X11"))
                 fprintf(stderr, "[x11] key %s kc=%u -> sc=0x%X state=0x%X\n",
