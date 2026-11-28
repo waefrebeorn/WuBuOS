@@ -6,9 +6,9 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4346
+- product source modules: 4347
 - OWNED (appear in a test target recipe): 977
-- VENDORED / unproven (no test-target recipe reference): 3369
+- VENDORED / unproven (no test-target recipe reference): 3370
 
 ## OWNED modules (tested)
 
@@ -1750,6 +1750,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `hive.c`
 - `hosted.c`
 - `hosted_agent_channel.c`
+- `hosted_buddy_layer.c`
 - `hosted_render.c`
 - `hosted_run.c`
 - `hosted_screenshot.c`
