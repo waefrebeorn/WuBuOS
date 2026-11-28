@@ -314,9 +314,23 @@ if (g_dwm.lasso_active) {
         vbe_rect(x0, y0, w, h, tc()->select_bg);
     }
 
+    /* A window wholly outside the damage rect must be SKIPPED, not merely clipped: the clip stops
+     * the writes but the frame still pays for chrome, text layout and per-glyph clipping, which is
+     * why a scissored repaint measured SLOWER than a full redraw on a real drag (30.6% vs 19.6%).
+     * Clipping is not culling. */
+    int clipx = 0, clipy = 0, clipw = 0, cliph = 0;
+    vbe_get_clip(&clipx, &clipy, &clipw, &cliph);
+    const bool cull = clipw > 0 && cliph > 0;
+
     for (int j = 0; j < ((skip & 4) ? 0 : g_dwm.nz); j++) {
         int idx = g_dwm.zorder[j];
         DosGuiWindow *w = &g_dwm.windows[idx];
+        if (cull) {
+            int m = 2 * wm_shadow_margin();
+            int wx0 = w->x - m, wy0 = w->y - m, wx1 = w->x + w->w + m, wy1 = w->y + w->h + m;
+            if (wx1 <= clipx || wy1 <= clipy || wx0 >= clipx + clipw || wy0 >= clipy + cliph)
+                continue;
+        }
         if (w->alive && w->desktop == g_dwm.current_desktop && !(w->flags & DOSGUI_WIN_MINIMIZED)) {
             /* Confine the entire window frame to the area ABOVE the taskbar.
              * Without this, a window whose bottom extends into the taskbar

@@ -19,8 +19,14 @@ void hosted_mark_scene_input(void);
 void hosted_move_probe(void) {
     static long frame_no;
     static int dx = 40, dy = 25;
-    if (!getenv("WUBU_MOVE_PROBE")) return;
-    if (++frame_no % 100) return;
+    const char *mp = getenv("WUBU_MOVE_PROBE");
+    if (!mp || !*mp || mp[0] == '0') return;
+    /* The value is the cadence in frames: 100 (the default) nudges once every 100 frames, which
+     * exercises the move path; 1 moves on every frame, i.e. a drag. Without a knob a 50-move gate
+     * takes eleven minutes at desktop frame rates, so nobody runs it. */
+    long every = strtol(mp, NULL, 10);
+    if (every < 1) every = 100;
+    if (++frame_no % every) return;
     int x, y, w, h;
     if (!wm_window_rect(1, &x, &y, &w, &h)) return;
     int nx = x + dx, ny = y + dy;

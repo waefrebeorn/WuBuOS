@@ -307,6 +307,9 @@ struct timespec last_input;
                         /* (a) nothing outside the damaged rect may have changed: the scissor is
                          *     only honest if every primitive honours it. */
                         hosted_verify_region(target, tw, th, drect, g_dwm.cursor_x, g_dwm.cursor_y);
+                        /* (b) everything the damage promised must actually be painted: compare the
+                         *     rect against a full compose. */
+                        hosted_verify_region_inside(target, tw, th, drect, verify_render_scene, state);
                         g_present_rects[0] = drect[0]; g_present_rects[1] = drect[1];
                         g_present_rects[2] = drect[2]; g_present_rects[3] = drect[3];
                         g_region_present_n = 1;

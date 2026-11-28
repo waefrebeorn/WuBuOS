@@ -160,3 +160,30 @@ damage rect against a full compose of the same state (the same differential the 
 already uses), not only count pixels that escaped.
 
 Until both properties hold, `WUBU_REGION_REPAINT` stays opt-in.
+
+## Clipping is neither culling nor free (measured)
+
+The incremental path is now CORRECT — `esc=0` and a byte-identical full compose inside the damage
+rect, over probe-driven moves — and it is still turned off, because it is SLOWER:
+
+```
+full redraw      desktop=9.23 ms/frame     drag 18.9% CPU
+scissored repaint desktop=16.96 ms/frame    drag 30.9% CPU
+```
+
+Two separate mistakes hide behind one number:
+
+- **Clipping is not culling.** A window wholly outside the damage rect must be skipped, not merely
+  clipped: the clip stops the writes but the frame still pays chrome, text layout and per-glyph
+  testing. `wm_render` now rejects windows that do not intersect the damage rect (free, and it
+  helps when the damage is small).
+- **Clipping is not free.** The scissor is tested per pixel inside every primitive, so a drag — whose
+  damage covers the window's old AND new position, i.e. about half the screen — pays a branch and
+  four compares on every pixel while saving only the writes. On a real drag the union of old and new
+  is so large that there is little to save in the first place.
+
+The fix is the one the X server has always used: **clamp the span, then loop without tests**. Each
+primitive computes its row's usable x-range once per row and draws the interior unconditionally;
+the per-pixel `vbe_clip_contains` disappears from the hot loop. Until that lands, `WUBU_REGION_REPAINT`
+stays opt-in -- correctness alone does not earn a default, and 84% slower is not an improvement to
+ship behind a flag that sounds like one.

@@ -112,5 +112,42 @@ void hosted_verify_scoped(uint32_t *target, int tw, int th, const int rect[4], i
     }
 }
 
+void hosted_verify_region_inside(uint32_t *target, int tw, int th, const int rect[4],
+                                 void (*render_scene)(void *ctx), void *ctx) {
+    if (!verify_on() || !render_scene) return;
+    static uint32_t *inside_scratch;
+    if (!inside_scratch) inside_scratch = malloc((size_t)tw * (size_t)th * 4u);
+    if (!inside_scratch) return;
+    memcpy(inside_scratch, target, (size_t)tw * (size_t)th * 4u);
+    wm_render_set_cursor_draw(false);
+    wm_render_set_buddy_draw(false);
+    vbe_set_render_target(inside_scratch, tw, th);
+    render_scene(ctx);
+    vbe_set_render_target(target, tw, th);
+    int x0 = rect[0] < 0 ? 0 : rect[0];
+    int y0 = rect[1] < 0 ? 0 : rect[1];
+    int x1 = rect[0] + rect[2]; if (x1 > tw) x1 = tw;
+    int y1 = rect[1] + rect[3]; if (y1 > th) y1 = th;
+    long bad = 0;
+    int bx0 = tw, by0 = th, bx1 = -1, by1 = -1;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) {
+            size_t o = (size_t)y * (size_t)tw + (size_t)x;
+            if (inside_scratch[o] != target[o]) {
+                bad++;
+                if (x < bx0) bx0 = x;
+                if (y < by0) by0 = y;
+                if (x > bx1) bx1 = x;
+                if (y > by1) by1 = y;
+            }
+        }
+    if (bad) {
+        g_scoped_mismatches++;
+        fprintf(stderr, "[verify] damage rect %d,%d %dx%d differs from a full compose: %ld px"
+                " -> bbox %d,%d..%d,%d\n", rect[0], rect[1], rect[2], rect[3], bad,
+                bx0, by0, bx1, by1);
+    }
+}
+
 long hosted_verify_escaped(void) { return g_region_escaped; }
 long hosted_verify_mismatches(void) { return g_scoped_mismatches; }

@@ -726,10 +726,10 @@
    "status": "OPEN",
    "module": "src/kernel/vbe.c",
    "gate": "test_vbe_clip",
-   "evidence": "The \"nothing outside\" property now holds: esc=0 over a probe-driven move run, after fixing the wallpaper blit, shading, the RGBA blitter, the taskbar card, and the nested-clip mechanism (vbe_clip_push/pop; draw_window used to install a content clip and vbe_reset_clip the caller's damage away). test_vbe_clip: 6 checks, mutation-proven (shading escape 21600 px, glyph blend 1781 px). OPEN because the second property fails: a stale ring of the window's old outline survives a move while esc=0, so the damage rect is incomplete. The verifier must compare the damage rect against a full compose (as the window-scoped path does), and region repaint stays opt-in until both hold.",
+   "evidence": "CORRECT but SLOWER, so still opt-in. Correctness: esc=0 and inside-rect identical to a full compose over probe moves (18 region frames in one run), after fixing five escaping mechanisms -- wallpaper blit, vbe_shade_rect, the RGBA blitter, the taskbar hover card, and draw_window resetting the caller clip (replaced by vbe_clip_push/pop; draw_window did it twice a frame). test_vbe_clip: 6 checks both directions, mutation-proven 21600 px / 1781 px. Performance: WUBU_RENDER_PROBE measures desktop=9.23 ms full vs 16.96 ms scissored; a drag (probe cadence 1) costs 18.9% vs 30.9% CPU. Two causes: clipping is not culling (windows outside the damage must be skipped -- done, helps small damage only) and clipping is not free (per-pixel clip tests in every primitive). Fix: span clamping per row, no per-pixel test.",
    "id": "SLERM-2047",
    "replaces": "the scissored region repaint for window moves (opt-in, 117k px escaping its own damage rect)",
-   "criterion": "Every painter honours the scissor: a window move repaints only the union of its old and new rects padded by the shadow margin, the incremental verifier reports esc=0 over a move probe of at least 50 moves, and WUBU_REGION_REPAINT can default on without leaving stale pixels."
+   "criterion": "Region repaint defaults on only when, with WUBU_MOVE_PROBE moving a window every frame for >=50 moves, the escaped-pixel count and the damage-vs-full-compose mismatch count are both zero AND a drag renders measurably faster than the full redraw (currently 9.23 ms vs 16.96 ms, i.e. the opposite)."
   }
  ]
 }

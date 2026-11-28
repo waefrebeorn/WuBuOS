@@ -23,6 +23,13 @@ void hosted_verify_snapshot(const uint32_t *target, int tw, int th);
 void hosted_verify_region(uint32_t *after, int tw, int th, const int rect[4],
                           int cursor_x, int cursor_y);
 
+/* The oracle for the OTHER direction: a scissored repaint must not merely avoid touching pixels
+ * outside its rect, it must also leave the pixels INSIDE it identical to a full compose. "Nothing
+ * escaped" plus a stale ring on screen is exactly this failure -- painting less than you damaged.
+ * Paints a full scene into scratch and compares the damage rect. */
+void hosted_verify_region_inside(uint32_t *target, int tw, int th, const int rect[4],
+                                 void (*render_scene)(void *ctx), void *ctx);
+
 /* The oracle for a window-scoped frame: a full compose must agree inside the window rect. Any
  * mismatch means the scoped repaint is not equivalent to a full one -- the failure that would
  * otherwise show up as a half-updated window. render_scene() paints the whole scene into the
@@ -32,6 +39,6 @@ void hosted_verify_scoped(uint32_t *target, int tw, int th, const int rect[4], i
 
 /* Totals for the [frame] statistics line. */
 long hosted_verify_escaped(void);      /* pixels painted outside a damage rect, cumulative */
-long hosted_verify_mismatches(void);   /* scoped frames that disagreed with a full compose */
+long hosted_verify_mismatches(void);   /* scoped/region frames that disagreed with a full compose */
 
 #endif /* HOSTED_VERIFY_H */
