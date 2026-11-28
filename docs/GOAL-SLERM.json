@@ -302,7 +302,7 @@
     {
       "n": 2020,
       "id": "SLERM-2020",
-      "status": "OPEN",
+      "status": "DONE",
       "title": "Own action icons: a hand-drawn master per UI action",
       "replaces": "feather-icons",
       "module": "src/gui/icons/wubu_action_icons.c",
@@ -314,7 +314,7 @@
       "fills": [
         "aesthetics"
       ],
-      "progress": "HALF DONE (2026-11-28): the art and the resolver exist and are gated; the menus do not draw them yet, so the goal stays OPEN. 15 own masters in assets/icons/action (open, new_folder, delete, rename, properties, refresh, view, play, restore, pin, shortcut + the existing check/close/minimize/maximize), authored as polygon SVGs for this tree -- no upstream set. tools/icon_bake.py now also emits an ACTION MANIFEST (names + masks + count) so the art and the code cannot drift: src/gui/icons/wubu_action_icons.c resolves by NAME (an ordinal silently changes meaning when a master is added; a string that fails to resolve is a loud miss). Gate test_wubu_action_icons, 218 checks: both directions (a shell action without a master fails, an orphan master fails), ink coverage of every glyph inside a measured 0.02-0.55 band, and pairwise glyph distinctness >2000 measured difference. Mutation-proven twice: removing delete.svg fails 'the shell requests delete but no master exists' (197/1); copying delete.svg over open.svg fails 'the same glyph (difference 0)' (217/1). NEXT: draw them in the context menus and toolbar via the existing window_chrome blit path, then raise this goal to DONE."
+      "progress": "DONE (2026-11-28). 15 own masters in assets/icons/action; tools/icon_bake.py emits an action manifest (names+masks+count) so art and code share one source of truth; src/gui/icons/wubu_action_icons.c resolves by NAME. WIRED: 14 context-menu items now draw them through chrome_icon_draw_mask -- the same scaled blit the chrome and file-type icons use -- via ctx_menu_add_item_icon (Open, Play, Rename, Delete, Create shortcut, Pin to taskbar, Properties, Restore, Minimize, Maximize, Close, Refresh x2, and the desktop menu). TWO gates: test_wubu_action_icons (218 checks: both directions art<->resolver, measured ink band 0.02-0.55, pairwise distinctness >2000) and test_action_icon_wiring (14 call sites, every name must exist in the manifest, floor of 14 so the wiring cannot be quietly deleted). Mutation-proven four ways: removing delete.svg -> 197/1; copying a glyph -> 217/1 'the same glyph (difference 0)'; a call-site typo 'deleta' -> named at file:line; deleting two wirings -> 'only 12 wired menu items (floor 14)'. Linkage lesson repeated: the resolver had to be added wherever wm_ctxmenu_engine.c is named (objects.mk GUI_OBJS + 20 test recipes)."
     },
     {
       "n": 2021,

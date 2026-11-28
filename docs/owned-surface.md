@@ -346,7 +346,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_abi.c`  -- tests: test_kernel_abi;test_kernel_abi
 - `wubu_accel.c`  -- tests: test_hw_accel
 - `wubu_account.c`  -- tests: test_account;test_first_run;test_greeter
-- `wubu_action_icons.c`  -- tests: test_wubu_action_icons
+- `wubu_action_icons.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
 - `wubu_adreno600.c`  -- tests: test_hw_adreno600
 - `wubu_adreno700.c`  -- tests: test_hw_adreno700
 - `wubu_aec.c`  -- tests: test_hw_aec

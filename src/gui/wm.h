@@ -335,6 +335,9 @@ typedef enum {
 typedef struct {
     DosGuiCtxItemType type;
     char label[32];
+    /* Action-icon NAME (assets/icons/action/<name>.svg). Empty means "no icon", which is a visible
+     * choice; a name that does not resolve is a defect the wiring gate catches, not a silent blank. */
+    char icon[24];
     void (*action)(void);
     struct DosGuiContextMenu *submenu;  /* If type == SUBMENU */
     bool disabled;
@@ -372,6 +375,10 @@ DosGuiContextMenu *ctx_menu_create(int x, int y);
  * something rather than silently nothing). */
 bool ctx_menu_visible(void);
 void ctx_menu_hide_all(void);
+/* Same as ctx_menu_add_item, plus a master icon name resolved by wubu_action_lookup at DRAW time. */
+void ctx_menu_add_item_icon(DosGuiContextMenu *menu, const char *label,
+                            void (*action)(void), const char *icon_name);
+
 void ctx_menu_add_item(DosGuiContextMenu *menu, const char *label,
                                void (*action)(void));
 void ctx_menu_add_separator(DosGuiContextMenu *menu);

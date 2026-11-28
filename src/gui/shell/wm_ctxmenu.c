@@ -610,16 +610,16 @@ void icon_show_context_menu(int icon_idx, int mx, int my) {
     /* Select the icon */
     g_dwm.icons[icon_idx].selected = true;
 
-    ctx_menu_add_item(menu, "Open", ctx_action_open);
-    ctx_menu_add_item(menu, "Play", ctx_action_play);
+    ctx_menu_add_item_icon(menu, "Open", ctx_action_open, "open");
+    ctx_menu_add_item_icon(menu, "Play", ctx_action_play, "play");
     ctx_menu_add_separator(menu);
-    ctx_menu_add_item(menu, "Rename", ctx_action_rename);
-    ctx_menu_add_item(menu, "Delete", ctx_action_delete);
+    ctx_menu_add_item_icon(menu, "Rename", ctx_action_rename, "rename");
+    ctx_menu_add_item_icon(menu, "Delete", ctx_action_delete, "delete");
     ctx_menu_add_separator(menu);
-    ctx_menu_add_item(menu, "Create shortcut", ctx_action_create_icon_shortcut);
-    ctx_menu_add_item(menu, "Pin to taskbar", ctx_action_pin_taskbar);
+    ctx_menu_add_item_icon(menu, "Create shortcut", ctx_action_create_icon_shortcut, "shortcut");
+    ctx_menu_add_item_icon(menu, "Pin to taskbar", ctx_action_pin_taskbar, "pin");
     ctx_menu_add_separator(menu);
-    ctx_menu_add_item(menu, "Properties", ctx_action_properties);
+    ctx_menu_add_item_icon(menu, "Properties", ctx_action_properties, "properties");
 
     ctx_menu_show(menu, mx, my);
 }
@@ -647,12 +647,12 @@ void window_show_system_menu(int win_idx, int mx, int my) {
     if (!w) return;
     DosGuiContextMenu *menu = ctx_menu_create(mx, my);
     if (!menu) return;
-    ctx_menu_add_item(menu, "Restore",  ctx_action_sys_restore);
+    ctx_menu_add_item_icon(menu, "Restore", ctx_action_sys_restore, "restore");
     ctx_menu_add_separator(menu);
-    ctx_menu_add_item(menu, "Minimize", ctx_action_sys_minimize);
-    ctx_menu_add_item(menu, "Maximize", ctx_action_sys_maximize);
+    ctx_menu_add_item_icon(menu, "Minimize", ctx_action_sys_minimize, "minimize");
+    ctx_menu_add_item_icon(menu, "Maximize", ctx_action_sys_maximize, "maximize");
     ctx_menu_add_separator(menu);
-    ctx_menu_add_item(menu, "Close   Alt+F4", ctx_action_sys_close);
+    ctx_menu_add_item_icon(menu, "Close   Alt+F4", ctx_action_sys_close, "close");
     ctx_menu_show(menu, mx, my);
 }
 
@@ -735,7 +735,7 @@ void desktop_show_context_menu(int mx, int my) {
 
     ctx_menu_add_separator(menu);
     ctx_menu_add_item(menu, "View", ctx_action_view_desktop);
-    ctx_menu_add_item(menu, "Refresh", ctx_action_refresh_desktop);
+    ctx_menu_add_item_icon(menu, "Refresh", ctx_action_refresh_desktop, "refresh");
 
     DosGuiContextMenu *viewmenu = ctx_menu_add_submenu(menu, "Sort By");
     ctx_menu_add_item(viewmenu, "Name", ctx_action_sort_by_name);
@@ -744,8 +744,8 @@ void desktop_show_context_menu(int mx, int my) {
     ctx_menu_add_item(viewmenu, "Date Modified", ctx_action_sort_by_date);
 
     ctx_menu_add_separator(menu);
-    ctx_menu_add_item(menu, "Refresh", ctx_action_refresh);
-    ctx_menu_add_item(menu, "Properties", ctx_action_properties);
+    ctx_menu_add_item_icon(menu, "Refresh", ctx_action_refresh, "refresh");
+    ctx_menu_add_item_icon(menu, "Properties", ctx_action_properties, "properties");
 
     ctx_menu_show(menu, mx, my);
 }

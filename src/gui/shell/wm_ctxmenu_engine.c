@@ -9,6 +9,8 @@
  */
 
 #include "../wm_internal.h"
+#include "window_chrome.h"          /* chrome_icon_draw_mask: the ONE scaled blit */
+#include "../icons/wubu_action_icons.h"
 
 /* Global context menu stack */
 DosGuiContextMenu *g_ctx_stack = NULL;
@@ -49,6 +51,16 @@ void ctx_menu_add_item(DosGuiContextMenu *menu, const char *label,
     item->disabled = false;
     item->checked = false;
     menu->item_count++;
+}
+
+void ctx_menu_add_item_icon(DosGuiContextMenu *menu, const char *label,
+                            void (*action)(void), const char *icon_name) {
+    ctx_menu_add_item(menu, label, action);
+    if (!menu || menu->item_count == 0 || !icon_name)
+        return;
+    DosGuiCtxItem *item = &menu->items[menu->item_count - 1];
+    strncpy(item->icon, icon_name, sizeof(item->icon) - 1);
+    item->icon[sizeof(item->icon) - 1] = '\0';
 }
 
 void ctx_menu_add_separator(DosGuiContextMenu *menu) {
@@ -203,9 +215,22 @@ void ctx_menu_render(uint32_t *fb, int fb_w, int fb_h) {
                                       item_h - 4, 4, tc()->select_bg);
             }
 
-            /* Draw label */
+            /* Action icon: the SAME blit the chrome and file-type icons use, so menu glyphs
+             * antialias identically to everything else. A name that does not resolve draws nothing
+             * here -- the wiring gate is what refuses to let that ship. */
             uint32_t text_color = it->disabled ? 0x808080 : tc()->win_title_text;
-            vbe_draw_text(mx + CTX_PAD_H + 8, y + (item_h - 8) / 2, it->label, text_color, 1);
+            int label_x = mx + CTX_PAD_H + 8;
+            if (it->icon[0]) {
+                int idx = wubu_action_lookup(it->icon);
+                const unsigned char *mask = wubu_action_mask(idx);
+                if (mask) {
+                    int isz = 16;
+                    chrome_icon_draw_mask(mask, mx + CTX_PAD_H, y + (item_h - isz) / 2, isz, isz,
+                                          text_color);
+                    label_x += isz + 6;
+                }
+            }
+            vbe_draw_text(label_x, y + (item_h - 8) / 2, it->label, text_color, 1);
 
             /* Draw submenu indicator */
             if (it->type == CTX_ITEM_SUBMENU && it->submenu) {
