@@ -215,6 +215,13 @@ static int  g_clip_stack[VBE_CLIP_STACK][4];
 static bool g_clip_saved[VBE_CLIP_STACK];
 static int  g_clip_depth;
 
+/* For painters that must stay dependency-free (gui_blit is linked standalone by its own test):
+ * "may I write this pixel on this surface?" -- true for a caller's own buffer, the clip for ours. */
+bool vbe_surface_admits(const void *surface, int x, int y) {
+    if (surface != (const void *)g_vbe.back) return true;
+    return vbe_clip_contains(x, y);
+}
+
 void vbe_clip_push(int x, int y, int w, int h) {
     if (g_clip_depth < VBE_CLIP_STACK) {
         g_clip_saved[g_clip_depth] = g_vbe.clip_enabled;

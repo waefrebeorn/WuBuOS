@@ -278,6 +278,10 @@ void vbe_set_clip(int x, int y, int w, int h);
 /* Nested scissor for composites: push intersects with the clip already in force, pop restores it.
  * Never vbe_reset_clip() inside a painter -- that erases the caller's damage rectangle. */
 void vbe_clip_push(int x, int y, int w, int h);
+
+/* May a painter write this pixel on this surface? True for a caller-owned buffer; for the render
+ * target it asks the scissor. Weakly consumed by gui_blit so it needs no vbe dependency. */
+bool vbe_surface_admits(const void *surface, int x, int y);
 void vbe_clip_pop(void);
 void vbe_reset_clip(void);
 void vbe_get_clip(int *x, int *y, int *w, int *h);

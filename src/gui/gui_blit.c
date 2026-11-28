@@ -2,7 +2,11 @@
  * was extracted from, deliberately: the DOS box was already correct and a refactor
  * that changes what it draws is not a refactor. */
 #include "gui_blit.h"
-#include "vbe.h"
+#include <stdbool.h>
+
+/* Supplied by the renderer (vbe.c). Weak so this unit stays standalone: a build that links only
+ * gui_blit (its own test) simply never clips, and a build with a render target clips correctly. */
+extern bool vbe_surface_admits(const void *surface, int x, int y) __attribute__((weak));
 
 int wubu_blit_rgba(uint32_t *dst, int dst_w, int dst_h,
                    const uint8_t *src, int src_w, int src_h,
@@ -20,7 +24,7 @@ int wubu_blit_rgba(uint32_t *dst, int dst_w, int dst_h,
             /* When the destination IS the render target, the scissor applies: an icon blitted across
              * a region-repaint boundary would otherwise paint outside the damage rect. A caller's own
              * buffer (a window surface) is never clipped. */
-            if (dst == vbe_state()->back && !vbe_clip_contains(px, py)) continue;
+            if (vbe_surface_admits && !vbe_surface_admits(dst, px, py)) continue;
             const uint8_t *p = src + (sy * src_w + sx) * 4;
             dst[py * dst_w + px] = (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
                                    ((uint32_t)p[2] << 16) | ((uint32_t)255 << 24);
