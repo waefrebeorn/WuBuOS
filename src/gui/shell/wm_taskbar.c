@@ -540,6 +540,7 @@ static void draw_hover_preview(uint32_t *fb, int fb_w, int fb_h) {
         for (int x = 0; x < card_w; x++) {
             int px = cx + x;
             if (px < 0 || px >= fb_w) continue;
+            if (fb == vbe_state()->back && !vbe_clip_contains(px, py)) continue;  /* region repaint */
             int edge = (x == 0 || y == 0 || x == card_w - 1 || y == card_h - 1);
             uint32_t c = edge ? tc()->border_face : tc()->win_face;
             if (!edge && x >= pad && x < pad + WM_THUMB_W &&

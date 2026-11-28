@@ -13,6 +13,9 @@
 #include "hosted_internal.h"
 #include "hosted_buddy_layer.h"
 #include "hosted_fs_persist.h"
+#include "hosted_probe.h"    /* WUBU_MOVE_PROBE / WUBU_DUMP_RECTS: debug probes, inert unless asked */
+#include "hosted_stats.h"    /* [perf] / [frame]: the numbers, gated on their env vars */
+#include "hosted_verify.h"   /* WUBU_INCREMENTAL_VERIFY: the differential oracle for scoped repaints */
 #include "../kernel/wubu_drv_thermal.h"
 #include "../kernel/wubu_evdev.h"
 #include "../gui/buddy_sprite.h"
@@ -50,16 +53,6 @@ static long fps_env(const char *name, long dflt, long lo, long hi) {
     return v;
 }
 
-/* Frame-cost instrumentation, OFF unless WUBU_FPS_REPORT is set. Left in the product because a
- * number nobody can reproduce is how "it feels laggy" becomes an argument instead of a fix. */
-static const char *perf_on(void) { static int v = -1; if (v < 0) v = getenv("WUBU_FPS_REPORT") ? 1 : 0; return v ? "" : NULL; }
-static struct timespec g_perf_t0;
-static double g_perf_acc[8];   /* 0 render 1 present 2 evdev 3 x11 pump 4 wl dispatch 5 input 6 other */
-
-static long g_present_calls;   /* a cheap slot and a DEAD slot look identical without this */
-static long g_present_calls_shown;
-static int g_perf_n;
-static struct timespec g_perf_start;
 /* -- Frame cache -------------------------------------------------------------
  * Measured: an idle desktop redrew two windows 15 times a second (5.34 ms of content a frame) while
  * nothing on screen changed. The policy (wm_frame_policy.h) says when the composed frame is still
@@ -89,11 +82,13 @@ static bool g_window_input;   /* ... and it was keyboard input, so one window su
 void hosted_mark_scene_input(void) { g_last_scene_input_ms = wall_now_ms(); g_scene_dirty = true; }
 void hosted_mark_window_input(void) { g_window_input = true; }
 
-/* Optional differential oracle: after a window-scoped frame, compose the whole scene into a scratch
- * buffer and compare the window's rect. Any mismatch means the scoped repaint is not equivalent to
- * a full one -- the failure that would otherwise show up as a half-updated window. */
-static long g_scoped_frames, g_scoped_mismatches;
+/* Counters for the two incremental paths: how many frames used each, and what the scoped ones cost.
+ * The differential oracle that CHECKS them lives in hosted_verify.c; the counters stay here, with
+ * the frames they count, and the [frame] line prints them. */
+static long g_scoped_frames;
 static long long g_scoped_ns;
+static long g_region_frames;
+static int  g_region_present_n;
 
 /* The taskbar clock is part of the scene. Reusing a frame across a minute boundary would freeze
  * the displayed time until something else happened to redraw -- so a minute change invalidates. */
@@ -154,28 +149,9 @@ static void frame_cache_store(const uint32_t *drawn, int w, int h) {
     g_frames_drawn++;
 }
 
-static int g_perf_frames;
-static void perf_begin(void) { if (perf_on()) clock_gettime(CLOCK_MONOTONIC, &g_perf_t0); }
-static void perf_end(int slot) {
-    if (!perf_on()) return;
-    struct timespec b; clock_gettime(CLOCK_MONOTONIC, &b);
-    g_perf_acc[slot] += (b.tv_sec - g_perf_t0.tv_sec) * 1e3 + (b.tv_nsec - g_perf_t0.tv_nsec) / 1e6;
-}
-static void perf_frame_tick(void) {
-    if (!perf_on()) return;
-    if (g_perf_frames++ == 0) clock_gettime(CLOCK_MONOTONIC, &g_perf_start);
-    if (++g_perf_n % 120) return;
-    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
-    double secs = (t.tv_sec - g_perf_start.tv_sec) + (t.tv_nsec - g_perf_start.tv_nsec) / 1e9;
-    fprintf(stderr, "[perf] %.1f fps | render %.2f | present %.2f (%ld calls) | evdev %.2f | pump %.2f | wl %.2f | input %.2f | agi %.2f ms\n",
-            g_perf_frames / secs, g_perf_acc[0] / g_perf_n, g_perf_acc[1] / g_perf_n,
-            g_present_calls - g_present_calls_shown,
-            g_perf_acc[2] / g_perf_n, g_perf_acc[3] / g_perf_n, g_perf_acc[4] / g_perf_n,
-            g_perf_acc[5] / g_perf_n, g_perf_acc[6] / g_perf_n);
-    g_present_calls_shown = g_present_calls;   /* per-window, not cumulative: a growing total hides a dead slot */
-    for (int k = 0; k < 8; k++) g_perf_acc[k] = 0;
-    g_perf_n = 0; g_perf_frames = 0;
-}
+/* hosted_verify_scoped composes the whole scene through this: the oracle needs a painter, not a
+ * hosted_state_t, so it stays free of the renderer's types. */
+static void verify_render_scene(void *ctx) { hosted_render_desktop((hosted_state_t *)ctx); }
 
 int hosted_run(hosted_state_t *state) {
     fprintf(stderr, "WuBuOS running. Mode: %s\n",
@@ -210,21 +186,21 @@ struct timespec last_input;
         /* X11 input FIRST. It used to be pumped at the END of the frame, so a pointer move
          * was queued after dispatch had already run and only took effect one frame later --
          * with the idle rate that is up to 125 ms of lag on every app and on the window. */
-        perf_begin();
+        hosted_perf_begin();
         if (hosted_x11_present_active() && hosted_x11_present_pump())
             state->running = false;
-        perf_end(3);
+        hosted_perf_end(HOSTED_PERF_X11);
 
-        perf_begin();
+        hosted_perf_begin();
         hosted_wl_dispatch();
-        perf_end(4);
+        hosted_perf_end(HOSTED_PERF_WL);
 
-        perf_begin();
+        hosted_perf_begin();
         int had_input = hosted_input_dispatch();
         /* An X event is input even if the same frame's dispatch already drained the queue: without this the
          * loop dropped to the 30 fps idle rate mid-drag (measured). */
         if (hosted_x11_present_activity()) had_input = 1;
-        perf_end(5);
+        hosted_perf_end(HOSTED_PERF_INPUT);
         if (had_input) {
             clock_gettime(CLOCK_MONOTONIC, &last_input);
             last_input_ms = last_input.tv_sec * 1000L +
@@ -234,9 +210,9 @@ struct timespec last_input;
         /* Gamepads: drain evdev every frame and route it through Steam
          * Input's mapping table into the kernel input queue. Every frame,
          * not throttled -- input latency is visible. */
-        perf_begin();
+        hosted_perf_begin();
         wubu_evdev_poll();
-        perf_end(2);
+        hosted_perf_end(HOSTED_PERF_EVDEV);
 
         /* The AGI play loop, throttled to about twice a second (the policy
          * is tick-driven): perceive -> decide -> act -> learn. Each learn
@@ -277,7 +253,8 @@ struct timespec last_input;
                 struct timespec tnow;
                 clock_gettime(CLOCK_MONOTONIC, &tnow);
                 long since_input = tnow.tv_sec * 1000L + tnow.tv_nsec / 1000000L - last_input_ms;
-                perf_begin();
+                hosted_perf_begin();
+                hosted_move_probe();
                 bool reused = target && frame_cache_try_reuse(target, tw, th, since_input);
 
                 /* Keyboard input changes one window's content: repaint that window's rect only. */
@@ -297,13 +274,53 @@ struct timespec last_input;
                 g_scene_dirty = false;
 
                 if (!reused && !scoped) {
+                    /* A window that moved or resized does not need the whole scene: repaint the
+                     * union of its old and new rects, scissored, so the vacated part is redrawn
+                     * from what is underneath and the new part from the window. */
+                    int drect[4];
+                    /* OFF by default: the scissored repaint still leaves pixels outside its rect
+                     * (measured 117k px on one move; the painters are not yet all identified), and a
+                     * region repaint that misses a painter leaves stale pixels -- worse than a full
+                     * redraw. Turn it on to work on it: WUBU_REGION_REPAINT=1. It stays opt-in until
+                     * the probe reports esc=0. */
+                    bool region = false;
+                    {
+                        int d2[4];
+                        bool possible = wm_scene_damage_rect(d2);   /* always update its history */
+                        const char *rp = getenv("WUBU_REGION_REPAINT");
+                        if (possible && rp && *rp && rp[0] != '0') {
+                            for (int k = 0; k < 4; k++) drect[k] = d2[k];
+                            region = true;
+                        }
+                    }
                     wm_render_set_cursor_draw(false);   /* scene only: layers are composed below */
                     wm_render_set_buddy_draw(false);    /* the orb is a layer (see below) */
-                    hosted_render_desktop(state);
+                    if (region) {
+                        /* The honest question is "did this repaint touch anything outside its
+                         * rect", so the reference is the frame as it was a moment ago, not a
+                         * cached scene that may legitimately differ. */
+                        hosted_verify_snapshot(target, tw, th);
+                        vbe_set_clip(drect[0], drect[1], drect[2], drect[3]);
+                        hosted_render_desktop(state);
+                        vbe_reset_clip();
+                        g_region_frames++;
+                        /* (a) nothing outside the damaged rect may have changed: the scissor is
+                         *     only honest if every primitive honours it. */
+                        hosted_verify_region(target, tw, th, drect, g_dwm.cursor_x, g_dwm.cursor_y);
+                        g_present_rects[0] = drect[0]; g_present_rects[1] = drect[1];
+                        g_present_rects[2] = drect[2]; g_present_rects[3] = drect[3];
+                        g_region_present_n = 1;
+                        /* the cached scene is only valid for the rect we just repainted */
+                        if (target) frame_cache_store(target, tw, th);
+                    } else {
+                        hosted_render_desktop(state);
+                        g_region_present_n = 0;
+                        if (target) frame_cache_store(target, tw, th);
+                    }
+                    hosted_dump_rects_once();
                     wm_cursor_invalidate();             /* whatever was under the pointer is gone */
                     hosted_buddy_layer_invalidate();    /* and under the companion */
                     vbe_swap();
-                    if (target) frame_cache_store(target, tw, th);
                 }
                 g_present_nrects = 0;
                 if (target) {
@@ -315,6 +332,11 @@ struct timespec last_input;
                     wm_cursor_restore(target, tw, th);
 
                     int nrects = 0;
+                    if (g_region_present_n > 0) {
+                        for (int k = 0; k < 4; k++) g_present_rects[k] = g_present_rects[k];
+                        nrects = g_region_present_n;
+                        g_region_present_n = 0;
+                    }
                     /* Companion layer (save-under, throttled): see hosted_buddy_layer.h. */
                     {
                         int brect[4];
@@ -344,30 +366,10 @@ struct timespec last_input;
                         g_present_rects[nrects * 4 + 2] = ww; g_present_rects[nrects * 4 + 3] = wh;
                         nrects++;
                         g_scoped_frames++;
-                        if (getenv("WUBU_INCREMENTAL_VERIFY")) {
-                            /* The oracle: a full compose must agree inside the window rect. */
-                            static uint32_t *scratch;
-                            if (!scratch) scratch = malloc((size_t)tw * (size_t)th * 4u);
-                            if (scratch) {
-                                memcpy(scratch, target, (size_t)tw * (size_t)th * 4u);
-                                wm_render_set_cursor_draw(false);
-                                wm_render_set_buddy_draw(false);
-                                vbe_set_render_target(scratch, tw, th);
-                                hosted_render_desktop(state);
-                                vbe_set_render_target(target, tw, th);
-                                long bad = 0;
-                                for (int row = 0; row < wh; row++)
-                                    for (int col = 0; col < ww; col++) {
-                                        size_t o = (size_t)(wy + row) * (size_t)tw + (size_t)(wx + col);
-                                        if (scratch[o] != target[o]) bad++;
-                                    }
-                                if (bad) {
-                                    g_scoped_mismatches++;
-                                    fprintf(stderr, "[verify] window %d rect differs from a full compose: "
-                                            "%ld px\n", scope_id, bad);
-                                }
-                            }
-                        }
+                        /* The oracle: a full compose must agree inside the window rect. */
+                        int wrect[4] = { wx, wy, ww, wh };
+                        hosted_verify_scoped(target, tw, th, wrect, scope_id,
+                                             verify_render_scene, state);
                     }
                     if (had_old) {
                         g_present_rects[nrects * 4 + 0] = ox; g_present_rects[nrects * 4 + 1] = oy;
@@ -387,16 +389,13 @@ struct timespec last_input;
                     vbe_draw_cursor(g_dwm.cursor_x, g_dwm.cursor_y);
                     g_cursor_frames++;
                 }
-                perf_end(0);
-                if (getenv("WUBU_FRAME_STATS") && (frame_count % 150) == 0)
-                    fprintf(stderr, "[frame] drawn=%ld reused=%ld cursor=%ld scoped=%ld (%.2fms each) bad=%ld need{in=%ld cursor=%d buddy=%d "
-                            "overlay=%d osd=%d saver=%d wanim=%d}\n",
-                            g_frames_drawn, g_frames_reused, g_cursor_frames, g_scoped_frames,
-                            g_scoped_frames ? (double)g_scoped_ns / 1e6 / (double)g_scoped_frames : 0.0,
-                            g_scoped_mismatches, g_last_since_input,
-                            (int)g_last_need.cursor_moving, (int)g_last_need.buddy_animating,
-                            (int)g_last_need.overlay_open, (int)g_last_need.osd_active,
-                            (int)g_last_need.screensaver_active, (int)g_last_need.window_animating);
+                hosted_perf_end(HOSTED_PERF_RENDER);
+                hosted_stats_frame(frame_count,
+                    &(hosted_frame_stats_t){ g_frames_drawn, g_frames_reused, g_cursor_frames,
+                                             g_scoped_frames, g_scoped_ns, g_region_frames,
+                                             hosted_verify_escaped(), hosted_verify_mismatches(),
+                                             g_last_since_input },
+                    &g_last_need);
                 /* The GUI presents straight out of the VBE/Shm buffer; the
                  * shadow framebuffer is only needed for screenshots. */
                 if (state->screenshot_path) {
@@ -432,15 +431,15 @@ struct timespec last_input;
             hosted_wl_frame_render();
         } else if (hosted_x11_present_active()) {
             VBEState *vs = vbe_state();
-            perf_begin();
+            hosted_perf_begin();
             if (vs && vs->fb) {
                 bool partial = g_present_nrects > 0 && !getenv("WUBU_NO_PARTIAL") &&
                                hosted_x11_present_rects(vs->fb, g_present_rects, g_present_nrects);
                 if (!partial) hosted_x11_present_frame(vs->fb);
-                g_present_calls++;
+                hosted_perf_count_present();
                 g_present_nrects = 0;
             }
-            perf_end(1);
+            hosted_perf_end(HOSTED_PERF_PRESENT);
         }
 
         /* If screenshot requested in headless mode, render a couple frames and exit */
@@ -510,7 +509,7 @@ struct timespec last_input;
             }
         }
 
-        perf_frame_tick();
+        hosted_perf_frame_tick();
         clock_gettime(CLOCK_MONOTONIC, &last);
     }
     return 0;

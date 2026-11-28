@@ -20,9 +20,15 @@
 #define SHADOW_OFFSET_Y 16
 #define SHADOW_BLUR     32
 #define SHADOW_ALPHA    94
+
+/* How far the elevation shadow reaches beyond the window rect: the damage for a move MUST include
+ * it, or the rim and rounded corners are left behind (measured: 232k px escaping a move repaint,
+ * and the mask image was literally the outline of the shadow). */
 /* Two box passes spread the mask 2*blur; the offset shifts it down, so the
  * pad absorbs both and the falloff is never clipped by the cache surface. */
 #define SHADOW_PAD      (2 * SHADOW_BLUR + SHADOW_OFFSET_Y)
+
+int wm_shadow_margin(void) { return SHADOW_PAD + 2; }
 /* Degrade rather than allocate without bound on enormous windows. */
 #define SHADOW_MAX_PIXELS (16u * 1024u * 1024u)
 

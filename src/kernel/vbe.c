@@ -191,11 +191,64 @@ int vbe_map_user(uint64_t virt, uint64_t *out_bytes) {
 }
 
 /* -- Scissor / clip rectangle ------------------------------------- */
+/* Does the current scissor allow this pixel? Writers that touch memory directly (glyph blends,
+ * shading) must ask; writers that go through vbe_set_pixel / vbe_fill_span already do. A primitive
+ * that ignores the scissor does not just miss a pixel -- it paints OUTSIDE the damaged rectangle,
+ * which is how a region redraw corrupts the parts of the frame it promised not to touch. */
+bool vbe_clip_contains(int x, int y) {
+    if (!g_vbe.clip_enabled) return x >= 0 && x < g_vbe.width && y >= 0 && y < g_vbe.height;
+    return x >= g_vbe.clip_x && x < g_vbe.clip_x + g_vbe.clip_w &&
+           y >= g_vbe.clip_y && y < g_vbe.clip_y + g_vbe.clip_h;
+}
+
 void vbe_set_clip(int x, int y, int w, int h) {
     g_vbe.clip_x = x; g_vbe.clip_y = y;
     g_vbe.clip_w = w; g_vbe.clip_h = h;
     g_vbe.clip_enabled = (w > 0 && h > 0);
 }
+/* Nested scissor: push INTERSECTS with what the caller had and remembers it; pop restores it.
+ * A painter that installs its own clip and then calls vbe_reset_clip() destroys the caller's damage
+ * rect -- which is how a scissored repaint ends up painting the whole desktop (measured: a window
+ * rim ring, 117k px, painted on every move). Use push/pop instead of set/reset inside composites. */
+#define VBE_CLIP_STACK 8
+static int  g_clip_stack[VBE_CLIP_STACK][4];
+static bool g_clip_saved[VBE_CLIP_STACK];
+static int  g_clip_depth;
+
+void vbe_clip_push(int x, int y, int w, int h) {
+    if (g_clip_depth < VBE_CLIP_STACK) {
+        g_clip_saved[g_clip_depth] = g_vbe.clip_enabled;
+        g_clip_stack[g_clip_depth][0] = g_vbe.clip_x;
+        g_clip_stack[g_clip_depth][1] = g_vbe.clip_y;
+        g_clip_stack[g_clip_depth][2] = g_vbe.clip_w;
+        g_clip_stack[g_clip_depth][3] = g_vbe.clip_h;
+    }
+    /* intersect what was asked for with what is already in force */
+    if (g_vbe.clip_enabled) {
+        int x1 = x + w, y1 = y + h;
+        int ax1 = g_vbe.clip_x + g_vbe.clip_w, ay1 = g_vbe.clip_y + g_vbe.clip_h;
+        if (g_vbe.clip_x > x) x = g_vbe.clip_x;
+        if (g_vbe.clip_y > y) y = g_vbe.clip_y;
+        if (ax1 < x1) x1 = ax1;
+        if (ay1 < y1) y1 = ay1;
+        w = x1 - x;
+        h = y1 - y;
+    }
+    if (w <= 0 || h <= 0) { vbe_set_clip(0, 0, 0, 0); g_clip_depth++; return; }
+    vbe_set_clip(x, y, w, h);
+    g_clip_depth++;
+}
+
+void vbe_clip_pop(void) {
+    if (g_clip_depth <= 0) return;
+    g_clip_depth--;
+    if (g_clip_depth < VBE_CLIP_STACK && g_clip_saved[g_clip_depth])
+        vbe_set_clip(g_clip_stack[g_clip_depth][0], g_clip_stack[g_clip_depth][1],
+                     g_clip_stack[g_clip_depth][2], g_clip_stack[g_clip_depth][3]);
+    else
+        vbe_reset_clip();
+}
+
 void vbe_reset_clip(void) {
     g_vbe.clip_enabled = 0;
     g_vbe.clip_x = g_vbe.clip_y = g_vbe.clip_w = g_vbe.clip_h = 0;
@@ -639,6 +692,9 @@ static void aa_draw_text_scaled(int x, int y, const char *s, uint32_t color, int
 /* Blend one AA pixel into a CALLER's surface (the Control Panel draws into a window buffer, not g_vbe.back). */
 static void blend_on_surface(uint32_t *fb, int fb_w, int fb_h, int x, int y, uint32_t color, int cov) {
     if (!fb || x < 0 || y < 0 || x >= fb_w || y >= fb_h || cov <= 0) return;
+    /* The scissor belongs to the render target: honour it when this IS the target (a caller's own
+     * window buffer is never clipped). */
+    if (fb == g_vbe.back && !vbe_clip_contains(x, y)) return;
     if (cov >= 255) { fb[y * fb_w + x] = color; return; }
     uint32_t dst = fb[y * fb_w + x];
     int r = (int)((dst >> 16) & 0xFF), g = (int)((dst >> 8) & 0xFF), b = (int)(dst & 0xFF);
@@ -818,7 +874,7 @@ void vbe_shade_rect(int x, int y, int w, int h) {
     for (int row = 0; row < h; row++) {
         for (int col = 0; col < w; col++) {
             int px = x + col, py = y + row;
-            if (px >= 0 && px < g_vbe.width && py >= 0 && py < g_vbe.height) {
+            if (px >= 0 && px < g_vbe.width && py >= 0 && py < g_vbe.height && vbe_clip_contains(px, py)) {
                 uint32_t *rp = vbe_row(py);
                 rp[px] = (rp[px] >> 1) & 0x7F7F7F;
             }
@@ -852,6 +908,7 @@ void vbe_blend_rect(int x, int y, int w, int h, uint32_t color, int alpha) {
         for (int dx = 0; dx < w; dx++) {
             int px = x + dx;
             if (px < 0 || px >= g_vbe.width) continue;
+            if (g_vbe.clip_enabled && !vbe_clip_contains(px, py)) continue;
             uint32_t *row = vbe_row(py);
             row[px] = lerp_color(row[px], color, alpha, 255);
         }

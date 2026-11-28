@@ -206,6 +206,13 @@ void wm_render(uint32_t *fb, int fb_w, int fb_h);
 bool wm_render_window_layer(uint32_t *fb, int fb_w, int fb_h, int window_id);
 bool wm_window_rect(int window_id, int *x, int *y, int *w, int *h);
 
+/* The scene change since the last frame as a single rect (a window moved or resized). False when
+ * the change needs a full scene redraw: membership or stack order changed. */
+bool wm_scene_damage_rect(int rect[4]);
+
+/* Move a window to an absolute position (the shell owns geometry; probes and tests use this). */
+bool wm_move_window_to(int window_id, int x, int y);
+
 /* When false, wm_render composes the scene WITHOUT the pointer; the caller draws it with
  * save-under (wm_cursor.h), so a frame that only moves the mouse need not redraw the desktop. */
 void wm_render_set_cursor_draw(bool on);

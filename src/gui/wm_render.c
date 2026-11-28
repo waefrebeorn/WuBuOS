@@ -94,9 +94,9 @@ static void draw_window(int idx, uint32_t *fb, int fb_w, int fb_h) {
     if (w->on_draw) {
         static int no_content = -1;
         if (no_content < 0) no_content = getenv("WUBU_NO_CONTENT") ? 1 : 0;
-        vbe_set_clip(content.x, content.y, content.w, content.h);
+        vbe_clip_push(content.x, content.y, content.w, content.h);
         if (!no_content) w->on_draw(w, fb, fb_w, fb_h);
-        vbe_reset_clip();
+        vbe_clip_pop();
     }
 
     w->h = anim_saved_h;   /* end of the animated frame */
@@ -323,14 +323,14 @@ if (g_dwm.lasso_active) {
              * band would paint its title bar / close "X" over the taskbar,
              * producing the "FILE MANAGER CLOSE" text-merge artifact. */
             int task_h = taskbar_height_dynamic();
-            vbe_set_clip(0, 0, fb_w, taskbar_top());
+            vbe_clip_push(0, 0, fb_w, taskbar_top());
             long long w0 = wm_stage_on() ? wm_stage_now() : 0;
             if (idx == g_dwm.focused_id && wm_shadow_render)
                 wm_shadow_render(w);
             long long w1 = wm_stage_on() ? wm_stage_now() : 0;
             draw_window(idx, fb, fb_w, fb_h);
             if (wm_stage_on()) { wm_acc[4] += w1 - w0; wm_acc[5] += wm_stage_now() - w1; }
-            vbe_reset_clip();
+            vbe_clip_pop();
         }
     }
 

@@ -6,9 +6,9 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4347
+- product source modules: 4352
 - OWNED (appear in a test target recipe): 977
-- VENDORED / unproven (no test-target recipe reference): 3370
+- VENDORED / unproven (no test-target recipe reference): 3375
 
 ## OWNED modules (tested)
 
@@ -1751,9 +1751,12 @@ the kernel/driver build or nowhere in the test recipes).
 - `hosted.c`
 - `hosted_agent_channel.c`
 - `hosted_buddy_layer.c`
+- `hosted_probe.c`
 - `hosted_render.c`
 - `hosted_run.c`
 - `hosted_screenshot.c`
+- `hosted_stats.c`
+- `hosted_verify.c`
 - `hosted_wayland.c`
 - `hosted_wayland_input.c`
 - `hosted_wayland_shm.c`
@@ -3669,9 +3672,11 @@ the kernel/driver build or nowhere in the test recipes).
 - `windows_process.c`
 - `windows_screenshot.c`
 - `wm_cursor.c`
+- `wm_damage.c`
 - `wm_frame_live.c`
 - `wm_frame_policy.c`
 - `wm_systray_test_stub.c`
+- `wm_wallpaper.c`
 - `woff.c`
 - `word_doc.c`
 - `word_spell.c`

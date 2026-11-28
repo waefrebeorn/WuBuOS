@@ -1,0 +1,116 @@
+/* hosted_verify.c -- the optional differential oracle for the incremental repaint path.
+ *
+ * Two questions, both answered by comparison against a real frame rather than against a cache:
+ *   (a) did a scissored scene repaint paint anything outside its damage rect? (hosted_verify_region)
+ *   (b) does a window-scoped repaint agree with a full compose inside the window? (hosted_verify_scoped)
+ * Everything is gated on WUBU_INCREMENTAL_VERIFY; nothing here runs in a normal session.
+ */
+#include "hosted_verify.h"
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../gui/wm.h"           /* wm_render_set_cursor_draw / wm_render_set_buddy_draw */
+#include "../gui/wm_cursor.h"    /* WMB_CURSOR_W / WMB_CURSOR_H: the pointer's composed rect */
+#include "../kernel/vbe.h"       /* vbe_set_render_target: where the full compose is pointed */
+
+static long g_region_escaped;
+static long g_scoped_mismatches;
+static bool g_verify_dumped;
+static uint32_t *g_region_before;   /* pre-repaint snapshot, verify mode only */
+
+static bool verify_on(void) { return getenv("WUBU_INCREMENTAL_VERIFY") != NULL; }
+
+void hosted_verify_snapshot(const uint32_t *target, int tw, int th) {
+    if (!verify_on()) return;
+    size_t bytes = (size_t)tw * (size_t)th * 4u;
+    if (!g_region_before) g_region_before = malloc(bytes);
+    if (g_region_before) memcpy(g_region_before, target, bytes);
+}
+
+void hosted_verify_region(uint32_t *after, int tw, int th, const int rect[4],
+                          int cursor_x, int cursor_y) {
+    if (!verify_on() || !g_region_before) return;
+
+    /* (a) nothing outside the damaged rect may have changed: the scissor is only honest if every
+     *     primitive honours it. */
+    long escaped = 0;
+    int ex0 = tw, ey0 = th, ex1 = -1, ey1 = -1;
+    for (int row = 0; row < th; row++)
+        for (int col = 0; col < tw; col++) {
+            int inside = (col >= rect[0] && col < rect[0] + rect[2] &&
+                          row >= rect[1] && row < rect[1] + rect[3]);
+            /* the pointer and the companion are composed AFTER the scene,
+             * so their rects legitimately differ from the scene cache */
+            int layer = (col >= cursor_x - WMB_CURSOR_W &&
+                         col < cursor_x + 2 * WMB_CURSOR_W &&
+                         row >= cursor_y - WMB_CURSOR_H &&
+                         row < cursor_y + 2 * WMB_CURSOR_H) ||
+                        (col >= tw - 200 && row >= th - 200);
+            if (!inside && !layer &&
+                after[(size_t)row * (size_t)tw + (size_t)col] !=
+                g_region_before[(size_t)row * (size_t)tw + (size_t)col]) {
+                escaped++;
+                if (col < ex0) ex0 = col;
+                if (row < ey0) ey0 = row;
+                if (col > ex1) ex1 = col;
+                if (row > ey1) ey1 = row;
+            }
+        }
+    g_region_escaped += escaped;
+    if (escaped && getenv("WUBU_VERIFY_DUMP") && !g_verify_dumped) {
+        /* One mask image: the escaped pixels in white. Naming the element
+         * from a screenshot crop is guessing; this is the measurement. */
+        g_verify_dumped = true;
+        FILE *f = fopen(getenv("WUBU_VERIFY_DUMP"), "wb");
+        if (f) {
+            fprintf(f, "P5\n%d %d\n255\n", tw, th);
+            for (int row = 0; row < th; row++)
+                for (int col = 0; col < tw; col++) {
+                    int inside = (col >= rect[0] && col < rect[0] + rect[2] &&
+                                  row >= rect[1] && row < rect[1] + rect[3]);
+                    int layer = (col >= tw - 200 && row >= th - 200);
+                    unsigned char v = (!inside && !layer &&
+                        after[(size_t)row * (size_t)tw + (size_t)col] !=
+                        g_region_before[(size_t)row * (size_t)tw + (size_t)col]) ? 255 : 0;
+                    fwrite(&v, 1, 1, f);
+                }
+            fclose(f);
+        }
+    }
+    if (escaped)
+        fprintf(stderr, "[verify] %ld px painted outside damage %d,%d %dx%d "
+                "-> escaped bbox %d,%d..%d,%d\n", escaped, rect[0], rect[1],
+                rect[2], rect[3], ex0, ey0, ex1, ey1);
+}
+
+void hosted_verify_scoped(uint32_t *target, int tw, int th, const int rect[4], int window_id,
+                          void (*render_scene)(void *ctx), void *ctx) {
+    if (!verify_on()) return;
+    static uint32_t *scratch;
+    if (!scratch) scratch = malloc((size_t)tw * (size_t)th * 4u);
+    if (!scratch) return;
+    int wx = rect[0], wy = rect[1], ww = rect[2], wh = rect[3];
+    memcpy(scratch, target, (size_t)tw * (size_t)th * 4u);
+    wm_render_set_cursor_draw(false);
+    wm_render_set_buddy_draw(false);
+    vbe_set_render_target(scratch, tw, th);
+    render_scene(ctx);
+    vbe_set_render_target(target, tw, th);
+    long bad = 0;
+    for (int row = 0; row < wh; row++)
+        for (int col = 0; col < ww; col++) {
+            size_t o = (size_t)(wy + row) * (size_t)tw + (size_t)(wx + col);
+            if (scratch[o] != target[o]) bad++;
+        }
+    if (bad) {
+        g_scoped_mismatches++;
+        fprintf(stderr, "[verify] window %d rect differs from a full compose: "
+                "%ld px\n", window_id, bad);
+    }
+}
+
+long hosted_verify_escaped(void) { return g_region_escaped; }
+long hosted_verify_mismatches(void) { return g_scoped_mismatches; }

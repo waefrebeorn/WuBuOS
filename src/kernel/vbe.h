@@ -17,6 +17,7 @@
 #define MYSEED_VBE_H
 
 #include <stdint.h>
+#include <stdbool.h>
 #include <stddef.h>
 
 typedef struct {
@@ -268,7 +269,16 @@ void vbe_draw_cursor(int mx, int my);
 /* Sets a scissor rect; all subsequent pixel writes are confined to it.
  * Pass x=y=w=h=0 (or call vbe_reset_clip) to disable. Used by the WM to
  * guarantee a window's on_draw content can never bleed outside its frame. */
+/* True when the scissor admits this pixel (always true, inside the surface, when no clip is set).
+ * Every primitive that writes memory directly must ask this. */
+bool vbe_clip_contains(int x, int y);
+
 void vbe_set_clip(int x, int y, int w, int h);
+
+/* Nested scissor for composites: push intersects with the clip already in force, pop restores it.
+ * Never vbe_reset_clip() inside a painter -- that erases the caller's damage rectangle. */
+void vbe_clip_push(int x, int y, int w, int h);
+void vbe_clip_pop(void);
 void vbe_reset_clip(void);
 void vbe_get_clip(int *x, int *y, int *w, int *h);
 

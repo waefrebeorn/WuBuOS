@@ -1,7 +1,7 @@
 {
  "note": "Gap-slerm backlog. Kept OUT of wubuwizard/docs/GOALS-1000.json so the exactly-1000 / 16-domain invariant survives. Every vendored mechanism in third_party/tiny MUST have exactly one goal here, and a goal may only be marked DONE when its gate target exists and passes.",
  "policy": "Every small gap filled is a slerm goal. A vendored file is a SCAFFOLD and a test oracle; it never ships in the product. The end state is own C11 for every mechanism.",
- "next_n": 2047,
+ "next_n": 2048,
  "goals": [
   {
    "n": 2001,
@@ -719,6 +719,17 @@
    "gate": "test_wm_cursor",
    "source": "learn.microsoft.com/windows/win32/gdi/invalidating-and-validating-the-update-region; emersion, intro to damage tracking",
    "evidence": "PARTIAL, measured on the shipped desktop. Pointer: save-under + rect-scoped present, 44.4% -> 3.0-5.5% for a 10 s sweep (drawn=51 reused=249). Companion: composed as its own save-under layer, redrawn at 8 fps (~2.7%; 2 fps ~0.4%). Windows: a keystroke repaints one window (1.24-1.47 ms vs ~9 ms full), typing 35% -> 24%, full redraws 54 -> 5. Oracle: WUBU_INCREMENTAL_VERIFY compares every scoped frame against a full compose pixel by pixel (scoped=28 bad=0). Roots found: X cursor never hidden (two arrows), motion counted as content input (kind 0), input treated as a 400 ms state instead of an event, tick-driven buddy clock."
+  },
+  {
+   "n": 2047,
+   "title": "Make the scissor honest across every painter, then enable region repaint for moves",
+   "status": "OPEN",
+   "module": "src/kernel/vbe.c",
+   "gate": "test_vbe_clip",
+   "evidence": "The \"nothing outside\" property now holds: esc=0 over a probe-driven move run, after fixing the wallpaper blit, shading, the RGBA blitter, the taskbar card, and the nested-clip mechanism (vbe_clip_push/pop; draw_window used to install a content clip and vbe_reset_clip the caller's damage away). test_vbe_clip: 6 checks, mutation-proven (shading escape 21600 px, glyph blend 1781 px). OPEN because the second property fails: a stale ring of the window's old outline survives a move while esc=0, so the damage rect is incomplete. The verifier must compare the damage rect against a full compose (as the window-scoped path does), and region repaint stays opt-in until both hold.",
+   "id": "SLERM-2047",
+   "replaces": "the scissored region repaint for window moves (opt-in, 117k px escaping its own damage rect)",
+   "criterion": "Every painter honours the scissor: a window move repaints only the union of its old and new rects padded by the shadow margin, the incremental verifier reports esc=0 over a move probe of at least 50 moves, and WUBU_REGION_REPAINT can default on without leaving stale pixels."
   }
  ]
 }

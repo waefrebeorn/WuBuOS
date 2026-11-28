@@ -116,3 +116,47 @@ through the desktop gives `scoped=28 (1.24ms each) bad=0`.
 Not yet: a window that MOVES or RESIZES still repaints the whole scene (the old rect must be
 repainted with the background and the windows beneath), and the taskbar still repaints as part of
 the scene instead of as its own strip.
+
+## The scissor is a promise, and it was being broken
+
+A region repaint says "I will only touch these pixels". Three primitives broke that:
+
+- the **wallpaper cache blit** copied the whole layer row by row (235k px per window move);
+- **shading** wrote rows directly, ignoring the clip;
+- the **glyph blend on a caller surface** ignored it too.
+
+All three now consult `vbe_clip_contains()`, and `test_vbe_clip` asserts BOTH directions: not one
+pixel outside the rect may change, and drawing inside must still happen. Mutation-proven: letting
+shading escape fails with 21,600 px, letting the glyph blend escape fails with 1,781 px.
+
+The window **shadow** reaches 2*blur+offset (80 px) beyond the window box, so a move's damage rect
+must be padded by `wm_shadow_margin()`; without it the mask of escaped pixels is literally the
+outline of the old shadow.
+
+**The move path is opt-in** (`WUBU_REGION_REPAINT=1`) and stays that way until the oracle is clean:
+one probe-driven move still paints ~117k px outside its damage rect, and the painters are not yet
+all identified. A region repaint that misses a painter leaves stale pixels, which is worse than the
+full redraw it replaces. The oracle (`WUBU_INCREMENTAL_VERIFY` + `WUBU_MOVE_PROBE`) compares the
+frame before the repaint against the frame after it, and writes the escaped pixels as a PGM mask.
+
+## Two properties, not one
+
+The incremental verifier checks the first property: **nothing painted outside the damage rect**
+(`esc=`). It reached 0 only after three separate mechanisms were fixed:
+
+1. the wallpaper cache blit copied the whole layer instead of the clip span (235k px);
+2. shading, the RGBA blitter and the taskbar hover card wrote rows directly, ignoring the scissor;
+3. **`draw_window()` installed its own content clip and then called `vbe_reset_clip()`**, destroying
+   the caller's damage rect -- twice per frame (the content clip, and the taskbar-top clip). Every
+   composite that manages the scissor for its own purposes was doing the same damage. The fix is a
+   mechanism, not an intention: `vbe_clip_push()` intersects with the clip already in force and
+   `vbe_clip_pop()` restores it, so a painter cannot erase its caller's damage by construction.
+
+The second property is **everything that changed inside the rect is actually repainted**, and the
+screenshot showed it failing while `esc=0`: after a move, a stale ring of the window's old outline
+survived. `esc=0` with a ghost on screen is Win32's documented trap in reverse -- validating more
+than you painted is wrong, and so is painting less than you damaged. The verifier must compare the
+damage rect against a full compose of the same state (the same differential the window-scoped path
+already uses), not only count pixels that escaped.
+
+Until both properties hold, `WUBU_REGION_REPAINT` stays opt-in.
