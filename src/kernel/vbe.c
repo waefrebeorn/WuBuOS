@@ -195,10 +195,22 @@ int vbe_map_user(uint64_t virt, uint64_t *out_bytes) {
  * shading) must ask; writers that go through vbe_set_pixel / vbe_fill_span already do. A primitive
  * that ignores the scissor does not just miss a pixel -- it paints OUTSIDE the damaged rectangle,
  * which is how a region redraw corrupts the parts of the frame it promised not to touch. */
+/* Cost instrument: how many scissor questions a frame asks and how many it refuses. A repaint that
+ * asks millions of them is paying for the clip, not for the pixels. */
+static long g_clip_tests, g_clip_refusals;
+void vbe_clip_stats(long *tests, long *refusals) {
+    if (tests) *tests = g_clip_tests;
+    if (refusals) *refusals = g_clip_refusals;
+}
+void vbe_clip_stats_reset(void) { g_clip_tests = 0; g_clip_refusals = 0; }
+
 bool vbe_clip_contains(int x, int y) {
     if (!g_vbe.clip_enabled) return x >= 0 && x < g_vbe.width && y >= 0 && y < g_vbe.height;
-    return x >= g_vbe.clip_x && x < g_vbe.clip_x + g_vbe.clip_w &&
-           y >= g_vbe.clip_y && y < g_vbe.clip_y + g_vbe.clip_h;
+    g_clip_tests++;
+    bool inside = x >= g_vbe.clip_x && x < g_vbe.clip_x + g_vbe.clip_w &&
+                  y >= g_vbe.clip_y && y < g_vbe.clip_y + g_vbe.clip_h;
+    if (!inside) g_clip_refusals++;
+    return inside;
 }
 
 void vbe_set_clip(int x, int y, int w, int h) {
@@ -697,19 +709,26 @@ static void aa_draw_text_scaled(int x, int y, const char *s, uint32_t color, int
 }
 
 /* Blend one AA pixel into a CALLER's surface (the Control Panel draws into a window buffer, not g_vbe.back). */
-static void blend_on_surface(uint32_t *fb, int fb_w, int fb_h, int x, int y, uint32_t color, int cov) {
-    if (!fb || x < 0 || y < 0 || x >= fb_w || y >= fb_h || cov <= 0) return;
-    /* The scissor belongs to the render target: honour it when this IS the target (a caller's own
-     * window buffer is never clipped). */
-    if (fb == g_vbe.back && !vbe_clip_contains(x, y)) return;
-    if (cov >= 255) { fb[y * fb_w + x] = color; return; }
-    uint32_t dst = fb[y * fb_w + x];
+/* One pixel of coverage blend. Hoisting this out of the row loop is what makes a scissored repaint
+ * affordable: the per-pixel clip test (two loads, four compares) disappears from the interior, and
+ * the glyph loop -- the hottest consumer during a drag, where the damage covers half the screen --
+ * pays it once per ROW instead of once per pixel. */
+static inline uint32_t blend_px(uint32_t dst, uint32_t color, int cov) {
+    if (cov >= 255) return color;
     int r = (int)((dst >> 16) & 0xFF), g = (int)((dst >> 8) & 0xFF), b = (int)(dst & 0xFF);
     int sr = (int)((color >> 16) & 0xFF), sg = (int)((color >> 8) & 0xFF), sb = (int)(color & 0xFF);
     r = (sr * cov + r * (255 - cov)) / 255;
     g = (sg * cov + g * (255 - cov)) / 255;
     b = (sb * cov + b * (255 - cov)) / 255;
-    fb[y * fb_w + x] = 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+    return 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+
+static void blend_on_surface(uint32_t *fb, int fb_w, int fb_h, int x, int y, uint32_t color, int cov) {
+    if (!fb || x < 0 || y < 0 || x >= fb_w || y >= fb_h || cov <= 0) return;
+    /* The scissor belongs to the render target: honour it when this IS the target (a caller's own
+     * window buffer is never clipped). */
+    if (fb == g_vbe.back && !vbe_clip_contains(x, y)) return;
+    fb[y * fb_w + x] = blend_px(fb[y * fb_w + x], color, cov);
 }
 
 void vbe_draw_text_on(uint32_t *fb, int fb_w, int fb_h, int x, int y, const char *s,
@@ -739,7 +758,21 @@ void vbe_draw_text_on(uint32_t *fb, int fb_w, int fb_h, int x, int y, const char
                 int y1 = (y0 + 1 < g->h) ? y0 + 1 : y0;
                 const unsigned char *r0 = g->cov + (size_t)y0 * (size_t)g->w;
                 const unsigned char *r1 = g->cov + (size_t)y1 * (size_t)g->w;
-                for (int dx = 0; dx < dw; dx++) {
+                /* The scissor, resolved once per row: clamp the run, then blend with no test. */
+                int i0 = 0, i1 = dw;
+                int gy = baseline + g->yoff * mag + dy;
+                if (fb == g_vbe.back && g_vbe.clip_enabled) {
+                    int lo = px, hi = px + dw;
+                    if (gy < g_vbe.clip_y || gy >= g_vbe.clip_y + g_vbe.clip_h) continue;
+                    if (lo < g_vbe.clip_x) lo = g_vbe.clip_x;
+                    if (hi > g_vbe.clip_x + g_vbe.clip_w) hi = g_vbe.clip_x + g_vbe.clip_w;
+                    i0 = lo - px;
+                    i1 = hi - px;
+                    if (i0 < 0) i0 = 0;
+                    if (i1 > dw) i1 = dw;
+                    if (i0 >= i1) continue;
+                }
+                for (int dx = i0; dx < i1; dx++) {
                     int sx8 = (dw == g->w) ? (dx << 8) : (((2 * dx + 1) * g->w * 128) / dw - 128);
                     int x0 = sx8 >> 8, fx = sx8 & 255;
                     if (x0 < 0) { x0 = 0; fx = 0; }
@@ -748,8 +781,7 @@ void vbe_draw_text_on(uint32_t *fb, int fb_w, int fb_h, int x, int y, const char
                     int top = (r0[x0] * (256 - fx) + r0[x1] * fx) >> 8;
                     int bot = (r1[x0] * (256 - fx) + r1[x1] * fx) >> 8;
                     int cov = (top * (256 - fy) + bot * fy) >> 8;
-                    if (cov) blend_on_surface(fb, fb_w, fb_h, px + dx,
-                                              baseline + g->yoff * mag + dy, color, cov);
+                    if (cov) fb[gy * fb_w + px + dx] = blend_px(fb[gy * fb_w + px + dx], color, cov);
                 }
             }
             px += aa_advance(g) * mag;

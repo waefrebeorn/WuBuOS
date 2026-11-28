@@ -29,7 +29,12 @@ int wm_wallpaper_cache_hit(int fb_w, int fb_h, int task_h) {
     if (wp_cache_sw != g_dwm.wallpaper_w || wp_cache_sh != g_dwm.wallpaper_h) return 0;
     if (wp_cache_mode != g_dwm.wallpaper_mode) return 0;
     if (wp_cache_bg != tc()->desktop_bg) return 0;
-    return wallpaper_clip_is_full(fb_w, fb_h);
+    /* The cache is valid for a PARTIAL clip too: wm_wallpaper_cache_blit copies only the clip span,
+     * and the cache already holds the whole layer. Refusing the cache unless the clip was full meant
+     * every scissored frame regenerated the wallpaper procedurally -- measured 9 ms of a 17.5 ms
+     * scissored frame, i.e. the entire reason the region path lost to a full redraw. Only STORING
+     * needs a full-surface snapshot. */
+    return 1;
 }
 
 void wm_wallpaper_cache_blit(int fb_w, int fb_h) {

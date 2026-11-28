@@ -55,10 +55,15 @@ void hosted_render_desktop(hosted_state_t *state) {
     if (render_probe) {
         acc[0] += t1 - t0; acc[1] += t2 - t1; acc[2] += render_now_ns() - t2;
         if (++nacc >= 120) {
-            fprintf(stderr, "render probe: desktop=%.2fms startmenu+tick=%.2fms tick=%.2fms per frame\n",
+            long ct = 0, cr = 0;
+            vbe_clip_stats(&ct, &cr);
+            fprintf(stderr, "render probe: desktop=%.2fms startmenu+tick=%.2fms tick=%.2fms per frame"
+                    " | clip tests=%.1fk refusals=%.1fk per frame\n",
                     (double)acc[0] / nacc / 1e6, (double)acc[1] / nacc / 1e6,
-                    (double)acc[2] / nacc / 1e6);
+                    (double)acc[2] / nacc / 1e6,
+                    (double)ct / nacc / 1000.0, (double)cr / nacc / 1000.0);
             acc[0] = acc[1] = acc[2] = 0; nacc = 0;
+            vbe_clip_stats_reset();
         }
     }
 }

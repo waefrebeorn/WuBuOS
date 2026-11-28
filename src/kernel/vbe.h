@@ -273,6 +273,10 @@ void vbe_draw_cursor(int mx, int my);
  * Every primitive that writes memory directly must ask this. */
 bool vbe_clip_contains(int x, int y);
 
+/* Cost instrument (see docs/SCREEN-DRAWING.md): scissor questions answered vs pixels refused. */
+void vbe_clip_stats(long *tests, long *refusals);
+void vbe_clip_stats_reset(void);
+
 void vbe_set_clip(int x, int y, int w, int h);
 
 /* Nested scissor for composites: push intersects with the clip already in force, pop restores it.

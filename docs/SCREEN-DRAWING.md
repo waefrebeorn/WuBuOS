@@ -167,9 +167,19 @@ The incremental path is now CORRECT — `esc=0` and a byte-identical full compos
 rect, over probe-driven moves — and it is still turned off, because it is SLOWER:
 
 ```
-full redraw      desktop=9.23 ms/frame     drag 18.9% CPU
-scissored repaint desktop=16.96 ms/frame    drag 30.9% CPU
+full redraw       desktop=9.23 ms/frame    drag 18.9% CPU
+scissored repaint desktop=16.96 ms/frame   drag 30.9% CPU
+after hoisting the glyph loop's per-row clip (full path 9.23 -> 8.65 ms):
+full redraw       desktop=8.65 ms/frame
+scissored repaint desktop=17.47 ms/frame   -- the delta did NOT move
 ```
+
+So text is not where the extra ~9 ms lives, even though it was the obvious suspect: the glyph loop
+now clamps once per row and the interior carries no clip test, and the scissored frame is unchanged.
+The remaining cost is somewhere that has not been named yet -- per-pixel clip tests in the other
+writers (`vbe_set_pixel`, the bitmap-font path, `vbe_blend_rect`) are candidates, but candidates are
+not evidence. Naming it is the next measurement: instrument the clip-hit counter, or run the same
+frame with a full-screen damage rect so the shape of the rect is the only variable.
 
 Two separate mistakes hide behind one number:
 
@@ -187,3 +197,31 @@ primitive computes its row's usable x-range once per row and draws the interior 
 the per-pixel `vbe_clip_contains` disappears from the hot loop. Until that lands, `WUBU_REGION_REPAINT`
 stays opt-in -- correctness alone does not earn a default, and 84% slower is not an improvement to
 ship behind a flag that sounds like one.
+
+## The hidden cost was the cache refusing to work (measured)
+
+After hoisting the glyph loop the scissored frame was still ~9 ms slower. Three instruments settled it,
+and one of them caught a bug in the instrument itself:
+
+- a counter on the scissor: **0.0k clip tests per frame** -- the clip was never the cost, so the
+  obvious suspect was wrong for a second time. (The counter's first version returned `true`
+  unconditionally and made the scissor a no-op; `test_vbe_clip` failed with exactly the mutation
+  signature, 21600 px escaped. The gate was live and the numbers below are from AFTER the fix.)
+- skipping the background (`WUBU_PERF_SKIP=1`): the paths became 9.22 vs 8.28 ms -- with the wallpaper
+  out of the picture the scissored frame was FASTER, and with it in, 9 ms slower.
+- `wm_wallpaper_cache_hit()` returned false unless the clip covered the whole surface, so **every
+  scissored frame regenerated the wallpaper procedurally**. The cache is usable under a partial clip:
+  it holds the whole layer and `wm_wallpaper_cache_blit()` already copies only the clip span. Only
+  *storing* needs a full-surface snapshot. One line:
+
+```
+full redraw        desktop=9.48 ms/frame    drag 20.0% CPU
+scissored repaint  desktop=8.00 ms/frame    drag 18.1% CPU
+```
+
+Correctness over an 899-frame drag with both oracles armed (`WUBU_MOVE_PROBE=1`, cadence 1):
+`esc=0` throughout, and **2 of 899** frames disagreed with a full compose -- 1800 px in a 10 px band
+and 1899 px in a 143 px band, at the same two damage origins every run (window pushed partly off the
+top of the screen, damage beginning at y=-57 and y=-32). The band lies INSIDE the damage rect, so it
+is the "painted less than you damaged" direction, not the escaping one. That is the remaining defect
+and it is why the path is still opt-in: 0.2% wrong is still wrong.
