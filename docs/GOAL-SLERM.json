@@ -1,7 +1,7 @@
 {
  "note": "Gap-slerm backlog. Kept OUT of wubuwizard/docs/GOALS-1000.json so the exactly-1000 / 16-domain invariant survives. Every vendored mechanism in third_party/tiny MUST have exactly one goal here, and a goal may only be marked DONE when its gate target exists and passes.",
  "policy": "Every small gap filled is a slerm goal. A vendored file is a SCAFFOLD and a test oracle; it never ships in the product. The end state is own C11 for every mechanism.",
- "next_n": 2046,
+ "next_n": 2047,
  "goals": [
   {
    "n": 2001,
@@ -706,6 +706,18 @@
    "criterion": "Frame damage and buffer damage are computed by one module: rectangles are clipped, unioned, simplified above a cap, and promoted to full when the buffer's age is unknown; a presenter is not called at all when nothing changed.",
    "why": "Rules taken from emersion's damage-tracking article, the X.Org DAMAGE 1.1 protocol and wl_surface.damage_buffer, not invented: frame vs buffer damage, buffer age, 'damage, do the thing, damage again', the Swiss-cheese simplification, and present-the-frame-damage.",
    "evidence": "wemu test_damage 24 checks + test_display 19 checks through a presenter spy, run by `make test` in src/wemu and reached from the main suite by test_wemu_screen (mutations: ignoring buffer age fails 2; removing the level-zero check fails 5). docs/SCREEN-DRAWING.md records the sources."
+  },
+  {
+   "n": 2046,
+   "id": "SLERM-2046",
+   "status": "OPEN",
+   "title": "Paint into an update region: the renderer clips to damage instead of redrawing the frame",
+   "replaces": "whole-frame repaint of every window (5.34 ms content per frame at 1080p)",
+   "module": "src/gui/wm_frame_live.c",
+   "criterion": "Each frame computes an update region (the damage ring in the wemu submodule, WubuDamage); windows and shell layers mark what they invalidate; drawing is clipped to the region and the region is validated exactly as painted, so a frame that changes one label costs one label. Measured through WUBU_RENDER_PROBE=2: window-content time at idle falls below 1 ms at 1080p, with no stale pixels after a click/scroll/resize storm.",
+   "why": "Same model as Win32's update region: InvalidateRect accumulates rather than queueing paints, a paint is generated only while the region is non-empty, BeginPaint clips drawing to it, and EndPaint validates it. The documented race is validating MORE than was painted -- stale content -- so the ring validates exactly what the clip allowed.",
+   "gate": "make test_wm_frame_policy",
+   "source": "learn.microsoft.com/windows/win32/gdi/invalidating-and-validating-the-update-region; emersion, intro to damage tracking"
   }
  ]
 }
