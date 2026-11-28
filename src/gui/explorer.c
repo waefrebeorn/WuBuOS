@@ -108,6 +108,7 @@ int explorer_init(void) {
 
     /* Context menu starts hidden (memset sets 0, but 0 >= 0 triggers the check) */
     g_explorer.context_menu_x = -1;
+    g_explorer.menubar_open = -1;
     g_explorer.context_menu_y = -1;
     g_explorer.context_menu_entry = -1;
 
@@ -128,7 +129,7 @@ int explorer_init(void) {
     g_explorer.toolbar_visible = true;
     g_explorer.preview_visible = true;
     g_explorer.preview_w = EX_PREVIEW_W;
-    g_explorer.tree_w = 220;
+    g_explorer.tree_w = EX_TREE_W;
 
     /* Start at the GUEST ROOT ("/").
      *

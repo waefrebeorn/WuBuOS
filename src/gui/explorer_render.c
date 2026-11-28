@@ -348,7 +348,7 @@ void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
             /* A quiet header band with one rule, not a raised 3-D block per column: the columns are a
              * table, and the previous treatment made each header cell look like a button. */
             vbe_fill_rect(col_x, y, disp_w[d], ex_title_h(), tc()->win_face);
-            draw_in_column(col_x + 6, y + (ex_title_h() - 8) / 2, ex->columns[i].name, disp_w[d], tc()->body_text);
+            draw_in_column(col_x + WUBU_SPACE_SM, y + (ex_title_h() - 8) / 2, ex->columns[i].name, disp_w[d], tc()->body_text);
             col_x += disp_w[d];
             vbe_vline(col_x - 1, y, y + h, tc()->border_dark);
         }
@@ -395,11 +395,11 @@ void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
                      * the same 16 px block in the entry's colour, so a .c file, a .png
                      * and a folder were one icon in three tints. One owner decides the
                      * glyph (file_type_icons.c); it draws with the chrome's own blit. */
-                    int ix = col_x2 + 4, iy = row_y + (row_h - 16) / 2;
+                    int ix = col_x2 + WUBU_SPACE_XS, iy = row_y + (row_h - 16) / 2;
                     wubu_file_icon_draw(entry->name, entry->type == EX_ENTRY_DIR || entry->type == EX_ENTRY_DRIVE,
                                         ix, iy, 16, 16,
                                         entry->is_selected ? tc()->select_text : tc()->icon_text);
-                    vbe_draw_text(col_x2 + 24, row_y + (row_h - 8) / 2, entry->name, entry->is_selected ? tc()->select_text : tc()->icon_text, 1);
+                    vbe_draw_text(col_x2 + WUBU_SPACE_XS + 16 + WUBU_SPACE_XS, row_y + (row_h - 8) / 2, entry->name, entry->is_selected ? tc()->select_text : tc()->icon_text, 1);
                 } else if (c == 1) { /* Size */
                     char size_str[32];
                     explorer_format_size(entry->size, size_str, sizeof(size_str));

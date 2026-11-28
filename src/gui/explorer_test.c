@@ -1027,54 +1027,43 @@ static void test_library(void) {
     if (system(rm) != 0) { /* best effort */ }
 }
 
-/* -- Toolbar: every painted button must be a target ------------------------------------ */
-static void test_toolbar(void) {
-    printf("\n-- Toolbar buttons --\n");
+/* -- Menu bar: the strip is File / Edit / View, and every title is a target ------------------ */
+static void test_menubar(void) {
+    printf("\n-- Menu bar --\n");
     explorer_init();
     ExExplorerState *ex = explorer_state();
 
-    TEST_ASSERT(ex_toolbar_button_count(ex) == 5, "a plain folder has five toolbar buttons");
-    TEST_ASSERT(strcmp(ex_toolbar_button_label(ex, 0), "Back") == 0, "button 0 is Back");
-    TEST_ASSERT(strcmp(ex_toolbar_button_label(ex, 4), "New Folder") == 0, "button 4 is New Folder");
-    TEST_ASSERT(ex_toolbar_button_label(ex, 5) == NULL, "there is no sixth button in a folder");
+    TEST_ASSERT(ex_menubar_count() == 3, "three menus: File, Edit, View");
+    TEST_ASSERT(strcmp(ex_menubar_title(0), "File") == 0, "menu 0 is File");
+    TEST_ASSERT(ex_menubar_title(3) == NULL, "there is no fourth menu");
 
     int last_r = -1;
-    for (int i = 0; i < ex_toolbar_button_count(ex); i++) {
+    for (int i = 0; i < ex_menubar_count(); i++) {
         int bx, by, bw, bh;
-        TEST_ASSERT(ex_toolbar_button_rect(ex, i, 0, 0, &bx, &by, &bw, &bh), "every button has a rect");
-        TEST_ASSERT(by >= 0 && by + bh <= ex_toolbar_h(), "every button sits inside the toolbar strip");
-        TEST_ASSERT(bx > last_r, "buttons do not overlap and are laid out left to right");
+        TEST_ASSERT(ex_menubar_title_rect(i, 0, 0, ex_toolbar_h(), &bx, &by, &bw, &bh),
+                    "every title has a rect");
+        TEST_ASSERT(by >= 0 && by + bh <= ex_toolbar_h(), "every title sits inside the strip");
+        TEST_ASSERT(bx > last_r, "titles are laid out left to right without overlap");
         last_r = bx + bw;
+        TEST_ASSERT(bw > vbe_text_width(ex_menubar_title(i), 1), "the cell is wider than its text");
     }
 
-    /* Pixels: the rect the click handler uses must be the rect that was PAINTED. */
-    vbe_init(1024, 768);
-    vbe_reset_clip();
-    wubu_theme_set(THEME_DARK);
-    ex->library = -1;
-    ex_render_toolbar(ex, NULL, 1024, 768, 0, 0, 1024, ex_toolbar_h());
-    for (int i = 0; i < ex_toolbar_button_count(ex); i++) {
-        int bx, by, bw, bh;
-        ex_toolbar_button_rect(ex, i, 0, 0, &bx, &by, &bw, &bh);
-        /* The centre of a button can be glyph ink; the strip behind it is dark but NOT black, so
-         * "!= 0" would pass for a button that was never painted. Compare the button's own face colour
-         * at a point the label cannot cover. */
-        uint32_t p = vbe_get_pixel(bx + bw - 6, by + bh / 2);
-        TEST_ASSERT(p == tc()->btn_face, "the button is painted with its own face where it is clickable");
+    /* Every menu item must be reachable by hit-test, and its row must lie below the title. */
+    for (int m = 0; m < ex_menubar_count(); m++) {
+        for (int i = 0; i < 8; i++) {
+            int bx, by, bw, bh;
+            if (!ex_menubar_item_rect(ex, m, i, 0, 0, ex_toolbar_h(), &bx, &by, &bw, &bh)) break;
+            TEST_ASSERT(by >= ex_toolbar_h(), "dropdown rows hang below the bar");
+            TEST_ASSERT(bw > 0 && bh > 0, "a menu row is a real target");
+        }
     }
 
-    /* In a library the strip grows by one button, and the hit-test follows. */
-    ex->library = WUBU_LIB_PICTURES;
-    TEST_ASSERT(ex_toolbar_button_count(ex) == 6, "a library has a sixth button");
-    /* The label is allowed to be NULL (that is what "no sixth button" looks like); strcmp(NULL, ...) is
-     * how a mutant SEGFAULTED instead of failing this gate. */
-    const char *l5 = ex_toolbar_button_label(ex, 5);
-    TEST_ASSERT(l5 != NULL && strcmp(l5, "Add folders") == 0, "the sixth button is Add folders");
-    int bx, by, bw, bh;
-    TEST_ASSERT(ex_toolbar_button_rect(ex, 5, 0, 0, &bx, &by, &bw, &bh), "it has a rect");
-    TEST_ASSERT(bx >= 390, "it sits after the five folder buttons, where the strip has room");
-    ex->library = -1;
-    explorer_shutdown();
+    /* Opening a menu, then choosing a view mode, must actually change the view. */
+    ex->menubar_open = 2;                      /* View */
+    int before = (int)ex->view_mode;
+    ex_menubar_dispatch(ex, 2, 1);             /* Icons */
+    TEST_ASSERT((int)ex->view_mode != before, "View -> Icons changes the view mode");
+    TEST_ASSERT(ex->menubar_open == -1, "choosing an item closes the menu");
 }
 
 
@@ -1229,7 +1218,7 @@ int main(void) {
     test_image_preview();
     test_ctx_menu_rows();
     test_library();
-    test_toolbar();
+    test_menubar();
 
     printf("\n╔══════════════════════════════════════════════════════════╗\n");
     printf("║  Results: %d passed, %d failed                          ║\n", tests_passed, tests_failed);

@@ -42,7 +42,8 @@
 #define EX_SMALL_ICON         16
 #define EX_ROW_H              WUBU_METRIC_ROW_H /* was 22: off the 4px grid */
 #define EX_TREE_INDENT        WUBU_METRIC_MARGIN_MD
-#define EX_PREVIEW_W          280
+#define EX_TREE_W             180   /* sidebar: content needs ~150; 220 left a 70 px dead gutter */
+#define EX_PREVIEW_W          220   /* preview: "Type: File Folder" needs ~110; 280 was half empty */
 #define EX_BREADCRUMB_H       28
 #define EX_MAX_TABS           8
 #define EX_TAB_H              30      /* the strip itself, always shown (Win11 has no tabless view) */
@@ -271,6 +272,7 @@ typedef struct {
     ExFileOperation     file_op;
 
     /* Context menu */
+    int                 menubar_open;   /* index of the open menu bar title, or -1 */
     int                 context_menu_x, context_menu_y;
     int                 context_menu_entry;  /* -1 = background */
 

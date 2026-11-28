@@ -86,10 +86,6 @@ void ex_update_breadcrumbs(ExExplorerState *ex);
 
 /* explorer_library.c */
 int  ex_load_library(ExExplorerState *ex, int lib_id);
-int  ex_toolbar_button_count(const ExExplorerState *ex);
-const char *ex_toolbar_button_label(const ExExplorerState *ex, int i);
-bool ex_toolbar_button_rect(const ExExplorerState *ex, int i, int x, int y,
-                            int *bx, int *by, int *bw, int *bh);
 int  ex_library_block_h(void);
 void ex_library_status(ExExplorerState *ex, char *out, size_t cap);
 void ex_render_library_shortcuts(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h,
@@ -147,6 +143,12 @@ static inline const WubuThemeColors *tc(void) { return wubu_theme_colors(); }
 static inline const WubuTheme *th(void) { return wubu_theme_get(); }
 static inline int ex_row_h(void) { return WUBU_METRIC_ROW_H; }
 static inline int ex_tree_indent(void) { return EX_TREE_INDENT; }
+
+/* Tree row cells: expander, icon, label. The expander used to be drawn AT node_x with no reserved width,
+ * so its glyph ran into the icon -- the overlap visible on screen. */
+#define EX_TREE_ARROW_X   2
+#define EX_TREE_ICON_X   18
+#define EX_TREE_TEXT_X   42
 static inline int ex_title_h(void) { return WUBU_METRIC_TITLEBAR_H; }
 static inline int ex_toolbar_h(void) { return EX_TOOLBAR_H; }
 static inline int ex_breadcrumb_h(void) { return EX_BREADCRUMB_H; }
@@ -174,6 +176,17 @@ void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
 void ex_render_preview(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, int x, int y, int w, int h);
 void ex_render_statusbar(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, int x, int y, int w, int h);
 void ex_render_context_menu(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h);
+
+/* Menu bar (File / Edit / View): text titles with dropdowns, dispatching to the existing explorer APIs. */
+int  ex_menubar_count(void);
+const char *ex_menubar_title(int i);
+bool ex_menubar_title_rect(int i, int x, int y, int h, int *bx, int *by, int *bw, int *bh);
+bool ex_menubar_item_rect(const ExExplorerState *ex, int menu, int item, int x, int y, int h,
+                          int *bx, int *by, int *bw, int *bh);
+void ex_render_menubar(ExExplorerState *ex, int x, int y, int w, int h);
+int  ex_menubar_hit_title(int x, int y, int h, int mx, int my);
+int  ex_menubar_hit_item(const ExExplorerState *ex, int x, int y, int h, int mx, int my);
+void ex_menubar_dispatch(ExExplorerState *ex, int menu, int item);
 
 /* Action-master name for a context-menu item, or NULL. One table serves render, input and test. */
 const char *ex_ctx_icon_name(int item);

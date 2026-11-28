@@ -6,8 +6,8 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4334
-- OWNED (appear in a test target recipe): 972
+- product source modules: 4335
+- OWNED (appear in a test target recipe): 973
 - VENDORED / unproven (no test-target recipe reference): 3362
 
 ## OWNED modules (tested)
@@ -79,6 +79,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `explorer_info.c`  -- tests: test_explorer
 - `explorer_input.c`  -- tests: test_explorer
 - `explorer_library.c`  -- tests: test_explorer
+- `explorer_menubar.c`  -- tests: test_explorer
 - `explorer_ops.c`  -- tests: test_explorer
 - `explorer_preview.c`  -- tests: test_explorer
 - `explorer_render.c`  -- tests: test_explorer

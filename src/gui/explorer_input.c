@@ -435,9 +435,16 @@ void explorer_handle_mouse(int x, int y, int btn, int kind) {
                 return;
             }
 
+            /* MENU BAR: an open dropdown is checked FIRST because it hangs below the strip and
+             * overlaps the content area. A click on one of its items dispatches that command. */
+            if (kind == 1 && btn == 1 && ex->menubar_open >= 0) {
+                int mi = ex_menubar_hit_item(ex, 0, 0, ex_toolbar_h(), x, y);
+                if (mi >= 0) { int menu = ex->menubar_open; ex_menubar_dispatch(ex, menu, mi); return; }
+            }
+
             /* Toolbar strip: this range is the TOOLBAR (below the address bar), not the breadcrumbs.
-             * The buttons were painted and never wired; they now hit-test through
-             * ex_toolbar_button_rect(), the same function the renderer paints them with. */
+             * The strip is a MENU BAR (File / Edit / View); the titles hit-test through
+             * ex_menubar_hit_title(), the same function the renderer paints them with. */
             if (y >= 0 && y < ex_toolbar_h()) {
                 /* The search field first: its box comes from ex_search_rect(). */
                 if (kind == 1 && btn == 1) {
@@ -449,29 +456,13 @@ void explorer_handle_mouse(int x, int y, int btn, int kind) {
                     }
                 }
                 if (kind == 1 && btn == 1) {
-                    int n_btns = ex_toolbar_button_count(ex);
-                    for (int i = 0; i < n_btns; i++) {
-                        int bx, by, bw, bh;
-                        if (!ex_toolbar_button_rect(ex, i, 0, 0, &bx, &by, &bw, &bh)) continue;
-                        if (x < bx || x >= bx + bw || y < by || y >= by + bh) continue;
-                        switch (i) {
-                        case 0: explorer_go_back(); return;
-                        case 1: explorer_go_forward(); return;
-                        case 2: explorer_go_up(); return;
-                        case 3: explorer_refresh(); return;
-                        case 4: explorer_new_folder(); return;
-                        case 5: {
-                            /* "Add folders" belongs to the library card, not to Explorer: weak so a
-                             * WM-less test graph still links. */
-                            extern __attribute__((weak)) bool add_to_library_open(int, int, int);
-                            if (add_to_library_open)
-                                (void)add_to_library_open(ex->library, vbe_state()->width,
-                                                          vbe_state()->height);
-                            return;
-                        }
-                        default: return;
-                        }
+                    /* File / Edit / View: a title toggles its dropdown; a click on bare strip closes it. */
+                    int ti = ex_menubar_hit_title(0, 0, ex_toolbar_h(), x, y);
+                    if (ti >= 0) {
+                        ex->menubar_open = (ex->menubar_open == ti) ? -1 : ti;
+                        return;
                     }
+                    if (ex->menubar_open >= 0) { ex->menubar_open = -1; return; }
                 }
                 return;
             }

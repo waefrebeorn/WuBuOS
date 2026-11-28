@@ -5,6 +5,7 @@
  * the tree pane are different concerns that only share the theme and the explorer state.
  */
 #include "explorer_internal.h"
+#include "shell/file_type_icons.h"
 #include "gfx/wubu_scroll.h"
 #include "wubu_tokens.h"
 #include "wm.h"
@@ -25,18 +26,21 @@ static void ex_draw_tree_node(ExTreeNode *node, int x, int y, int w, int *drawn_
     /* Expand/collapse indicator for non-leaf nodes */
     if (node->first_child || node->is_drive) {
         if (node->expanded) {
-            vbe_draw_text(node_x, *drawn_y + (mh - 8) / 2, "\x1b[B", tc()->icon_text, 1); /* Down arrow */
+            vbe_draw_text(node_x + WUBU_SPACE_2XS, *drawn_y + (mh - 8) / 2, "\x1b[B", tc()->icon_text, 1); /* Down arrow */
         } else {
-            vbe_draw_text(node_x, *drawn_y + (mh - 8) / 2, "\x1b[C", tc()->icon_text, 1); /* Right arrow */
+            vbe_draw_text(node_x + WUBU_SPACE_2XS, *drawn_y + (mh - 8) / 2, "\x1b[C", tc()->icon_text, 1); /* Right arrow */
         }
     }
 
-    /* Icon */
-    vbe_fill_rect(node_x + 16, *drawn_y + (mh - 16) / 2, 16, 16, node->icon_color);
-    vbe_rect(node_x + 16, *drawn_y + (mh - 16) / 2, 16, 16, tc()->icon_border);
+    /* A GLYPH, not a tinted square. Every tree row used to draw the same 16 px colour block, which reads
+     * as a missing icon; the list already resolves a real glyph per type (file_type_icons.c), and the
+     * sidebar should not be the one place that still shows a placeholder. */
+    wubu_file_icon_draw(node->display_name, !node->is_zip,
+                        node_x + EX_TREE_ICON_X, *drawn_y + (mh - 16) / 2, 16, 16,
+                        tc()->icon_text);
 
     /* Name */
-    vbe_draw_text(node_x + 36, *drawn_y + (mh - 8) / 2, node->display_name, tc()->icon_text, 1);
+    vbe_draw_text(node_x + EX_TREE_TEXT_X, *drawn_y + (mh - 8) / 2, node->display_name, tc()->icon_text, 1);
 
     *drawn_y += mh;
 
@@ -65,8 +69,10 @@ void ex_render_tree(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, int x
     vbe_rect(x + w - 1, y, 1, list_h, tc()->border_dark);
 
     /* Tree header */
-    vbe_fill_rect(x, y, w, ex_title_h(), tc()->win_title_inactive);
-    vbe_draw_text(x + 8, y + (ex_title_h() - 8) / 2, "Folders", tc()->body_text, 1);
+    /* Header: a label with a rule, matching the list and preview headers. The filled band was one more
+     * heavy block in a window that already had too many. */
+    vbe_draw_text(x + WUBU_SPACE_SM, y + (ex_title_h() - 8) / 2, "Folders", tc()->body_text, 1);
+    vbe_hline(x, x + w, y + ex_title_h() - 1, tc()->border_dark);
 
     /* The tree pane scrolls with the SAME offset model as the list: `tree_scroll_y` was declared and never
      * read, so a deep folder tree simply ran off the bottom of the pane. */
