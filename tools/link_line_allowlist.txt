@@ -1,0 +1,5 @@
+# Rules whose prerequisite is deliberately not linked, with the reason. The audit fails on a stale entry
+# too, so this list can only shrink.
+#
+# format: <file>:<line> <dependency>  # reason   (line is advisory; the dependency must match)
+mk/tests.mk:1699 $(KERNEL)/wubu_metal_model.c  # test_metal_model.c does #include "wubu_metal_model.c"

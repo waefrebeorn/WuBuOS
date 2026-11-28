@@ -3223,6 +3223,11 @@ test_wubu_preview_decode:
 # of truth; this gate checks both directions (art without a resolver entry, entry without art) and measures
 # the pixels so a copied glyph cannot pass.
 # Static: every icon name a menu asks for must have a master, and the wiring may not be quietly removed.
+# Static: a rule that DEPENDS on a source must LINK it. Caught for real: a prerequisite kept wubu_utf8.c
+# while the link line had lost it, and the target failed with an undefined reference far from the recipe.
+test_link_line_audit:
+	python3 tools/link_line_audit.py
+
 test_action_icon_wiring:
 	python3 tools/action_icon_wiring.py
 
