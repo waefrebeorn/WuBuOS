@@ -326,7 +326,10 @@ if (g_dwm.lasso_active) {
         int idx = g_dwm.zorder[j];
         DosGuiWindow *w = &g_dwm.windows[idx];
         if (cull) {
-            int m = 2 * wm_shadow_margin();
+            /* Weak: a test that links wm_render without the shadow unit never sets a clip, so the
+             * conservative zero margin is correct there and no recipe has to grow. */
+            extern int wm_shadow_margin(void) __attribute__((weak));
+            int m = wm_shadow_margin ? 2 * wm_shadow_margin() : 0;
             int wx0 = w->x - m, wy0 = w->y - m, wx1 = w->x + w->w + m, wy1 = w->y + w->h + m;
             if (wx1 <= clipx || wy1 <= clipy || wx0 >= clipx + clipw || wy0 >= clipy + cliph)
                 continue;
