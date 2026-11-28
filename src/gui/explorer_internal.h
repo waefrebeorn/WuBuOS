@@ -175,4 +175,7 @@ void ex_render_preview(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, in
 void ex_render_statusbar(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, int x, int y, int w, int h);
 void ex_render_context_menu(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h);
 
+/* Action-master name for a context-menu item, or NULL. One table serves render, input and test. */
+const char *ex_ctx_icon_name(int item);
+
 #endif /* WUBU_DOSGUI_EXPLORER_INTERNAL_H */

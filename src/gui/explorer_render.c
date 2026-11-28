@@ -12,6 +12,8 @@
 #include "wubu_gui_metrics.h"   /* layout comes from one owner */
 #include "wubu_tokens.h"
 #include "explorer_internal.h"
+#include "icons/wubu_action_icons.h"
+#include "shell/window_chrome.h"
 #include "shell/file_type_icons.h"
 #include "gfx/wubu_scroll.h"
 #include "wm.h"
@@ -243,15 +245,29 @@ void ex_render_statusbar(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
     vbe_draw_text(fb_w - 10 - vbe_text_width(view_str, 1), sb_y + (ex_statusbar_h() - 8) / 2, view_str, tc()->body_text, 1);
 }
 
+/* Item -> action master, by NAME. Kept at file scope so the input/render split and the test all read
+ * ONE table: a menu row and its art cannot drift apart. */
+static const char *const EX_CTX_ICONS[EX_CTX_ITEMS] = {
+    "open", "open_with", "cut", "copy", "paste", "delete", "rename", "properties"
+};
+
+const char *ex_ctx_icon_name(int item) {
+    if (item < 0 || item >= EX_CTX_ITEMS) return NULL;
+    return EX_CTX_ICONS[item];
+}
+
 void ex_render_context_menu(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h) {
     (void)fb; (void)fb_w; (void)fb_h;
 
     if (ex->context_menu_x < 0) return;
 
     const char *items[] = {"Open", "Open With...", "Cut", "Copy", "Paste", "Delete", "Rename", "Properties"};
-    const int n_items = 8;
+
+    const int n_items = EX_CTX_ITEMS;
     int item_h = WUBU_METRIC_ROW_H;
-    int menu_w = 180;
+    /* Width covers icon + gap + the longest label ("Properties", "Open With..."): at 180 the labels
+     * were clipped once the icons went in. Measured on screen, not guessed. */
+    int menu_w = 216;
     /* 8 items PLUS one separator row inserted before Delete. */
     int menu_h = (n_items + 1) * item_h + 4;
     int menu_x = ex->context_menu_x;
@@ -288,7 +304,22 @@ void ex_render_context_menu(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_
         int row = ex_ctx_item_row(i);
         if (row >= 0) {
             int iy = menu_y + 2 + row * item_h;
-            vbe_draw_text(menu_x + 12, iy + (item_h - 8) / 2, items[i], tc()->startmenu_text, 1);
+            /* The action masters are addressed by NAME (an ordinal silently changes meaning when art is
+             * added). A miss draws nothing rather than the wrong glyph, and the icon gate covers the
+             * names, so a menu row cannot quietly lose its art. */
+            int isz = wubu_action_icon_size();
+            const unsigned char *mask = NULL;
+            if (i < EX_CTX_ITEMS) {
+                int ai = wubu_action_lookup(EX_CTX_ICONS[i]);
+                if (ai != WUBU_ACTION_UNKNOWN) mask = wubu_action_mask(ai);
+            }
+            int text_x = menu_x + 12;
+            if (mask) {
+                chrome_icon_draw_mask(mask, menu_x + 8, iy + (item_h - isz) / 2, isz, isz,
+                                      tc()->startmenu_text);
+                text_x = menu_x + 8 + isz + 6;
+            }
+            vbe_draw_text(text_x, iy + (item_h - 8) / 2, items[i], tc()->startmenu_text, 1);
         }
     }
 }

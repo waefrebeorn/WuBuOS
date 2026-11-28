@@ -26,6 +26,8 @@ static int pass, fail;
 static const char *const shell_actions[] = {
     "open", "new_folder", "delete", "rename", "properties", "refresh", "view", "play",
     "restore", "pin", "shortcut", "check", "close", "minimize", "maximize",
+    /* added for the Explorer's file context menu */
+    "cut", "copy", "paste", "open_with",
 };
 
 static double ink(const unsigned char *mask)

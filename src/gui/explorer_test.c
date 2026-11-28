@@ -8,6 +8,7 @@
 #include "wubu_theme.h"         /* colours come from the theme, not from the test */
 
 #include "explorer_internal.h"
+#include "icons/wubu_action_icons.h"
 #include "file_assoc.h"
 int explorer_test_last_assoc(void);
 void explorer_test_set_notepad(struct DosGuiWindow *(*fn)(const char *));
@@ -1154,6 +1155,21 @@ static void test_right_click_opens_menu(void) {
     explorer_shutdown();
 }
 
+
+/* Every context-menu row must have a RESOLVING action master. The menu drew plain text while the icons
+ * existed and were used elsewhere, so the art stopped at the layer boundary. This asserts the mapping the
+ * renderer uses, by name -- an ordinal would silently bind the wrong glyph when art is added. */
+static void test_ctx_menu_icons_resolve(void) {
+    printf("\n=== Test: context-menu icons resolve ===\n");
+    for (int i = 0; i < EX_CTX_ITEMS; i++) {
+        const char *name = ex_ctx_icon_name(i);
+        TEST_ASSERT(name != NULL, "every menu item names an icon");
+        int idx = wubu_action_lookup(name);
+        TEST_ASSERT(idx != WUBU_ACTION_UNKNOWN, "the named icon has a master");
+        TEST_ASSERT(wubu_action_mask(idx) != NULL, "and a baked mask");
+    }
+}
+
 int main(void) {
     printf("╔══════════════════════════════════════════════════════════╗\n");
     printf("║  explorer Test Suite                              ║\n");
@@ -1171,6 +1187,7 @@ int main(void) {
     test_selection();
     test_list_scrolling();
     test_right_click_opens_menu();
+    test_ctx_menu_icons_resolve();
     test_standard_folders();
     test_file_association();
     test_file_ops();
