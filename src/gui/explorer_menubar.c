@@ -126,7 +126,7 @@ void ex_render_menubar(ExExplorerState *ex, int x, int y, int w, int h)
         if (open) {
             vbe_fill_rect_rounded(bx, by, bw, bh, WUBU_METRIC_RADIUS_CONTROL, tc()->startmenu_hover);
         }
-        vbe_draw_text(bx + WUBU_SPACE_SM, by + (bh - 8) / 2, MB_TITLES[i],
+        vbe_draw_text(bx + WUBU_SPACE_SM, by + (bh - WUBU_FONT_INK_H) / 2, MB_TITLES[i],
                       open ? tc()->select_text : tc()->btn_text, 1);
     }
 
@@ -158,7 +158,7 @@ void ex_render_menubar(ExExplorerState *ex, int x, int y, int w, int h)
                                       isz, isz, tc()->startmenu_text);
                 text_x = dx + WUBU_SPACE_XS + isz + WUBU_SPACE_SM;
             }
-            vbe_draw_text(text_x, iy + (WUBU_METRIC_ROW_H - 8) / 2, it[i].label,
+            vbe_draw_text(text_x, iy + (WUBU_METRIC_ROW_H - WUBU_FONT_INK_H) / 2, it[i].label,
                           tc()->startmenu_text, 1);
         }
     }

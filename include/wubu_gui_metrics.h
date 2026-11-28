@@ -25,6 +25,12 @@
  * exactly one place where the numbers are decided. */
 #define WUBU_METRIC_UNIT        4
 #define WUBU_METRIC_GAP_XS      4
+/* The layout was designed at 1024x768. On a larger monitor the windows are scaled up to match it, so
+ * the OS fills the display instead of opening postage-stamp windows in a sea of wallpaper. */
+#define WUBU_METRIC_DESIGN_W   1024
+#define WUBU_METRIC_DESIGN_H    768
+#define WUBU_METRIC_UI_SCALE_MIN 100   /* percent: never shrink below the design size */
+#define WUBU_METRIC_UI_SCALE_MAX 160   /* percent: past this, apps lose more than they gain */
 #define WUBU_METRIC_GAP_SM      8
 #define WUBU_METRIC_GAP_MD      12
 #define WUBU_METRIC_GAP_LG      16

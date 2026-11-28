@@ -12,7 +12,8 @@
 #include "taskbar_tasks.h"
 #include "startmenu.h"
 #include <time.h>
-#include "window_chrome.h"   /* chrome_app_icon_draw: the dock carries real icons */
+#include "window_chrome.h"
+#include "../wubu_widgets.h"   /* chrome_app_icon_draw: the dock carries real icons */
 
 /* The app registry lives in src/apps; a test or minimal build may not link
  * it.  Weak, exactly as the taskbar's pinned buttons do it. */
@@ -550,8 +551,8 @@ static void draw_hover_preview(uint32_t *fb, int fb_w, int fb_h) {
     /* Title via the text renderer (it targets vbe's surface, which IS fb in production).
      * The card and thumbnail above are painted into fb directly, so the test can count them. */
     const char *title = wm_window_title_at(wi);
-    vbe_draw_text(cx + pad, cy + pad + WM_THUMB_H + 2, title ? title : "",
-                  tc()->win_title_text, 1);
+    wubu_label_fit(cx + pad, cy + pad + WM_THUMB_H + 2, WM_THUMB_W - 2 * pad,
+                   title ? title : "", tc()->win_title_text);
 }
 
 bool taskbar_modern_handle(int x, int y, int btn, int kind) {
@@ -791,8 +792,8 @@ void taskbar_render(uint32_t *fb, int fb_w, int fb_h) {
             vbe_3d_sunken_colors(bx, bby, bw, bh,
                                   tc()->border_light, tc()->border_face,
                                   tc()->border_dark, tc()->border_darkest);
-            vbe_draw_text(bx + WUBU_SPACE_SM, bby + (bh - WUBU_FONT_INK_H) / 2,
-                          truncated, tc()->select_text, 1);
+            wubu_label_fit(bx + WUBU_SPACE_SM, bby + (bh - WUBU_FONT_INK_H) / 2,
+                           bw - 2 * WUBU_SPACE_SM, truncated, tc()->select_text);
         } else if (minimized) {
             /* Sunken + dimmed: clearly "not on screen" but present. */
             vbe_fill_rect(bx, bby, bw, bh, tc()->btn_face);

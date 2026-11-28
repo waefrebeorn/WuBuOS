@@ -26,9 +26,9 @@ static void ex_draw_tree_node(ExTreeNode *node, int x, int y, int w, int *drawn_
     /* Expand/collapse indicator for non-leaf nodes */
     if (node->first_child || node->is_drive) {
         if (node->expanded) {
-            vbe_draw_text(node_x + WUBU_SPACE_2XS, *drawn_y + (mh - 8) / 2, "\x1b[B", tc()->icon_text, 1); /* Down arrow */
+            vbe_draw_text(node_x + WUBU_SPACE_2XS, *drawn_y + (mh - WUBU_FONT_INK_H) / 2, "\x1b[B", tc()->icon_text, 1); /* Down arrow */
         } else {
-            vbe_draw_text(node_x + WUBU_SPACE_2XS, *drawn_y + (mh - 8) / 2, "\x1b[C", tc()->icon_text, 1); /* Right arrow */
+            vbe_draw_text(node_x + WUBU_SPACE_2XS, *drawn_y + (mh - WUBU_FONT_INK_H) / 2, "\x1b[C", tc()->icon_text, 1); /* Right arrow */
         }
     }
 
@@ -40,7 +40,7 @@ static void ex_draw_tree_node(ExTreeNode *node, int x, int y, int w, int *drawn_
                         tc()->icon_text);
 
     /* Name */
-    vbe_draw_text(node_x + EX_TREE_TEXT_X, *drawn_y + (mh - 8) / 2, node->display_name, tc()->icon_text, 1);
+    vbe_draw_text(node_x + EX_TREE_TEXT_X, *drawn_y + (mh - WUBU_FONT_INK_H) / 2, node->display_name, tc()->icon_text, 1);
 
     *drawn_y += mh;
 
@@ -71,7 +71,7 @@ void ex_render_tree(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, int x
     /* Tree header */
     /* Header: a label with a rule, matching the list and preview headers. The filled band was one more
      * heavy block in a window that already had too many. */
-    vbe_draw_text(x + WUBU_SPACE_SM, y + (ex_title_h() - 8) / 2, "Folders", tc()->body_text, 1);
+    vbe_draw_text(x + WUBU_SPACE_SM, y + (ex_title_h() - WUBU_FONT_INK_H) / 2, "Folders", tc()->body_text, 1);
     vbe_hline(x, x + w, y + ex_title_h() - 1, tc()->border_dark);
 
     /* The tree pane scrolls with the SAME offset model as the list: `tree_scroll_y` was declared and never

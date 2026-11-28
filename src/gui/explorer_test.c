@@ -1186,6 +1186,46 @@ static void test_column_fit(void) {
     TEST_ASSERT(name_w == 100, "the name takes what there is");
 }
 
+/* RESOLUTION MATRIX. "Supports all resolutions" is a claim about the layout owners, so this drives the
+ * same functions the renderer uses -- panel arithmetic, the column fitter and the breadcrumb segment
+ * geometry -- at the sizes real monitors run at. Fixed 1024x768 assumptions show up here as a list too
+ * narrow for its columns or a chip painted past the right edge. */
+static void test_resolution_matrix(void) {
+    printf("\n=== Test: layout at every resolution ===\n");
+    static const struct { int w, h; } modes[] = {
+        {1024, 768}, {1280, 720}, {1366, 768}, {1600, 900}, {1920, 1080}, {2560, 1440},
+    };
+    for (size_t m = 0; m < sizeof modes / sizeof modes[0]; m++) {
+        int fb_w = modes[m].w;
+        int list_w = fb_w - EX_TREE_W - EX_PREVIEW_W;
+        char msg[128];
+
+        snprintf(msg, sizeof msg, "%dx%d: the list keeps room beside tree and preview", fb_w, modes[m].h);
+        TEST_ASSERT(list_w >= 200, msg);
+
+        const int others[3] = { EX_COLUMN_SIZE_W, EX_COLUMN_TYPE_W, EX_COLUMN_DATE_W };
+        int name_w = 0;
+        int shown = ex_fit_columns(list_w, EX_COLUMN_NAME_MIN, others, 3, &name_w);
+        snprintf(msg, sizeof msg, "%dx%d: columns never exceed the list", fb_w, modes[m].h);
+        int total = name_w;
+        for (int i = 0; i < shown; i++) total += others[i];
+        TEST_ASSERT(total <= list_w, msg);
+
+        snprintf(msg, sizeof msg, "%dx%d: a desktop-sized list shows every column", fb_w, modes[m].h);
+        TEST_ASSERT(shown == 3, msg);
+
+        /* Breadcrumb: the last chip's right edge must stay inside the window. */
+        explorer_init();
+        strcpy(g_explorer.current_path, "/usr/share/applications");
+        ex_update_breadcrumbs(&g_explorer);
+        int last = g_explorer.breadcrumb_count - 1;
+        int sx = 0, sy = 0, sw = 0;
+        bool got = ex_breadcrumb_segment_rect(&g_explorer, last, 0, 0, &sx, &sy, &sw);
+        snprintf(msg, sizeof msg, "%dx%d: the deepest breadcrumb chip fits the window", fb_w, modes[m].h);
+        TEST_ASSERT(got && sx + sw <= fb_w, msg);
+    }
+}
+
 int main(void) {
     printf("╔══════════════════════════════════════════════════════════╗\n");
     printf("║  explorer Test Suite                              ║\n");
@@ -1205,6 +1245,7 @@ int main(void) {
     test_right_click_opens_menu();
     test_ctx_menu_icons_resolve();
     test_column_fit();
+    test_resolution_matrix();
     test_standard_folders();
     test_file_association();
     test_file_ops();

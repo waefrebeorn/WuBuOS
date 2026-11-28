@@ -38,7 +38,7 @@ void ex_render_toolbar(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, in
     const char *view_names[] = {"Details", "Icons", "List", "Tiles"};
     char view_label[64];
     snprintf(view_label, sizeof(view_label), "View: %s", view_names[ex->view_mode]);
-    vbe_draw_text(x + w - 180, y + (ex_toolbar_h() - 8) / 2, view_label, tc()->btn_text, 1);
+    vbe_draw_text(x + w - 180, y + (ex_toolbar_h() - WUBU_FONT_INK_H) / 2, view_label, tc()->btn_text, 1);
 
     /* The field itself is drawn by the module that owns it (explorer_search.c). */
     ex_render_search(ex, x, y, w, ex_toolbar_h());

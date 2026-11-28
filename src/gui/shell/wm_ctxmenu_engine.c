@@ -9,6 +9,7 @@
  */
 
 #include "../wm_internal.h"
+#include "../wubu_tokens.h"
 #include "window_chrome.h"          /* chrome_icon_draw_mask: the ONE scaled blit */
 #include "../icons/wubu_action_icons.h"
 
@@ -230,17 +231,17 @@ void ctx_menu_render(uint32_t *fb, int fb_w, int fb_h) {
                     label_x += isz + 6;
                 }
             }
-            vbe_draw_text(label_x, y + (item_h - 8) / 2, it->label, text_color, 1);
+            vbe_draw_text(label_x, y + (item_h - WUBU_FONT_INK_H) / 2, it->label, text_color, 1);
 
             /* Draw submenu indicator */
             if (it->type == CTX_ITEM_SUBMENU && it->submenu) {
-                vbe_draw_text(mx + menu_w - CTX_PAD_H - 14, y + (item_h - 8) / 2, ">",
+                vbe_draw_text(mx + menu_w - CTX_PAD_H - 14, y + (item_h - WUBU_FONT_INK_H) / 2, ">",
                               text_color, 1);
             }
 
             /* Draw checkmark */
             if (it->checked) {
-                vbe_draw_text(mx + 2, y + (item_h - 8) / 2, "*", text_color, 1);
+                vbe_draw_text(mx + 2, y + (item_h - WUBU_FONT_INK_H) / 2, "*", text_color, 1);
             }
         }
 

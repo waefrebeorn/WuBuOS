@@ -6,6 +6,7 @@
  */
 
 #include "./startmenu_internal.h"
+#include "../wubu_tokens.h"
 #include <stdio.h>
 
 void startmenu_power(PowerAction action) {
@@ -39,7 +40,7 @@ void startmenu_render_power_options(uint32_t *fb, int fb_w, int fb_h, int x, int
         vbe_3d_sunken_rounded_colors(x, ty, w, item_h, 4,
                                       tc()->border_light, tc()->border_face,
                                       tc()->border_dark, tc()->border_darkest);
-        vbe_draw_text(x + 10, ty + (item_h - 8) / 2, labels[i], tc()->btn_text, 1);
+        vbe_draw_text(x + 10, ty + (item_h - WUBU_FONT_INK_H) / 2, labels[i], tc()->btn_text, 1);
         ty += item_h + 4;
     }
 }

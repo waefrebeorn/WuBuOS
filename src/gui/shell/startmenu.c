@@ -15,6 +15,7 @@
 #include "../../egojar_net.h"
 #include <sys/socket.h>
 #include "./startmenu_internal.h"
+#include "../wubu_widgets.h"
 #include "./startmenu.h"
 #include "../era_apps.h"
 #include "./shell_session.h"
@@ -463,8 +464,9 @@ static void startmenu_render_win11(uint32_t *fb, int fb_w, int fb_h) {
                            ty + WUBU_START_TILE_ICON_DY,
                            d->icon_color ? d->icon_color : c->btn_hover,
                            c->border_light, c->border_dark, c->btn_hover);
-        vbe_draw_text(tx + WUBU_SPACE_2XS, ty + WUBU_START_TILE_LABEL_DY,
-                      d->name, c->startmenu_text, 1);
+        /* A tile label that does not fit is SHORTENED, never cut at the tile's edge. */
+        wubu_label_fit(tx + WUBU_SPACE_2XS, ty + WUBU_START_TILE_LABEL_DY,
+                       L.tile - 2 * WUBU_SPACE_2XS, d->name, c->startmenu_text);
     }
 
     /* Recommended: recent programs, two columns. The heading is drawn ONLY when there is something

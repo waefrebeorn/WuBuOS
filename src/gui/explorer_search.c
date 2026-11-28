@@ -124,7 +124,7 @@ void ex_render_search(ExExplorerState *ex, int x, int y, int w, int toolbar_h)
                               ex->search_active ? tc()->win_face : tc()->btn_face);
         vbe_rect_rounded(sx, sy, sw, sh, WUBU_METRIC_RADIUS_CONTROL,
                          ex->search_active ? tc()->select_bg : tc()->border_face);
-        int ty = sy + (sh - 8) / 2;
+        int ty = sy + (sh - WUBU_FONT_INK_H) / 2;
         if (ex->search[0]) {
             vbe_draw_text(sx + WUBU_SPACE_XS + 2, ty, ex->search, tc()->btn_text, 1);
             int caret = sx + WUBU_SPACE_XS + 2 + vbe_text_width(ex->search, 1) + 1;

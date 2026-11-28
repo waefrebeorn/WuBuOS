@@ -277,7 +277,7 @@ void wubu_session_shutdown_dialog_render(uint32_t *fb, int fb_w, int fb_h) {
         }
         
         int tw = vbe_text_width(labels[i], 1);
-        vbe_draw_text(btn_x + (bw - tw) / 2, by + (bh - 8) / 2, 
+        vbe_draw_text(btn_x + (bw - tw) / 2, by + (bh - WUBU_FONT_INK_H) / 2, 
                       labels[i], sel ? tc->select_text : tc->btn_text, 1);
     }
 }

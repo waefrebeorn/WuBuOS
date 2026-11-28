@@ -5,6 +5,7 @@
  */
 
 #include "gui_dbuf.h"
+#include "../wubu_tokens.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -192,7 +193,7 @@ void gui_dbuf_button(gui_dbuf_t *db, int x, int y, int w, int h,
     if (label) {
         int len = (int)strlen(label);
         int tx = x + (w - len * 8) / 2;
-        int ty = y + (h - 8) / 2;
+        int ty = y + (h - WUBU_FONT_INK_H) / 2;
         for (int i = 0; i < len; i++) {
             gui_dbuf_draw_char(db, tx + i * 8, ty, label[i], 0x00000000);
         }

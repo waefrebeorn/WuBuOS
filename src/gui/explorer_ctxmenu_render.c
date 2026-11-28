@@ -84,7 +84,7 @@ void ex_render_context_menu(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_
                                       tc()->startmenu_text);
                 text_x = menu_x + 8 + isz + 6;
             }
-            vbe_draw_text(text_x, iy + (item_h - 8) / 2, items[i], tc()->startmenu_text, 1);
+            vbe_draw_text(text_x, iy + (item_h - WUBU_FONT_INK_H) / 2, items[i], tc()->startmenu_text, 1);
         }
     }
 }

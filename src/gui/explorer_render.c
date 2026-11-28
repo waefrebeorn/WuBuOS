@@ -12,6 +12,7 @@
 #include "wubu_gui_metrics.h"   /* layout comes from one owner */
 #include "wubu_tokens.h"
 #include "explorer_internal.h"
+#include "wubu_widgets.h"
 #include "icons/wubu_action_icons.h"
 #include "shell/window_chrome.h"
 #include "shell/file_type_icons.h"
@@ -67,13 +68,14 @@ void ex_render_breadcrumbs(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h
 
         vbe_fill_rect(seg_x, y + 2, seg_w, ex_breadcrumb_h() - 4, is_last ? tc()->select_bg : tc()->btn_face);
         vbe_rect_rounded(seg_x, y + 2, seg_w, ex_breadcrumb_h() - 4, 3, is_last ? tc()->border_dark : tc()->border_light);
-        vbe_draw_text(seg_x + WUBU_SPACE_SM, y + (ex_breadcrumb_h() - 8) / 2, ex->breadcrumb_segments[i], tc()->body_text, 1);
+        wubu_label_fit(seg_x + WUBU_SPACE_SM, y + (ex_breadcrumb_h() - WUBU_FONT_INK_H) / 2,
+                       seg_w - 2 * WUBU_SPACE_SM, ex->breadcrumb_segments[i], tc()->body_text);
 
         seg_x += seg_w + 4;
 
         /* Separator */
         if (i < ex->breadcrumb_count - 1) {
-            vbe_draw_text(seg_x, y + (ex_breadcrumb_h() - 8) / 2, ">", tc()->icon_text, 1);
+            vbe_draw_text(seg_x, y + (ex_breadcrumb_h() - WUBU_FONT_INK_H) / 2, ">", tc()->icon_text, 1);
             seg_x += WUBU_METRIC_MARGIN_MD;
         }
     }
@@ -95,7 +97,7 @@ void ex_render_preview(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, in
                      WUBU_METRIC_RADIUS_CONTROL, tc()->border_face);
 
     /* Header: a label with a rule under it, not a filled band. */
-    vbe_draw_text(x + WUBU_SPACE_SM, y + WUBU_SPACE_SM + (ex_title_h() - 8) / 2,
+    vbe_draw_text(x + WUBU_SPACE_SM, y + WUBU_SPACE_SM + (ex_title_h() - WUBU_FONT_INK_H) / 2,
                   "Preview", tc()->body_text, 1);
     vbe_hline(x + WUBU_SPACE_SM, x + w - WUBU_SPACE_SM,
               y + WUBU_SPACE_SM + ex_title_h(), tc()->border_dark);
@@ -228,14 +230,14 @@ void ex_render_statusbar(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
     vbe_hline(0, fb_w, sb_y, tc()->taskbar_border);
 
     /* Left: status text */
-    vbe_draw_text(10, sb_y + (ex_statusbar_h() - 8) / 2, ex->status_text[0] ? ex->status_text : "Ready", tc()->body_text, 1);
+    vbe_draw_text(10, sb_y + (ex_statusbar_h() - WUBU_FONT_INK_H) / 2, ex->status_text[0] ? ex->status_text : "Ready", tc()->body_text, 1);
 
     /* In a library the count is a MERGED count, so the bar names the library: a merged list that looks
      * like one folder is the lie this whole feature exists to avoid. */
     char lib_line[160];
     ex_library_status(ex, lib_line, sizeof lib_line);
     if (lib_line[0])
-        vbe_draw_text(10 + 120, sb_y + (ex_statusbar_h() - 8) / 2, lib_line, tc()->select_bg, 1);
+        vbe_draw_text(10 + 120, sb_y + (ex_statusbar_h() - WUBU_FONT_INK_H) / 2, lib_line, tc()->select_bg, 1);
 
     /* Center: item count and total size */
     char count_str[128];
@@ -246,13 +248,13 @@ void ex_render_statusbar(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
         snprintf(count_str, sizeof(count_str), "%d items, %lu bytes", ex->status_file_count, (unsigned long)ex->status_total_size);
     }
     int count_x = (fb_w - vbe_text_width(count_str, 1)) / 2;
-    vbe_draw_text(count_x, sb_y + (ex_statusbar_h() - 8) / 2, count_str, tc()->body_text, 1);
+    vbe_draw_text(count_x, sb_y + (ex_statusbar_h() - WUBU_FONT_INK_H) / 2, count_str, tc()->body_text, 1);
 
     /* Right: view mode */
     const char *view_names[] = {"Details", "Icons", "List", "Tiles"};
     char view_str[64];
     snprintf(view_str, sizeof(view_str), "%s View", view_names[ex->view_mode]);
-    vbe_draw_text(fb_w - 10 - vbe_text_width(view_str, 1), sb_y + (ex_statusbar_h() - 8) / 2, view_str, tc()->body_text, 1);
+    vbe_draw_text(fb_w - 10 - vbe_text_width(view_str, 1), sb_y + (ex_statusbar_h() - WUBU_FONT_INK_H) / 2, view_str, tc()->body_text, 1);
 }
 
 
@@ -291,6 +293,12 @@ void explorer_render(uint32_t *fb, int fb_w, int fb_h) {
     int list_h = fb_h - tree_y - ex_statusbar_h();
     int preview_x = list_x + list_w;
 
+    if (getenv("WUBU_EX_PROBE")) {
+        static int once;
+        if (!once++) fprintf(stderr, "[ex] window %dx%d tree x=%d w=%d list x=%d w=%d preview x=%d w=%d cols=%d view=%d\n",
+                             fb_w, fb_h, tree_x, tree_w, list_x, list_w, preview_x, ex->preview_visible ? ex->preview_w : 0,
+                             ex->column_count, (int)ex->view_mode);
+    }
     ex_render_breadcrumbs(ex, fb, fb_w, fb_h, tree_x, 0, fb_w, ex_breadcrumb_h());
 
     if (ex->toolbar_visible) {
@@ -348,7 +356,7 @@ void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
             /* A quiet header band with one rule, not a raised 3-D block per column: the columns are a
              * table, and the previous treatment made each header cell look like a button. */
             vbe_fill_rect(col_x, y, disp_w[d], ex_title_h(), tc()->win_face);
-            draw_in_column(col_x + WUBU_SPACE_SM, y + (ex_title_h() - 8) / 2, ex->columns[i].name, disp_w[d], tc()->body_text);
+            draw_in_column(col_x + WUBU_SPACE_SM, y + (ex_title_h() - WUBU_FONT_INK_H) / 2, ex->columns[i].name, disp_w[d], tc()->body_text);
             col_x += disp_w[d];
             vbe_vline(col_x - 1, y, y + h, tc()->border_dark);
         }
@@ -399,19 +407,19 @@ void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
                     wubu_file_icon_draw(entry->name, entry->type == EX_ENTRY_DIR || entry->type == EX_ENTRY_DRIVE,
                                         ix, iy, 16, 16,
                                         entry->is_selected ? tc()->select_text : tc()->icon_text);
-                    vbe_draw_text(col_x2 + WUBU_SPACE_XS + 16 + WUBU_SPACE_XS, row_y + (row_h - 8) / 2, entry->name, entry->is_selected ? tc()->select_text : tc()->icon_text, 1);
+                    vbe_draw_text(col_x2 + WUBU_SPACE_XS + 16 + WUBU_SPACE_XS, row_y + (row_h - WUBU_FONT_INK_H) / 2, entry->name, entry->is_selected ? tc()->select_text : tc()->icon_text, 1);
                 } else if (c == 1) { /* Size */
                     char size_str[32];
                     explorer_format_size(entry->size, size_str, sizeof(size_str));
-                    draw_in_column(col_x2 + 6, row_y + (row_h - 8) / 2, size_str, col_w,
+                    draw_in_column(col_x2 + 6, row_y + (row_h - WUBU_FONT_INK_H) / 2, size_str, col_w,
                                    entry->is_selected ? tc()->select_text : tc()->icon_text);
                 } else if (c == 2) { /* Type */
-                    draw_in_column(col_x2 + 6, row_y + (row_h - 8) / 2, entry->type_str, col_w,
+                    draw_in_column(col_x2 + 6, row_y + (row_h - WUBU_FONT_INK_H) / 2, entry->type_str, col_w,
                                    entry->is_selected ? tc()->select_text : tc()->icon_text);
                 } else if (c == 3) { /* Date */
                     char date_str[64];
                     explorer_format_time(entry->modified, date_str, sizeof(date_str));
-                    draw_in_column(col_x2 + 6, row_y + (row_h - 8) / 2, date_str, col_w,
+                    draw_in_column(col_x2 + 6, row_y + (row_h - WUBU_FONT_INK_H) / 2, date_str, col_w,
                                    entry->is_selected ? tc()->select_text : tc()->icon_text);
                 }
 
@@ -494,7 +502,7 @@ void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
 
             vbe_fill_rect(x + 4, row_y + (row_h - 16) / 2, 16, 16, entry->icon_color);
             vbe_rect(x + 4, row_y + (row_h - 16) / 2, 16, 16, tc()->icon_border);
-            vbe_draw_text(x + 24, row_y + (row_h - 8) / 2, entry->name, selected ? tc()->select_text : tc()->icon_text, 1);
+            vbe_draw_text(x + 24, row_y + (row_h - WUBU_FONT_INK_H) / 2, entry->name, selected ? tc()->select_text : tc()->icon_text, 1);
 
             row_y += row_h;
             if (row_y + row_h > y + h) break;

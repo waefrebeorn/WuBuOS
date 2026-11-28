@@ -9,6 +9,7 @@
  * C11, minimal includes, public WM/VBE/theme APIs only.
  */
 #include "wubu_gui_metrics.h"
+#include "../wubu_tokens.h"
 #include "wubu_shell_greeter.h"
 #include "window_chrome.h"   /* chrome_caption_metrics: the chrome owns the caption height */
 #include "wm.h"
@@ -294,7 +295,7 @@ void wubu_shell_greeter_draw(uint32_t *fb, int fb_w, int fb_h) {
         const char *nm = wubu_theme_name((WubuThemeId)i);
         uint32_t tc_col = sel ? tc->select_text : tc->btn_text;
         int tw = vbe_text_width(nm, 1);
-        vbe_draw_text(sx + 10, sy + (rh - 2 - 8) / 2, nm, tc_col, 1);
+        vbe_draw_text(sx + 10, sy + (rh - 2 - WUBU_FONT_INK_H) / 2, nm, tc_col, 1);
 
         /* Selected marker: a filled square at the row's right edge. */
         if (sel) {

@@ -12,6 +12,7 @@
  */
 
 #include "wm_internal.h"
+#include "wubu_gui_metrics.h"
 #include "wubu_settings.h"
 
 #include <string.h>
@@ -135,6 +136,24 @@ DosGuiWindow *wm_create(int x, int y, int w, int h,
      * Measured on a 900x380 session: the Control Panel created a larger window, believed it had room for every
      * row, painted them past the bottom edge and showed no scrollbar -- the tail of every list was unreachable
      * and the window looked clipped. Windows never opens a window bigger than the work area either. */
+    /* SCALE TO THE MONITOR. Every app asks for a size designed against 1024x768; on a 1920x1080 display
+     * those windows cover less than half the screen. Scaling HERE means one change covers every app,
+     * instead of twenty apps each learning about the display. Percent is clamped so a huge monitor does
+     * not blow a dialog past its content, and the screen clamp below still guarantees reachability. */
+    if (g_dwm.screen_w > 0 && g_dwm.screen_h > 0) {
+        int pw = g_dwm.screen_w * 100 / WUBU_METRIC_DESIGN_W;
+        int ph = g_dwm.screen_h * 100 / WUBU_METRIC_DESIGN_H;
+        int pct = pw < ph ? pw : ph;
+        if (pct < WUBU_METRIC_UI_SCALE_MIN) pct = WUBU_METRIC_UI_SCALE_MIN;
+        if (pct > WUBU_METRIC_UI_SCALE_MAX) pct = WUBU_METRIC_UI_SCALE_MAX;
+        int nw = w * pct / 100, nh = h * pct / 100;
+        /* keep the requested centre: a window that was centred stays centred when it grows */
+        x -= (nw - w) / 2;
+        y -= (nh - h) / 2;
+        w = nw; h = nh;
+        if (getenv("WUBU_WIN_DEBUG"))
+            fprintf(stderr, "[win] ui scale %d%% -> %dx%d\n", pct, w, h);
+    }
     {
         int maxw = g_dwm.screen_w > 0 ? g_dwm.screen_w : w;
         int maxh = g_dwm.screen_h > 0 ? g_dwm.screen_h : h;

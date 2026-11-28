@@ -16,6 +16,7 @@
  * C11.
  */
 #include "control_panel.h"
+#include "wubu_tokens.h"
 #include "gfx/wubu_scroll.h"
 #include "control_panel_text.h"   /* cp_fill/cp_draw_text: without this they were implicit declarations */
 #include "../kernel/wubu_world.h"
@@ -441,7 +442,7 @@ void controlpanel_render_at(uint32_t *fb, int fb_w, int fb_h,
         bool active = (i == g_controlpanel.active_applet);
         if (active) cp_fill(fb, fb_w, fb_h, ox + x + 4, oy + y, w - 12, h, c->select_bg);
         const int text_y = y + (h - line_h) / 2;   /* centred in the row, not a fixed 9 px */
-        cp_fill(fb, fb_w, fb_h, ox + x + CP_SIDE_PAD, oy + text_y + (line_h - 8) / 2, 8, 8,
+        cp_fill(fb, fb_w, fb_h, ox + x + CP_SIDE_PAD, oy + text_y + (line_h - WUBU_FONT_INK_H) / 2, 8, 8,
                 g_controlpanel.applets[i].icon_color);
         cp_draw_text(fb, fb_w, fb_h, ox + x + CP_SIDE_PAD + 16, oy + text_y,
                      g_controlpanel.applets[i].name,

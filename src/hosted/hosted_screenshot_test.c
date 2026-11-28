@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "hosted_screenshot.h"
 
@@ -77,8 +78,12 @@ int main(void)
     ok(hosted_screenshot_write("/tmp/wubu_shot_e.png", NULL, W, H) == 0, "NULL framebuffer is refused");
     ok(hosted_screenshot_write("/tmp/wubu_shot_e.png", fb, 0, H) == 0, "zero width is refused");
 
-    /* A short name cannot panic the extension check. */
-    ok(hosted_screenshot_write("ab", fb, W, H) == 1, "a 2-character path is handled");
+    /* A short name cannot panic the extension check. Written under TMPDIR and removed again: a test that
+     * leaves a PPM in the repo root is indistinguishable from a bug in the screenshot writer. */
+    char short_path[256];
+    snprintf(short_path, sizeof short_path, "%s/ab", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
+    ok(hosted_screenshot_write(short_path, fb, W, H) == 1, "a 2-character path is handled");
+    unlink(short_path);
 
     printf("hosted_screenshot: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
