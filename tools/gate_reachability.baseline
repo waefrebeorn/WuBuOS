@@ -1,8 +1,4 @@
 test_ed25519_bignum_value
-test_ed25519_dudect
-test_ed25519_fixed_timing_crossconfig_negctl
 test_ed25519_ir_ct
-test_ed25519_timing
 test_formal_ct_tool_probe
 test_gauntlet
-test_optin_crypto
