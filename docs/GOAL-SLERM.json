@@ -686,14 +686,14 @@
   {
    "n": 2044,
    "id": "SLERM-2044",
-   "status": "OPEN",
+   "status": "DONE",
    "title": "Repaint only what changed: a damage-driven frame",
    "replaces": "a desktop that redraws every window at a fixed rate and burns 15% of a core doing nothing",
-   "module": "src/gui/wm_render.c",
-   "gate": "test_explorer",
+   "module": "src/gui/wm_frame_policy.c",
+   "gate": "test_wm_frame_policy",
    "criterion": "With no input for two seconds the compositor performs no window content draw: a cached frame is presented, and the measured idle cost falls below 3% of a core at 1920x1080 (from 14.8%). Any state change -- key, click, clock tick, mascot frame, window move -- marks the region dirty and it is recomposed before presentation.",
    "why": "Measured with the shipped binary: 30 fps idle = 28.8% of a core, 15 = 12.5%, 8 = 12.9% (a floor, so frame rate is not the only cost). Stage probe (WUBU_RENDER_PROBE=2): background 1.84 ms, icons+windows 6.94 ms of which window content 5.34 ms and shadow 0.98 ms, taskbar 0.10, overlays 0.06 -- i.e. ~9 ms per frame to redraw two windows that did not change.",
-   "evidence": "[stage] bg=1.84ms icons+windows=6.94ms (shadow=0.98 content=5.34) taskbar=0.10ms overlays=0.06ms; idle CPU 28.8/12.5/12.9 at 30/15/8 fps"
+   "evidence": "Idle CPU on the shipped 1920x1080 desktop: 12.8% -> 2.9% of a core, frame counters drawn=63 reused=237 at 12.9 s idle, criterion <3% met. Four roots had to be fixed for the cache to engage at all: it was keyed on the SHM buffer that X11 never uses; anim_t0/close_t0 are start stamps never cleared; the desktop agent re-moods the buddy so a held face looked like animation; and the buddy clock is tick-driven (24 s real = 2.9 s of it), so the 12 s rest never arrived. Liveness proved by click: drawn 63 -> 289, screen md5 changed, Start menu drew correctly. test_wm_frame_policy 11 checks, mutation (never redraw) fails 10."
   },
   {
    "n": 2045,

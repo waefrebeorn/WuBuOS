@@ -46,6 +46,7 @@
 
 #include <string.h>
 #include <stdio.h>
+#include <time.h>
 
 /* -- Palette (fixed; the buddy is a brand element, not theme-churnable) -- */
 #define BONZI_BODY        0xFF7B3FA0  /* friendly purple */
@@ -353,22 +354,58 @@ static unsigned long long g_last_activity_ms;
 static unsigned long long g_last_mood_ms;
 static int g_mood_override;          /* WORK/SUCCESS/ERROR, -1 = none */
 
+/* Wall clock, because the animation clock is tick-driven and runs slow under a throttled frame
+ * loop: 24 s of real idle advanced g_clock_ms by 2.9 s, so a "12 s" rest measured on it never
+ * arrived and the compositor never saw an idle buddy. */
+static long long bonzi_wall_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+static long long g_last_activity_wall;
+
 /* A companion that bobs forever keeps the whole compositor awake: an animation nobody asked for is
  * a frame cost paid at every idle tick. After BONZI_REST_MS without interaction the buddy settles
  * into its rest pose and this goes false, so the frame policy may reuse the composed frame. */
 #define BONZI_REST_MS 12000
 
 bool wubu_bonzi_is_animating(void) {
+    static int dbg_in;
+    if (getenv("WUBU_BONZI_DEBUG") && (dbg_in++ % 60) == 0)
+        fprintf(stderr, "[bonzi-in] clock=%llu act=%llu age=%llu mood=%d alpha=%.2f\n",
+                (unsigned long long)g_clock_ms, (unsigned long long)g_last_activity_ms,
+                (unsigned long long)(g_clock_ms - g_last_activity_ms), g_mood_override,
+                compute_animation(g_clock_ms).bubble_alpha);
     if (!g_bonzi_enabled) return false;
-    if (g_mood_override == WUBU_BUDDY_STATE_SUCCESS ||
-        g_mood_override == WUBU_BUDDY_STATE_ERROR) return true;   /* an explicit mood plays out */
-    if (g_clock_ms - g_last_activity_ms < BONZI_REST_MS) return true;
+    if (bonzi_wall_ms() - g_last_activity_wall < BONZI_REST_MS) return true;
+    /* A mood is animation only at the TRANSITION. The desktop agent re-moods the buddy every
+     * second or so while it plays, so treating a held SUCCESS/ERROR face as animation kept the
+     * frame cache off forever -- the face is static, the change is not. */
+    static int last_mood_seen = -99;
+    if (g_mood_override != last_mood_seen) {
+        last_mood_seen = g_mood_override;
+        return true;
+    }
+    /* A bubble that is FADING changes its alpha every tick; one that has settled does not. The old
+     * test compared alpha against a guessed range and reported "animating" for a settled bubble,
+     * which alone kept the frame cache off. */
+    static float last_alpha = -1.0f;
     float alpha = compute_animation(g_clock_ms).bubble_alpha;
-    return alpha > 5.0f && alpha < 69.0f;                         /* still fading the bubble in */
+    bool changing = (alpha != last_alpha);
+    last_alpha = alpha;
+    static int dbg;
+    if (getenv("WUBU_BONZI_DEBUG") && (dbg++ % 60) == 0)
+        fprintf(stderr, "[bonzi] clock=%llu last_act=%llu age=%llu alpha=%.2f changing=%d mood=%d\n",
+                (unsigned long long)g_clock_ms, (unsigned long long)g_last_activity_ms,
+                (unsigned long long)(g_clock_ms - g_last_activity_ms), alpha, (int)changing,
+                g_mood_override);
+    return changing;
 }
 
 void wubu_bonzi_activity(void) {
     g_last_activity_ms = g_clock_ms;
+    g_last_activity_wall = bonzi_wall_ms();
     if (g_mood_override == WUBU_BUDDY_STATE_WORK) return;
     g_state = WUBU_BUDDY_STATE_WORK;
     g_last_mood_ms = g_clock_ms;

@@ -494,11 +494,16 @@ void wm_frame_need(WmFrameNeed *out) {
     out->overlay_open      = wm_any_overlay_open();
     out->osd_active        = wubu_osd_is_visible();
     out->screensaver_active = wubu_screensaver_active() || wubu_lock_screen_is_locked();
-    /* A window that is opening (anim_t0) or closing is mid-animation. */
+    /* A window is animating only while the animation is RUNNING: anim_t0 and close_t0 are start
+     * stamps that are never cleared, so testing them for non-zero says "animating" forever and the
+     * frame cache never engages (measured: reused=0 for 18 s with wanim=1). */
     out->window_animating = false;
+    long long now = wm_clock_ms();
     for (int j = 0; j < g_dwm.nz; j++) {
         DosGuiWindow *w = &g_dwm.windows[g_dwm.zorder[j]];
-        if (w->alive && (w->anim_t0 != 0 || w->close_t0 != 0)) { out->window_animating = true; break; }
+        if (!w->alive) continue;
+        if (w->anim_t0  && now - (long long)w->anim_t0  < WUBU_ANIM_OPEN_MS) { out->window_animating = true; break; }
+        if (w->close_t0 && now - (long long)w->close_t0 < WUBU_ANIM_OPEN_MS) { out->window_animating = true; break; }
     }
 }
 

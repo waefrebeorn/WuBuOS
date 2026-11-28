@@ -65,30 +65,34 @@ static struct timespec g_perf_start;
  *
  * The cache is only ever a copy of a frame that was DRAWN, so it cannot invent pixels; when the
  * policy is unsure it says REDRAW, and the cache follows the drawing. */
+static WmFrameNeed g_last_need;   /* why the last frame was (or was not) reused */
+static long         g_last_since_input = -1;
 static uint32_t *g_frame_cache;
 static int       g_frame_cache_w, g_frame_cache_h, g_frame_cache_valid;
 static long      g_frames_drawn, g_frames_reused;
 
 /* Returns true when the frame was reused (no drawing happened). */
-static bool frame_cache_try_reuse(hosted_state_t *state, uint32_t *target, long since_input_ms) {
+static bool frame_cache_try_reuse(uint32_t *target, int w, int h, long since_input_ms) {
     if (!target || !g_frame_cache_valid) return false;
-    if (g_frame_cache_w != state->width || g_frame_cache_h != state->height) return false;
+    if (g_frame_cache_w != w || g_frame_cache_h != h) return false;
     WmFrameNeed need;
     wm_frame_need(&need);
     need.input_recent = since_input_ms < 1500;
+    g_last_need = need;
+    g_last_since_input = since_input_ms;
     if (wm_frame_needs_redraw(&need)) return false;
-    memcpy(target, g_frame_cache, (size_t)state->width * (size_t)state->height * 4u);
+    memcpy(target, g_frame_cache, (size_t)w * (size_t)h * 4u);
     g_frames_reused++;
     return true;
 }
 
-static void frame_cache_store(hosted_state_t *state, const uint32_t *drawn) {
-    size_t bytes = (size_t)state->width * (size_t)state->height * 4u;
-    if (g_frame_cache_w != state->width || g_frame_cache_h != state->height) {
+static void frame_cache_store(const uint32_t *drawn, int w, int h) {
+    size_t bytes = (size_t)w * (size_t)h * 4u;
+    if (g_frame_cache_w != w || g_frame_cache_h != h) {
         free(g_frame_cache);
         g_frame_cache = malloc(bytes);
-        g_frame_cache_w = state->width;
-        g_frame_cache_h = state->height;
+        g_frame_cache_w = w;
+        g_frame_cache_h = h;
         g_frame_cache_valid = 0;
     }
     if (!g_frame_cache) return;
@@ -208,21 +212,33 @@ struct timespec last_input;
                  * it reads the one committed last, so a mid-render read can
                  * never show a half-drawn frame. */
                 shm_buffer_t *rb = &g_shm_bufs[g_shm_render_idx];
+                VBEState *vs_rt = vbe_state();
+                /* The real render target: the SHM buffer when one is in use, otherwise the VBE
+                 * surface the X11 presenter reads. Keying the cache on the SHM buffer alone made it
+                 * dead code under X11 -- measured: drawn=0 reused=0 for 18 s of idle desktop. */
+                uint32_t *target = rb->pixels ? rb->pixels : (vs_rt ? vs_rt->fb : NULL);
+                int tw = rb->pixels ? rb->width : (vs_rt ? vs_rt->width : 0);
+                int th = rb->pixels ? rb->height : (vs_rt ? vs_rt->height : 0);
                 if (rb->pixels)
                     vbe_set_render_target(rb->pixels, rb->width, rb->height);
                 struct timespec tnow;
                 clock_gettime(CLOCK_MONOTONIC, &tnow);
                 long since_input = tnow.tv_sec * 1000L + tnow.tv_nsec / 1000000L - last_input_ms;
                 perf_begin();
-                bool reused = rb->pixels && frame_cache_try_reuse(state, rb->pixels, since_input);
+                bool reused = target && frame_cache_try_reuse(target, tw, th, since_input);
                 if (!reused) {
                     hosted_render_desktop(state);
                     vbe_swap();
-                    if (rb->pixels) frame_cache_store(state, rb->pixels);
+                    if (target) frame_cache_store(target, tw, th);
                 }
                 perf_end(0);
                 if (getenv("WUBU_FRAME_STATS") && (frame_count % 150) == 0)
-                    fprintf(stderr, "[frame] drawn=%ld reused=%ld\n", g_frames_drawn, g_frames_reused);
+                    fprintf(stderr, "[frame] drawn=%ld reused=%ld need{in=%ld cursor=%d buddy=%d "
+                            "overlay=%d osd=%d saver=%d wanim=%d}\n",
+                            g_frames_drawn, g_frames_reused, g_last_since_input,
+                            (int)g_last_need.cursor_moving, (int)g_last_need.buddy_animating,
+                            (int)g_last_need.overlay_open, (int)g_last_need.osd_active,
+                            (int)g_last_need.screensaver_active, (int)g_last_need.window_animating);
                 /* The GUI presents straight out of the VBE/Shm buffer; the
                  * shadow framebuffer is only needed for screenshots. */
                 if (state->screenshot_path) {
