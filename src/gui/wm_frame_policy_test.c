@@ -60,7 +60,9 @@ int main(void) {
     n.overlay_open = true;
     OK(wm_frame_scene_needs_redraw(&n), "an open menu still requires a scene redraw with the cursor moving");
     n.overlay_open = false; n.buddy_animating = true;
-    OK(wm_frame_scene_needs_redraw(&n), "as does an animating companion");
+    OK(!wm_frame_scene_needs_redraw(&n),
+       "an animating companion does NOT force a scene redraw (it is its own save-under layer)");
+    OK(wm_frame_needs_redraw(&n), "but the frame is still composed, so the companion keeps moving");
     OK(wm_frame_scene_needs_redraw(NULL), "no information still means draw the scene");
 
     printf("=== wm_frame_policy: %d passed, %d failed ===\n", g_pass, g_fail);

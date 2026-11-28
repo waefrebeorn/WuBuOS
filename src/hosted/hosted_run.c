@@ -11,6 +11,7 @@
  */
 
 #include "hosted_internal.h"
+#include "hosted_buddy_layer.h"
 #include "hosted_fs_persist.h"
 #include "../kernel/wubu_drv_thermal.h"
 #include "../kernel/wubu_evdev.h"
@@ -78,7 +79,21 @@ static long wall_now_ms(void) {
     return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
 }
 
-void hosted_mark_scene_input(void) { g_last_scene_input_ms = wall_now_ms(); }
+/* Input is an EVENT, not a state: its effect is delivered in the frame that follows it. Treating
+ * "input in the last 400 ms" as a reason to repaint made every frame after a keystroke a full
+ * scene redraw (measured: 35% of a core for typing at 20 keys/s, and only 1.45 ms of that was the
+ * window being repainted). Each flag is consumed by the next frame. */
+static bool g_scene_dirty;    /* an input event the next frame must draw */
+static bool g_window_input;   /* ... and it was keyboard input, so one window suffices */
+
+void hosted_mark_scene_input(void) { g_last_scene_input_ms = wall_now_ms(); g_scene_dirty = true; }
+void hosted_mark_window_input(void) { g_window_input = true; }
+
+/* Optional differential oracle: after a window-scoped frame, compose the whole scene into a scratch
+ * buffer and compare the window's rect. Any mismatch means the scoped repaint is not equivalent to
+ * a full one -- the failure that would otherwise show up as a half-updated window. */
+static long g_scoped_frames, g_scoped_mismatches;
+static long long g_scoped_ns;
 
 /* The taskbar clock is part of the scene. Reusing a frame across a minute boundary would freeze
  * the displayed time until something else happened to redraw -- so a minute change invalidates. */
@@ -98,7 +113,7 @@ static uint32_t *g_frame_cache_src;   /* the surface the cached frame already si
 static long      g_frames_drawn, g_frames_reused;
 static long      g_cursor_frames;   /* frames where only the pointer was recomposed */
 /* The rectangles this frame changed, for a rect-scoped present. Set to count 0 for a full present. */
-static int  g_present_rects[8];      /* x,y,w,h per entry */
+static int  g_present_rects[32];     /* x,y,w,h per entry, up to 8 */
 static int  g_present_nrects;
 
 /* Returns true when the frame was reused (no drawing happened). */
@@ -108,7 +123,7 @@ static bool frame_cache_try_reuse(uint32_t *target, int w, int h, long since_inp
     WmFrameNeed need;
     wm_frame_need(&need);
     long since_scene = g_last_scene_input_ms ? (wall_now_ms() - g_last_scene_input_ms) : 1000000L;
-    need.input_recent = since_scene < 400;      /* content input, not pointer motion */
+    need.input_recent = g_scene_dirty;          /* the event that has not been drawn yet */
     if (clock_minute_changed()) return false;    /* the clock text must tick */
     g_last_need = need;
     g_last_since_input = since_input_ms;
@@ -264,10 +279,29 @@ struct timespec last_input;
                 long since_input = tnow.tv_sec * 1000L + tnow.tv_nsec / 1000000L - last_input_ms;
                 perf_begin();
                 bool reused = target && frame_cache_try_reuse(target, tw, th, since_input);
-                if (!reused) {
-                    wm_render_set_cursor_draw(false);   /* scene only: the pointer is composed below */
+
+                /* Keyboard input changes one window's content: repaint that window's rect only. */
+                bool scoped = false;
+                int scope_id = 0, wx = 0, wy = 0, ww = 0, wh = 0;
+                if (!reused && g_window_input && target) {
+                    WmFrameNeed n2;
+                    wm_frame_need(&n2);
+                    int fid = g_dwm.focused_id;
+                    if (fid > 0 && !n2.overlay_open && !n2.window_animating && !n2.screensaver_active &&
+                        wm_window_rect(fid, &wx, &wy, &ww, &wh) && ww > 0 && wh > 0) {
+                        scoped = true;
+                        scope_id = fid;
+                    }
+                }
+                g_window_input = false;
+                g_scene_dirty = false;
+
+                if (!reused && !scoped) {
+                    wm_render_set_cursor_draw(false);   /* scene only: layers are composed below */
+                    wm_render_set_buddy_draw(false);    /* the orb is a layer (see below) */
                     hosted_render_desktop(state);
                     wm_cursor_invalidate();             /* whatever was under the pointer is gone */
+                    hosted_buddy_layer_invalidate();    /* and under the companion */
                     vbe_swap();
                     if (target) frame_cache_store(target, tw, th);
                 }
@@ -279,13 +313,74 @@ struct timespec last_input;
                      * then draw. Restore is a no-op after a scene redraw (invalidated), which is
                      * what keeps a stale widget from being resurrected. */
                     wm_cursor_restore(target, tw, th);
-                    /* Only the pointer moved: present the old and the new cursor rects, not 8 MB. */
-                    if (reused && had_old) {
-                        g_present_rects[0] = ox; g_present_rects[1] = oy;
-                        g_present_rects[2] = ow; g_present_rects[3] = oh;
-                        g_present_rects[4] = g_dwm.cursor_x; g_present_rects[5] = g_dwm.cursor_y;
-                        g_present_rects[6] = WMB_CURSOR_W; g_present_rects[7] = WMB_CURSOR_H;
-                        g_present_nrects = 2;
+
+                    int nrects = 0;
+                    /* Companion layer (save-under, throttled): see hosted_buddy_layer.h. */
+                    {
+                        int brect[4];
+                        if (hosted_buddy_layer_compose(target, tw, th, brect)) {
+                            for (int k = 0; k < 4; k++) g_present_rects[nrects * 4 + k] = brect[k];
+                            nrects++;
+                        }
+                    }
+                    if (scoped) {
+                        vbe_set_render_target(target, tw, th);
+                        struct timespec s0, s1;
+                        clock_gettime(CLOCK_MONOTONIC, &s0);
+                        wm_render_window_layer(target, tw, th, scope_id);
+                        clock_gettime(CLOCK_MONOTONIC, &s1);
+                        g_scoped_ns += (long long)(s1.tv_sec - s0.tv_sec) * 1000000000LL +
+                                       (s1.tv_nsec - s0.tv_nsec);
+                        /* Keep the scene cache in step, or the next cursor-only frame would present
+                         * the window's previous content. */
+                        if (g_frame_cache_valid && g_frame_cache && wx >= 0 && wy >= 0 &&
+                            wx + ww <= tw && wy + wh <= th) {
+                            for (int row = 0; row < wh; row++)
+                                memcpy(g_frame_cache + (size_t)(wy + row) * (size_t)tw + (size_t)wx,
+                                       target + (size_t)(wy + row) * (size_t)tw + (size_t)wx,
+                                       (size_t)ww * 4u);
+                        }
+                        g_present_rects[nrects * 4 + 0] = wx; g_present_rects[nrects * 4 + 1] = wy;
+                        g_present_rects[nrects * 4 + 2] = ww; g_present_rects[nrects * 4 + 3] = wh;
+                        nrects++;
+                        g_scoped_frames++;
+                        if (getenv("WUBU_INCREMENTAL_VERIFY")) {
+                            /* The oracle: a full compose must agree inside the window rect. */
+                            static uint32_t *scratch;
+                            if (!scratch) scratch = malloc((size_t)tw * (size_t)th * 4u);
+                            if (scratch) {
+                                memcpy(scratch, target, (size_t)tw * (size_t)th * 4u);
+                                wm_render_set_cursor_draw(false);
+                                wm_render_set_buddy_draw(false);
+                                vbe_set_render_target(scratch, tw, th);
+                                hosted_render_desktop(state);
+                                vbe_set_render_target(target, tw, th);
+                                long bad = 0;
+                                for (int row = 0; row < wh; row++)
+                                    for (int col = 0; col < ww; col++) {
+                                        size_t o = (size_t)(wy + row) * (size_t)tw + (size_t)(wx + col);
+                                        if (scratch[o] != target[o]) bad++;
+                                    }
+                                if (bad) {
+                                    g_scoped_mismatches++;
+                                    fprintf(stderr, "[verify] window %d rect differs from a full compose: "
+                                            "%ld px\n", scope_id, bad);
+                                }
+                            }
+                        }
+                    }
+                    if (had_old) {
+                        g_present_rects[nrects * 4 + 0] = ox; g_present_rects[nrects * 4 + 1] = oy;
+                        g_present_rects[nrects * 4 + 2] = ow; g_present_rects[nrects * 4 + 3] = oh;
+                        nrects++;
+                    }
+                    if (nrects > 0) {
+                        g_present_rects[nrects * 4 + 0] = g_dwm.cursor_x;
+                        g_present_rects[nrects * 4 + 1] = g_dwm.cursor_y;
+                        g_present_rects[nrects * 4 + 2] = WMB_CURSOR_W;
+                        g_present_rects[nrects * 4 + 3] = WMB_CURSOR_H;
+                        nrects++;
+                        g_present_nrects = nrects;
                     }
                     vbe_set_render_target(target, tw, th);
                     wm_cursor_save(target, tw, th, g_dwm.cursor_x, g_dwm.cursor_y);
@@ -294,9 +389,11 @@ struct timespec last_input;
                 }
                 perf_end(0);
                 if (getenv("WUBU_FRAME_STATS") && (frame_count % 150) == 0)
-                    fprintf(stderr, "[frame] drawn=%ld reused=%ld cursor=%ld need{in=%ld cursor=%d buddy=%d "
+                    fprintf(stderr, "[frame] drawn=%ld reused=%ld cursor=%ld scoped=%ld (%.2fms each) bad=%ld need{in=%ld cursor=%d buddy=%d "
                             "overlay=%d osd=%d saver=%d wanim=%d}\n",
-                            g_frames_drawn, g_frames_reused, g_cursor_frames, g_last_since_input,
+                            g_frames_drawn, g_frames_reused, g_cursor_frames, g_scoped_frames,
+                            g_scoped_frames ? (double)g_scoped_ns / 1e6 / (double)g_scoped_frames : 0.0,
+                            g_scoped_mismatches, g_last_since_input,
                             (int)g_last_need.cursor_moving, (int)g_last_need.buddy_animating,
                             (int)g_last_need.overlay_open, (int)g_last_need.osd_active,
                             (int)g_last_need.screensaver_active, (int)g_last_need.window_animating);

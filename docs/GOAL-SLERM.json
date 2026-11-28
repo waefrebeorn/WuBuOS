@@ -711,14 +711,14 @@
    "n": 2046,
    "id": "SLERM-2046",
    "status": "OPEN",
-   "title": "Paint into an update region: pointer done by save-under, window content still whole-frame",
+   "title": "Paint into an update region: pointer + companion + one window done; moves, taskbar and the rest of the scene still whole-frame",
    "replaces": "whole-frame repaint of every window (5.34 ms content per frame at 1080p)",
    "module": "src/gui/wm_cursor.c",
    "criterion": "Each frame computes an update region (the damage ring in the wemu submodule, WubuDamage); windows and shell layers mark what they invalidate; drawing is clipped to the region and the region is validated exactly as painted, so a frame that changes one label costs one label. Measured through WUBU_RENDER_PROBE=2: window-content time at idle falls below 1 ms at 1080p, with no stale pixels after a click/scroll/resize storm.",
    "why": "Same model as Win32's update region: InvalidateRect accumulates rather than queueing paints, a paint is generated only while the region is non-empty, BeginPaint clips drawing to it, and EndPaint validates it. The documented race is validating MORE than was painted -- stale content -- so the ring validates exactly what the clip allowed.",
    "gate": "test_wm_cursor",
    "source": "learn.microsoft.com/windows/win32/gdi/invalidating-and-validating-the-update-region; emersion, intro to damage tracking",
-   "evidence": "PARTIAL, measured on the shipped desktop: a 10 s pointer sweep dropped from 44.4% to 3.0% of a core (drawn=417 -> 51, reused=399, cursor=450 frames). wm_cursor save-under + hosted_x11_present_rects; 14 checks, mutation (one unrestored column) fails. Three bugs fixed on the way: the X server cursor was never hidden (two arrows once the scene was cached), pointer motion was counted as content input (kind 0 <= 2), and the taskbar clock needed a minute deadline (verified: 51 px changed, all inside the clock digits)."
+   "evidence": "PARTIAL, measured on the shipped desktop. Pointer: save-under + rect-scoped present, 44.4% -> 3.0-5.5% for a 10 s sweep (drawn=51 reused=249). Companion: composed as its own save-under layer, redrawn at 8 fps (~2.7%; 2 fps ~0.4%). Windows: a keystroke repaints one window (1.24-1.47 ms vs ~9 ms full), typing 35% -> 24%, full redraws 54 -> 5. Oracle: WUBU_INCREMENTAL_VERIFY compares every scoped frame against a full compose pixel by pixel (scoped=28 bad=0). Roots found: X cursor never hidden (two arrows), motion counted as content input (kind 0), input treated as a 400 ms state instead of an event, tick-driven buddy clock."
   }
  ]
 }

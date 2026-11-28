@@ -30,6 +30,20 @@
  * The shape is a pure function of time, so a frame is reproducible from t alone.
  */
 
+/* Where the orb lands, so the compositor can treat it as a LAYER: save what is underneath,
+ * redraw the box, restore on the next frame. Without this the mascot's animation forced a full
+ * scene repaint every frame (measured: 35% of a core while merely typing). */
+void wubu_bonzi_orb_rect(int fb_w, int fb_h, int *x, int *y, int *w, int *h) {
+    int x0 = fb_w - ORB_BOX - ORB_MARGIN_R;
+    int y0 = fb_h - ORB_BOX - ORB_MARGIN_B;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x) *x = x0;
+    if (y) *y = y0;
+    if (w) *w = ORB_BOX;
+    if (h) *h = ORB_BOX;
+}
+
 void wubu_bonzi_draw_orb(uint32_t *fb, int fb_w, int fb_h) {
     static wubu_buddy_orb_t *orb = NULL;
     static float t = 0.0f;

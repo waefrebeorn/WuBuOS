@@ -21,6 +21,7 @@ bool wm_frame_needs_redraw(const WmFrameNeed *n) {
 bool wm_frame_scene_needs_redraw(const WmFrameNeed *n) {
     if (!n) return true;
     WmFrameNeed scene = *n;
-    scene.cursor_moving = false;   /* composed on top of the scene, not part of it */
+    scene.cursor_moving = false;    /* composed on top of the scene, not part of it */
+    scene.buddy_animating = false;  /* likewise: the companion is a save-under layer */
     return wm_frame_needs_redraw(&scene);
 }

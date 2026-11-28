@@ -32,7 +32,9 @@
 /* The pointer is composed by the caller (hosted_run) with save-under, so a frame that only moves
  * the mouse does not repaint the desktop. Tests and screenshots keep the default: drawn here. */
 static bool g_draw_cursor = true;
+static bool g_draw_buddy = true;
 void wm_render_set_cursor_draw(bool on) { g_draw_cursor = on; }
+void wm_render_set_buddy_draw(bool on) { g_draw_buddy = on; }
 #include "../kernel/vbe.h"
 #include "../runtime/wubu_effect.h"   /* the pure effect engine (no deps) */
 #include "../hosted/wubu_vk_effect.h" /* the GPU leg of the same engine */
@@ -172,6 +174,38 @@ static int wm_stage_on(void) {
 }
 static long long wm_acc[8];
 static int wm_acc_n;
+
+/* Redraw ONE window (chrome + content) over whatever is already in the frame buffer. This is the
+ * window-scoped half of damage tracking: typing in a window changes only that window's pixels, so
+ * repainting the desktop for it is waste. The caller must have restored anything it drew on top
+ * (the pointer) first, and must present the window's rect.
+ *
+ * Returns false when the window is not on screen, so the caller falls back to a full scene redraw
+ * rather than silently drawing nothing. */
+bool wm_render_window_layer(uint32_t *fb, int fb_w, int fb_h, int window_id) {
+    if (!fb) return false;
+    for (int j = g_dwm.nz - 1; j >= 0; j--) {
+        int idx = g_dwm.zorder[j];
+        if (g_dwm.windows[idx].alive && g_dwm.windows[idx].id == window_id) {
+            draw_window(idx, fb, fb_w, fb_h);
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The window's on-screen rect, for the rectangle the caller must present. */
+bool wm_window_rect(int window_id, int *x, int *y, int *w, int *h) {
+    for (int i = 0; i < DOSGUI_MAX_WINDOWS; i++) {
+        DosGuiWindow *win = &g_dwm.windows[i];
+        if (win->alive && win->id == window_id) {
+            if (x) *x = win->x; if (y) *y = win->y;
+            if (w) *w = win->w; if (h) *h = win->h;
+            return true;
+        }
+    }
+    return false;
+}
 
 void wm_render(uint32_t *fb, int fb_w, int fb_h) {
     long long s0 = wm_stage_on() ? wm_stage_now() : 0;
@@ -325,9 +359,11 @@ if (g_dwm.lasso_active) {
         }
         /* The shader orb, not the PNG sprite: the sprite is what the desktop kept
          * drawing after the metaball renderer was built. */
-        extern void wubu_bonzi_draw_orb(uint32_t *, int, int) __attribute__((weak));
-        if (wubu_bonzi_draw_orb) wubu_bonzi_draw_orb(fb, fb_w, fb_h);
-        else                    wubu_bonzi_draw(fb, fb_w, fb_h);
+        if (g_draw_buddy) {
+            extern void wubu_bonzi_draw_orb(uint32_t *, int, int) __attribute__((weak));
+            if (wubu_bonzi_draw_orb) wubu_bonzi_draw_orb(fb, fb_w, fb_h);
+            else                    wubu_bonzi_draw(fb, fb_w, fb_h);
+        }
     }
 
     {

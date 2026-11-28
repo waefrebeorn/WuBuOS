@@ -168,3 +168,7 @@ int  hosted_wm_has_windows(void);
 /* Called by the input pump when an event can change CONTENT (key, button, wheel). Pointer motion
  * alone does not: it only moves the composed cursor. */
 void hosted_mark_scene_input(void);
+
+/* Keyboard input: what it changes is the focused window's content, so the next frame can repaint
+ * just that window instead of the desktop. Cleared when the frame consumes it. */
+void hosted_mark_window_input(void);

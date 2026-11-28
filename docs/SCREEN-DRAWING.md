@@ -94,3 +94,25 @@ and new cursor rectangles instead of the full 8 MB.
 
 Still OPEN (SLERM-2046): window CONTENT is repainted whole-frame whenever content input arrives.
 The cursor is the proof that the model works; the window path needs per-window damage next.
+
+## Window-scoped redraw and the layers (measured)
+
+The scene is cached WITHOUT the pointer and WITHOUT the desktop companion; both are composed as
+layers with save-under. A keystroke then repaints one window, not the desktop.
+
+- typing at 20 keys/s: **35% of a core -> 24%**, and the full scene redraws fell from 54 to 5 in
+  the same interval; a window-scoped frame costs **1.24-1.47 ms** against ~9 ms for a full scene.
+- the companion's metaball orb costs milliseconds per render, so as a layer it is redrawn at its own
+  rate (`WUBU_BUDDY_FPS`, default 8): 8 fps costs ~2.7%, 2 fps ~0.4%. Throttling it is what made the
+  layer cheaper than the repaints it replaced.
+- **input is an EVENT, not a state**: "input in the last 400 ms" as a redraw reason turned every
+  frame after a keystroke into a full scene redraw. The flag is now consumed by one frame.
+
+The correctness oracle for the scoped path is differential and in-product: with
+`WUBU_INCREMENTAL_VERIFY=1` every window-scoped frame is compared pixel by pixel against a full
+compose of the same state, and mismatches are counted (`bad=` in `[frame]`). Typing and clicking
+through the desktop gives `scoped=28 (1.24ms each) bad=0`.
+
+Not yet: a window that MOVES or RESIZES still repaints the whole scene (the old rect must be
+repainted with the background and the windows beneath), and the taskbar still repaints as part of
+the scene instead of as its own strip.

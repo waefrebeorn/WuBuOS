@@ -69,6 +69,7 @@ bool hosted_input_dispatch(void) {
     KeyEvent kev;
     while (input_key_poll(&kev)) {
         hosted_mark_scene_input();
+        hosted_mark_window_input();
         any = true;
         /* The WM is press-driven: hotkeys toggle and text widgets append, so
          * a key-up would fire every action twice (Win+W open+close, "not"

@@ -201,9 +201,18 @@ void wm_get_mouse(int *x, int *y);
 
 void wm_render(uint32_t *fb, int fb_w, int fb_h);
 
+/* Redraw a single window over an already-composed frame (window-scoped damage). False when the
+ * window is not on screen: the caller must then redraw the whole scene. */
+bool wm_render_window_layer(uint32_t *fb, int fb_w, int fb_h, int window_id);
+bool wm_window_rect(int window_id, int *x, int *y, int *w, int *h);
+
 /* When false, wm_render composes the scene WITHOUT the pointer; the caller draws it with
  * save-under (wm_cursor.h), so a frame that only moves the mouse need not redraw the desktop. */
 void wm_render_set_cursor_draw(bool on);
+
+/* The companion is composed as its own layer (save-under, wubu_bonzi_orb_rect), so its animation
+ * does not force a scene repaint. */
+void wm_render_set_buddy_draw(bool on);
 void wm_render_desktop(uint32_t *fb, int fb_w, int fb_h);
 
 /* -- Taskbar / Desktop ------------------------------------------- */
