@@ -15,7 +15,7 @@ RT_ALWAYS := $(RT)/wubu_crc32.c $(RT)/wubu_str.c
 SHELL_TEXT := $(GUI)/shell/shell_text.c $(RT)/wubu_text_face.c $(RT)/wubu_text_cache.c \
               $(RT)/wubu_truetype.c $(RT)/wubu_truetype_raster.c $(RT)/wubu_utf8.c
 
-test_critical_runtime: test_wubu_account test_action_icon_wiring test_wubu_action_icons test_wubu_media_ffmpeg test_mp3_huffman_tables test_workspace_clean test_split_links test_wubu_mp3 test_wubu_gif_anim test_wubu_truetype test_hosted_screenshot test_flat_controls test_theme_contrast test_wubu_text_face test_shell_text test_shell_text_vbe test_wubu_text_cache test_selawik_font test_owned_coverage test_web test_hardcode_ratchet test_tiny_upstreams test_slerm_backlog test_wubu_expr test_wubu_inflate test_wubu_utf8 test_wubu_pixmap test_wubu_gif test_wubu_wav test_wubu_agent_log test_wubu_pwpolicy test_wubu_clip test_wubu_jpeg test_wubu_preview_decode test_hosted_ns_read test_wubu_json test_wubu_blake2b test_wubu_aead test_wubu_x25519 test_tiny_miniz check_parity check_vendor test_x11_fill test_x11_draw test_x11_windows test_x11_surface test_x11_requests test_x11_client test_x11_bridge test_gate_layer_gui test_gate_reachability test_no_ct_residue test_nt_ordinals test_cross_tree_overlap test_holyc_elf_in_wemu test_x86_decode_parity test_gate_scripts test_metal_model test_vmm_huge test_9psrv runtime test_network test_wifi test_timesync test_snapshot test_vsl test_vsl_exec test_holyd test_holyd_agi test_proton test_proton2 test_spawn test_gpu_driver test_kernel_xchg test_buddy_anim test_buddy_rig test_buddy_orb test_buddy_emotion test_wubutime test_gui_metrics test_gui_gfx test_wm_shadow test_crc32 test_system test_uuid test_kernel_ahciseq test_kernel_bridge test_kernel_macho test_wubu_font_text
+test_critical_runtime: test_action_icon_wiring test_wubu_action_icons test_wubu_media_ffmpeg test_mp3_huffman_tables test_workspace_clean test_split_links test_wubu_mp3 test_wubu_gif_anim test_wubu_truetype test_hosted_screenshot test_flat_controls test_theme_contrast test_wubu_text_face test_shell_text test_shell_text_vbe test_wubu_text_cache test_selawik_font test_owned_coverage test_web test_hardcode_ratchet test_tiny_upstreams test_slerm_backlog test_wubu_expr test_wubu_inflate test_wubu_utf8 test_wubu_pixmap test_wubu_gif test_wubu_wav test_wubu_agent_log test_wubu_pwpolicy test_wubu_clip test_wubu_jpeg test_wubu_preview_decode test_hosted_ns_read test_wubu_json test_wubu_blake2b test_wubu_aead test_wubu_x25519 test_tiny_miniz check_parity check_vendor test_x11_fill test_x11_draw test_x11_windows test_x11_surface test_x11_requests test_x11_client test_x11_bridge test_gate_layer_gui test_gate_reachability test_no_ct_residue test_nt_ordinals test_cross_tree_overlap test_holyc_elf_in_wemu test_x86_decode_parity test_gate_scripts test_metal_model test_vmm_huge test_9psrv runtime test_network test_wifi test_timesync test_snapshot test_vsl test_vsl_exec test_holyd test_holyd_agi test_proton test_proton2 test_spawn test_gpu_driver test_kernel_xchg test_buddy_anim test_buddy_rig test_buddy_orb test_buddy_emotion test_wubutime test_gui_metrics test_gui_gfx test_wm_shadow test_crc32 test_system test_uuid test_kernel_ahciseq test_kernel_bridge test_kernel_macho test_wubu_font_text
 	@echo "✅ Critical Tier (Runtime Core) complete"
 
 # ── Runtime Core Tests ─────────────────────────────────────────────
@@ -509,7 +509,7 @@ test:
 # Gates that were unreachable from `make test` until gate_reachability could see its own
 # root. Each was measured individually (rc==0) before being wired: a target that only exists
 # is not coverage.
-test_recovered: test_account test_all test_app_bundle test_atom test_auth test_bear_opt test_compat test_container_registry test_density test_deskenv test_dos_emu test_dos_proc test_drv test_drv_install test_ec_control test_ed25519_bignum_value_negctl test_ed25519_callee_ct test_ed25519_callee_ct_negctl test_ed25519_ct_evidence test_ed25519_fixed_ladder test_ed25519_fixed_ladder_multitoolchain_negctl test_ed25519_fixed_ladder_negctl test_ed25519_fixed_ladder_o0_negctl test_ed25519_fixed_timing test_ed25519_fixed_timing_negctl test_ed25519_gimple_ct test_ed25519_gimple_ct_negctl test_ed25519_ir_ct_negctl test_ed25519_native test_font_case test_fs_crash_safe test_fs_persist
+test_recovered: test_wubu_account test_all test_app_bundle test_atom test_auth test_bear_opt test_compat test_container_registry test_density test_deskenv test_dos_emu test_dos_proc test_drv test_drv_install test_ec_control test_ed25519_bignum_value_negctl test_ed25519_callee_ct test_ed25519_callee_ct_negctl test_ed25519_ct_evidence test_ed25519_fixed_ladder test_ed25519_fixed_ladder_multitoolchain_negctl test_ed25519_fixed_ladder_negctl test_ed25519_fixed_ladder_o0_negctl test_ed25519_fixed_timing test_ed25519_fixed_timing_negctl test_ed25519_gimple_ct test_ed25519_gimple_ct_negctl test_ed25519_ir_ct_negctl test_ed25519_native test_font_case test_fs_crash_safe test_fs_persist
 	@echo "recovered: 32 gates that make test never ran, measured green and now wired"
 
 # Disk hygiene: an unbounded redirect wrote 60 GB of log in one day. The gate is cheap
@@ -2496,7 +2496,7 @@ test_wubu_pkgbuild: $(RT)/wubu_pkgbuild.c src/runtime/wubu_pkgbuild.h
 	./src/runtime/wubu_pkgbuild_test
 
 test_wubu_aur: $(RT)/wubu_aur.c src/runtime/wubu_aur.h $(RT)/wubu_json.c $(RT)/wubu_utf8.c
-	$(CC) $(CFLAGS) -Isrc/runtime -Isrc/gui -Isrc/runtime $(RT)/wubu_aur_test.c $(RT)/wubu_aur.c $(RT)/wubu_json.c $(RT)/wubu_utf8.c -o src/runtime/wubu_aur_test -Iinclude $(RT_ALWAYS) 
+	$(CC) $(CFLAGS) -Isrc/runtime -Isrc/gui -Isrc/runtime $(RT)/wubu_aur_test.c $(RT)/wubu_aur.c $(RT)/wubu_json.c  -o src/runtime/wubu_aur_test -Iinclude $(RT_ALWAYS) 
 	./src/runtime/wubu_aur_test
 
 test_wubu_hook: $(RT)/wubu_hook.c src/runtime/wubu_hook.h
@@ -2977,10 +2977,10 @@ test_pwcrypt:
 		-o $(RT)/wubu_pwcrypt_test
 	timeout 300 $(RT)/wubu_pwcrypt_test
 
-test_account:
+test_wubu_account:
 	$(CC) -O2 -std=c11 -D_POSIX_C_SOURCE=200809L -Wall  -Iinclude  $(RT_ALWAYS) \
 		-I$(RT) \
-		$(RT)/wubu_pwcrypt.c $(RT)/wubu_account.c $(RT)/wubu_account_test.c \
+		$(RT)/wubu_pwcrypt.c $(RT)/wubu_account.c $(RT)/wubu_pwpolicy.c $(RT)/wubu_utf8.c $(RT)/wubu_account_test.c \
 		-o $(RT)/wubu_account_test
 	timeout 300 $(RT)/wubu_account_test
 
@@ -3221,16 +3221,12 @@ test_wubu_preview_decode:
 # so this gate needs the dev packages. It says why rather than failing with an undefined reference.
 # A menu action without a master must fail here, not look blank on screen. The bake is the single source
 # of truth; this gate checks both directions (art without a resolver entry, entry without art) and measures
-# the pixels so a copied glyph cannot pass.
 # Static: every icon name a menu asks for must have a master, and the wiring may not be quietly removed.
 test_action_icon_wiring:
 	python3 tools/action_icon_wiring.py
 
-# SLERM-2014 named this gate but no recipe existed, so the test file had never run in the suite.
-test_wubu_account: src/runtime/wubu_account_test.c src/runtime/wubu_account.c src/runtime/wubu_pwpolicy.c src/runtime/wubu_pwcrypt.c src/runtime/wubu_utf8.c
-	$(CC) $(CFLAGS) -Isrc/runtime -I. -o $${TMPDIR:-/tmp}/wubu_account_test $^
-	$${TMPDIR:-/tmp}/wubu_account_test
-
+# A menu action without a master must fail here, not look blank on screen. The bake is the single source of
+# truth; this gate checks both directions and measures the pixels so a copied glyph cannot pass.
 test_wubu_action_icons: src/gui/icons/action_icons_test.c src/gui/icons/wubu_action_icons.c src/gui/icons/wubu_icons_data.h
 	$(CC) $(CFLAGS) -Isrc/gui/icons -o $${TMPDIR:-/tmp}/wubu_action_icons_test src/gui/icons/action_icons_test.c src/gui/icons/wubu_action_icons.c
 	$${TMPDIR:-/tmp}/wubu_action_icons_test
@@ -6762,7 +6758,7 @@ test_first_run: $(APPS)/first_run_test.c $(APPS)/getting_started.c $(APPS)/wubu_
 		 \
 		$(GUI)/shell/wubu_shell_greeter.c $(RT)/wubu_onboarding.c \
 		$(GUI)/shell/desktop_stubs.c \
-		$(RT)/wubu_pwcrypt.c $(RT)/wubu_account.c \
+		$(RT)/wubu_pwcrypt.c $(RT)/wubu_account.c $(RT)/wubu_pwpolicy.c $(RT)/wubu_utf8.c \
 		$(GUI)/shell/window_chrome.c $(GUI)/compositor/gui_dbuf.c \
 		$(RT)/wubu_effect.c \
 		$(KERNEL)/vbe.c $(KERNEL)/vbe_font.c $(KERNEL)/memory.c $(KERNEL)/wubu_math.c \
@@ -6973,7 +6969,7 @@ $(GUI)/wm.c $(GUI)/wm_window.c $(GUI)/wm_icon_registry.c $(GUI)/wm_input.c $(GUI
 $(RT)/wubu_effect.c \
 		$(GUI)/shell/wubu_wallpaper.c $(GUI)/wubu_image_ffmpeg.c $(GUI)/wubu_theme.c $(RT)/wubu_palette.c $(GUI)/buddy_sprite.c $(GUI)/wubu_mascot.c $(GUI)/wm_test_stub.c \
 		$(KERNEL)/vbe.c $(KERNEL)/vbe_font.c $(KERNEL)/wubu_math.c $(GUI)/shell/wubu_notify.c $(GUI)/wubu_settings.c $(GUI)/wubu_settings_defaults.c $(GUI)/wubu_settings_io.c $(RT)/wubu_json.c $(RT)/wubu_utf8.c $(GUI)/wubu_trash.c \
-		$(RT)/wubu_onboarding.c $(RT)/wubu_pwcrypt.c $(RT)/wubu_account.c $(RT)/wubu_guest_root.c $(RT)/wubu_session.c $(RT)/wubu_compat_db.c $(RT)/wubu_container.c $(RT)/wubu_arch.c $(RT)/wubu_archd_util.c \
+		$(RT)/wubu_onboarding.c $(RT)/wubu_pwcrypt.c $(RT)/wubu_account.c $(RT)/wubu_pwpolicy.c  $(RT)/wubu_guest_root.c $(RT)/wubu_session.c $(RT)/wubu_compat_db.c $(RT)/wubu_container.c $(RT)/wubu_arch.c $(RT)/wubu_archd_util.c \
 		$(COMP)/holyd_codegen.c $(COMP)/holyd_codegen_emit.c $(COMP)/holyd_codegen_expr.c $(COMP)/holyd_codegen_stmt.c $(COMP)/holyd_codegen_api.c $(COMP)/wubu_preproc.c $(COMP)/holyd_runtime.c $(COMP)/holyd_parse.c $(COMP)/holyd_parse_ast.c $(COMP)/holyd_lexer.c $(JIT_SRCS) $(RT)/wubu_spawn.c \
 		-o $(GUI)/wubu_shell_greeter_test -lm
 	$(GUI)/wubu_shell_greeter_test
@@ -6986,7 +6982,7 @@ $(GUI)/wm.c $(GUI)/wm_window.c $(GUI)/wm_icon_registry.c $(GUI)/wm_input.c $(GUI
 $(RT)/wubu_effect.c \
 		$(GUI)/shell/wubu_wallpaper.c $(GUI)/wubu_image_ffmpeg.c $(GUI)/wubu_theme.c $(RT)/wubu_palette.c $(GUI)/buddy_sprite.c $(GUI)/wubu_mascot.c $(GUI)/wm_test_stub.c \
 		$(KERNEL)/vbe.c $(KERNEL)/vbe_font.c $(KERNEL)/wubu_math.c $(GUI)/shell/wubu_notify.c $(GUI)/wubu_settings.c $(GUI)/wubu_settings_defaults.c $(GUI)/wubu_settings_io.c $(RT)/wubu_json.c $(RT)/wubu_utf8.c $(GUI)/wubu_trash.c \
-		$(RT)/wubu_onboarding.c $(RT)/wubu_pwcrypt.c $(RT)/wubu_account.c $(RT)/wubu_guest_root.c $(RT)/wubu_session.c $(RT)/wubu_compat_db.c $(RT)/wubu_container.c $(RT)/wubu_arch.c $(RT)/wubu_archd_util.c \
+		$(RT)/wubu_onboarding.c $(RT)/wubu_pwcrypt.c $(RT)/wubu_account.c $(RT)/wubu_pwpolicy.c  $(RT)/wubu_guest_root.c $(RT)/wubu_session.c $(RT)/wubu_compat_db.c $(RT)/wubu_container.c $(RT)/wubu_arch.c $(RT)/wubu_archd_util.c \
 		$(COMP)/holyd_codegen.c $(COMP)/holyd_codegen_emit.c $(COMP)/holyd_codegen_expr.c $(COMP)/holyd_codegen_stmt.c $(COMP)/holyd_codegen_api.c $(COMP)/wubu_preproc.c $(COMP)/holyd_runtime.c $(COMP)/holyd_parse.c $(COMP)/holyd_parse_ast.c $(COMP)/holyd_lexer.c $(JIT_SRCS) $(RT)/wubu_spawn.c \
 		-o wubu_greeter_shot -lm
 	./wubu_greeter_shot
@@ -7011,7 +7007,7 @@ test_tandem test_theme_bridge test_theme_hid test_tutor test_vdso test_verifier 
 test_vkd3d_live_msaa test_vkd3d_live_pipeline test_vkd3d_live_present test_vkd3d_live_render test_vkd3d_live_texture test_vkd3d_live_uav test_vmm test_vsl_mac \
 test_vsl_macho test_w9pc test_wdt test_win32k test_world test_wubu_applaunch test_wubu_bus test_wubu_daemon_client \
 test_wubu_onboarding test_wubu_selfbuild test_wubu_tokenizer test_wubu_zx test_wubu_zx9p test_wubu_zxload test_wubu_zxreg test_xdg_autostart \
-test_xhci test_account test_app_bundle test_atom test_drv test_ed25519_bignum_value_negctl test_ed25519_fixed_ladder test_ed25519_fixed_ladder_multitoolchain_negctl test_ed25519_fixed_ladder_negctl test_ed25519_fixed_ladder_o0_negctl test_ed25519_fixed_timing test_ed25519_fixed_timing_negctl test_ed25519_native test_eddsa_nombedtls test_font_case test_fs_crash_safe test_fs_persist test_fs_persist_fuzz test_hosted_display test_hosted_tls test_input_keymap test_json_fuzz test_kernel_abi test_kernel_bar_v2 test_kernel_cap test_kernel_irq_cap test_linux_product test_mime_contract test_mime_fuzz test_notepad_save test_ns_session test_nt_abi test_ntsync test_oci test_oci_tls test_pkg_ed25519 test_pkg_ed25519_fixed test_pkg_ed25519_legacy test_pkg_ed25519_native test_pkg_key_policy test_pkg_key_revoke test_pkg_revoke_feed test_pkg_revoke_sync test_pty_exec test_pwcrypt test_ramdisk test_revolver test_secmon test_spell_resolve test_spell_scan test_spellmod test_spellmod_fuzz test_startmenu_files test_sync_panel test_thermal_read test_vsl_nt_collision test_vsl_nt_contract test_wemu_app test_wemu_crash test_wemu_fs test_wemu_kbd test_wemu_kernel_deep test_wemu_kernel_virtio test_wemu_kv test_wemu_model test_win32_core test_wubu_firstboot test_wubu_install test_wubu_install_tty
+test_xhci test_wubu_account test_app_bundle test_atom test_drv test_ed25519_bignum_value_negctl test_ed25519_fixed_ladder test_ed25519_fixed_ladder_multitoolchain_negctl test_ed25519_fixed_ladder_negctl test_ed25519_fixed_ladder_o0_negctl test_ed25519_fixed_timing test_ed25519_fixed_timing_negctl test_ed25519_native test_eddsa_nombedtls test_font_case test_fs_crash_safe test_fs_persist test_fs_persist_fuzz test_hosted_display test_hosted_tls test_input_keymap test_json_fuzz test_kernel_abi test_kernel_bar_v2 test_kernel_cap test_kernel_irq_cap test_linux_product test_mime_contract test_mime_fuzz test_notepad_save test_ns_session test_nt_abi test_ntsync test_oci test_oci_tls test_pkg_ed25519 test_pkg_ed25519_fixed test_pkg_ed25519_legacy test_pkg_ed25519_native test_pkg_key_policy test_pkg_key_revoke test_pkg_revoke_feed test_pkg_revoke_sync test_pty_exec test_pwcrypt test_ramdisk test_revolver test_secmon test_spell_resolve test_spell_scan test_spellmod test_spellmod_fuzz test_startmenu_files test_sync_panel test_thermal_read test_vsl_nt_collision test_vsl_nt_contract test_wemu_app test_wemu_crash test_wemu_fs test_wemu_kbd test_wemu_kernel_deep test_wemu_kernel_virtio test_wemu_kv test_wemu_model test_win32_core test_wubu_firstboot test_wubu_install test_wubu_install_tty
 # --- vendored checkout drift -----------------------------------------------------------
 # A vendored copy must be the same revision as its original. tools/vendor_drift.py pairs
 # nested checkouts by repository and fails when they differ; it exists because vws built
