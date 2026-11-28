@@ -758,20 +758,22 @@ void vbe_draw_text_on(uint32_t *fb, int fb_w, int fb_h, int x, int y, const char
                 int y1 = (y0 + 1 < g->h) ? y0 + 1 : y0;
                 const unsigned char *r0 = g->cov + (size_t)y0 * (size_t)g->w;
                 const unsigned char *r1 = g->cov + (size_t)y1 * (size_t)g->w;
-                /* The scissor, resolved once per row: clamp the run, then blend with no test. */
-                int i0 = 0, i1 = dw;
+                /* The bounds and the scissor, resolved once per row: clamp the run, then blend with
+                 * no test. The SURFACE bounds are always applied -- this writes into a caller's
+                 * window buffer as often as into the render target, and skipping the check
+                 * segfaulted test_cp_applets. The scissor applies only to the render target. */
                 int gy = baseline + g->yoff * mag + dy;
+                if (gy < 0 || gy >= fb_h) continue;
+                int lo = px, hi = px + dw;
+                if (lo < 0) lo = 0;
+                if (hi > fb_w) hi = fb_w;
                 if (fb == g_vbe.back && g_vbe.clip_enabled) {
-                    int lo = px, hi = px + dw;
                     if (gy < g_vbe.clip_y || gy >= g_vbe.clip_y + g_vbe.clip_h) continue;
                     if (lo < g_vbe.clip_x) lo = g_vbe.clip_x;
                     if (hi > g_vbe.clip_x + g_vbe.clip_w) hi = g_vbe.clip_x + g_vbe.clip_w;
-                    i0 = lo - px;
-                    i1 = hi - px;
-                    if (i0 < 0) i0 = 0;
-                    if (i1 > dw) i1 = dw;
-                    if (i0 >= i1) continue;
                 }
+                if (lo >= hi) continue;
+                int i0 = lo - px, i1 = hi - px;
                 for (int dx = i0; dx < i1; dx++) {
                     int sx8 = (dw == g->w) ? (dx << 8) : (((2 * dx + 1) * g->w * 128) / dw - 128);
                     int x0 = sx8 >> 8, fx = sx8 & 255;
