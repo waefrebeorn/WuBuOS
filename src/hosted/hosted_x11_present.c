@@ -37,6 +37,7 @@
  * every backend, so the X11 window is as interactive as the Wayland one. */
 #include "input.h"
 #include "hosted_internal.h"
+#include "hosted_input_map.h"
 #include "hosted_x11_private.h"
 
 static int      g_xquit;
@@ -477,14 +478,17 @@ int hosted_x11_present_pump(void) {
              * A wheel notch is an event, not a held button, so it is never OR-ed into the button mask. */
             unsigned xb = ev.xbutton.button;
             if (xb >= 4 && xb <= 7) {
-                mev.buttons = (int)xb;
+                mev.buttons = (int)xb;          /* wheel: its own number, never a held mask */
                 mev.kind = 1;
                 input_mouse_push(mev);
                 break;
             }
             int bit = (xb == 1) ? 1 : (xb == 3) ? 2 : 4;
             g_xbuttons |= bit;
-            mev.buttons = g_xbuttons;
+            /* BUTTON NUMBER, not the mask. The guest's wm_handle_mouse compares btn == 3 to open the
+             * Explorer context menu; handing it the mask (right = bit 2) made right-click arrive as the
+             * MIDDLE button, so that menu could never open. */
+            mev.buttons = (int)xb;
             mev.kind = 1;
             input_mouse_push(mev);
             break;
@@ -500,7 +504,7 @@ int hosted_x11_present_pump(void) {
             if (ev.xbutton.button >= 4 && ev.xbutton.button <= 7) break;   /* wheel release: nothing to clear */
             int bit = (ev.xbutton.button == 1) ? 1 : (ev.xbutton.button == 3) ? 2 : 4;
             g_xbuttons &= ~bit;
-            mev.buttons = g_xbuttons;
+            mev.buttons = (int)ev.xbutton.button;   /* number, same contract as the press */
             mev.kind = 2;
             input_mouse_push(mev);
             break;
@@ -522,7 +526,7 @@ int hosted_x11_present_pump(void) {
             mev.dy = ty - g_xlast_y;
             g_xlast_x = tx;
             g_xlast_y = ty;
-            mev.buttons = g_xbuttons;
+            mev.buttons = hosted_held_button(g_xbuttons);   /* a move carries what is HELD, as a number */
             mev.kind = 0;                 /* a move is not a press */
             input_mouse_push(mev);
             break;

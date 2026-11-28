@@ -6,8 +6,8 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4331
-- OWNED (appear in a test target recipe): 969
+- product source modules: 4332
+- OWNED (appear in a test target recipe): 970
 - VENDORED / unproven (no test-target recipe reference): 3362
 
 ## OWNED modules (tested)
@@ -126,6 +126,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `holyc_repl.c`  -- tests: test_wm;test_ui;test_calc;test_regedit
 - `hosted_display.c`  -- tests: test_hosted_display
 - `hosted_fs_persist.c`  -- tests: test_revolver;test_startmenu_files;test_startmenu;test_era_apps
+- `hosted_input_map.c`  -- tests: test_hosted_input_map
 - `hosted_ns_read.c`  -- tests: test_hosted_ns_read
 - `hosted_pe.c`  -- tests: test_hosted_pe
 - `hosted_styxfs.c`  -- tests: test_revolver;test_startmenu_files;test_startmenu;test_era_apps

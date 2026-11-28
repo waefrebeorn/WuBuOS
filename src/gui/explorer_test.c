@@ -1133,6 +1133,27 @@ void chrome_icon_draw_mask(const unsigned char *mask, int x, int y, int w, int h
     (void)mask; (void)x; (void)y; (void)w; (void)h; (void)ink;
 }
 
+
+/* RIGHT-CLICK REACHABILITY. The Explorer context menu was gated as a DATA STRUCTURE (row geometry,
+ * item round-trip) while the interaction that OPENS it was never asserted -- and in the shipped tree it
+ * could not open at all, because the host handed the guest a button MASK where a button NUMBER was
+ * expected (right = mask 2 = "middle"). A menu nobody can open is not a feature. */
+static void test_right_click_opens_menu(void) {
+    printf("\n=== Test: right-click opens the context menu ===\n");
+    explorer_init();
+    ExExplorerState *ex = explorer_state();
+    ex->context_menu_x = -1;
+
+    int lx = ex->tree_w + 30;
+    int ly = ex_content_top() + 20;
+    explorer_handle_mouse(lx, ly, 3, 1);          /* btn 3 = right, kind 1 = down */
+    TEST_ASSERT(ex->context_menu_x >= 0, "right-click inside the list opens a context menu");
+
+    explorer_handle_mouse(5, ex_content_top() + 20, 1, 1);   /* left-click in the tree */
+    TEST_ASSERT(ex->context_menu_x < 0, "a click elsewhere dismisses it");
+    explorer_shutdown();
+}
+
 int main(void) {
     printf("╔══════════════════════════════════════════════════════════╗\n");
     printf("║  explorer Test Suite                              ║\n");
@@ -1149,6 +1170,7 @@ int main(void) {
     test_toggles();
     test_selection();
     test_list_scrolling();
+    test_right_click_opens_menu();
     test_standard_folders();
     test_file_association();
     test_file_ops();
