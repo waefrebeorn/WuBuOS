@@ -102,3 +102,22 @@ when VBE is absent) and the wrong tool for required features, because the failur
   (allocator frees on a static arena).
 - The audit covers the shell and settings. The kernel's syscall table, the WSL/VSL bridge and the
   .wet applet surface are not covered by these two checks and need their own contracts.
+
+## 7. Process hygiene and idle cost (measured on the shipped binary)
+
+`ps` on this box: **zero zombie processes, one desktop instance, no stray test binaries** — the
+shell does reap host-launched children (`desktop_tick()` calls `waitpid(WNOHANG)` per launched pid).
+What it did have was an expensive idle: the compositor repaints the full desktop at a fixed rate
+whether or not anything moved.
+
+| measurement | value |
+|---|---|
+| idle CPU at `WUBU_FPS_IDLE=30` | 28.8% of a core |
+| at 15 (the new default) | 12.5% (14.8% including startup) |
+| at 8 | 12.9% — a floor, so frame rate is not the only cost |
+| frame cost, `WUBU_RENDER_PROBE=2` | background 1.84 ms, icons+windows 6.94 ms (window content 5.34, shadow 0.98), taskbar 0.10, overlays 0.06 |
+
+The idle default now sits on the measured knee (15 fps) because the frame wait is an **event wait**
+on the display connection: an X event wakes the loop immediately, so a lower repaint rate costs no
+input latency. The remaining ~9 ms of window content per frame is SLERM-2044 (damage-driven repaint),
+which is the only way to reach a truly idle desktop; lowering the frame rate further does not.

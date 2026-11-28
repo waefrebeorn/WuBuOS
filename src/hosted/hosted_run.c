@@ -96,9 +96,13 @@ struct timespec last_input;
      * idle rate is tunable and defaults lower -- WUBU_FPS_IDLE / WUBU_FPS_ACTIVE
      * exist so the number can be measured instead of argued about. */
     const long frame_ns_active = 1000000000L / fps_env("WUBU_FPS_ACTIVE", 60, 1, 240);
-    /* Idle at 30, not 8: any pointer move must repaint promptly, and a 125 ms idle tick made
-     * the whole shell feel broken even when nothing was wrong with the drawing. */
-    const long frame_ns_idle   = 1000000000L / fps_env("WUBU_FPS_IDLE", 30, 1, 240);
+    /* Idle at 15, measured -- and the old "not 8, a 125 ms tick felt broken" fear no longer
+     * applies: the wait below is an EVENT wait on the display connection, so an X event wakes the
+     * loop at once and the next iteration dispatches it. The tick only decides how often an idle
+     * desktop is REPAINTED. Measured on this box (1920x1080, X11): 30 fps idle = 28.8% of a core,
+     * 15 fps = 12.5%, 8 fps = 12.9% -- below 15 the remaining cost is not frame rate, so 15 is the
+     * knee: half the heat and fan for a desktop nobody is touching. */
+    const long frame_ns_idle   = 1000000000L / fps_env("WUBU_FPS_IDLE", 15, 1, 240);
     long last_input_ms = last.tv_sec * 1000L + last.tv_nsec / 1000000L;
 
     bool screenshot_requested = (state->screenshot_path != NULL);

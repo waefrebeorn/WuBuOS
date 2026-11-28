@@ -150,7 +150,25 @@ static void wm_fit_lines(const char *name, int max_w,
     }
 }
 
+/* -- Frame-cost bisection ---------------------------------------------------
+ * WUBU_RENDER_PROBE=2 prints the cost of each stage every 120 frames. Guessing at a 9 ms frame was
+ * what produced "the wallpaper must be slow" while skipping the wallpaper changed nothing; the
+ * numbers decide. Cheap enough to keep: two clock_gettime calls per stage, and only when asked. */
+#include <time.h>
+static long long wm_stage_now(void) {
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long long)t.tv_sec * 1000000000LL + t.tv_nsec;
+}
+static int wm_stage_on(void) {
+    static int v = -1;
+    if (v < 0) { const char *e = getenv("WUBU_RENDER_PROBE"); v = (e && e[0] == '2') ? 1 : 0; }
+    return v;
+}
+static long long wm_acc[8];
+static int wm_acc_n;
+
 void wm_render(uint32_t *fb, int fb_w, int fb_h) {
+    long long s0 = wm_stage_on() ? wm_stage_now() : 0;
     /* Advance the desktop companion animation clock (~60 Hz). */
     wubu_bonzi_tick(16);
     /* Advance the focused window's rim islands (no-op when there are none). */
@@ -172,6 +190,7 @@ void wm_render(uint32_t *fb, int fb_w, int fb_h) {
     static int skip, skip_init;
     if (!skip_init) { skip_init = 1; const char *e = getenv("WUBU_PERF_SKIP"); skip = e ? atoi(e) : 0; }
     if (!(skip & 1)) draw_desktop_bg(fb_w, fb_h);
+    long long s1 = wm_stage_on() ? wm_stage_now() : 0;
 
     { static int once; if (!once) { once = 1;
         fprintf(stderr, "[probe] render sees icon_count=%d &g_dwm=%p off=%zu size=%zu\n",
@@ -265,9 +284,12 @@ if (g_dwm.lasso_active) {
              * producing the "FILE MANAGER CLOSE" text-merge artifact. */
             int task_h = taskbar_height_dynamic();
             vbe_set_clip(0, 0, fb_w, taskbar_top());
+            long long w0 = wm_stage_on() ? wm_stage_now() : 0;
             if (idx == g_dwm.focused_id && wm_shadow_render)
                 wm_shadow_render(w);
+            long long w1 = wm_stage_on() ? wm_stage_now() : 0;
             draw_window(idx, fb, fb_w, fb_h);
+            if (wm_stage_on()) { wm_acc[4] += w1 - w0; wm_acc[5] += wm_stage_now() - w1; }
             vbe_reset_clip();
         }
     }
@@ -320,7 +342,9 @@ if (g_dwm.lasso_active) {
         extern __attribute__((weak)) void win11_snap_assist_render(uint32_t *, int, int);
         if (win11_snap_assist_render) win11_snap_assist_render(fb, fb_w, fb_h);
     }
+    long long s2 = wm_stage_on() ? wm_stage_now() : 0;
     if (!(skip & 8)) taskbar_render(fb, fb_w, fb_h);
+    long long s3 = wm_stage_on() ? wm_stage_now() : 0;
     notif_center_render(fb, fb_w, fb_h);
 
     /* The toast cards: the notification has to be VISIBLE on arrival, not only inside the centre.
@@ -414,6 +438,21 @@ if (g_dwm.lasso_active) {
      * definition is relocated to 0, and a direct call to it jumps to NULL --
      * the test reads the address first, so an unlinked runtime is a clean
      * no-op rather than a segfault. */
+    long long s4 = wm_stage_on() ? wm_stage_now() : 0;
+    if (wm_stage_on()) {
+        wm_acc[0] += s1 - s0;   /* background */
+        wm_acc[1] += s2 - s1;   /* icons + windows */
+        wm_acc[2] += s3 - s2;   /* taskbar */
+        wm_acc[3] += s4 - s3;   /* overlays (menus, OSD, screensaver, cursor) */
+        if (++wm_acc_n == 120) {
+            fprintf(stderr, "[stage] bg=%.2fms icons+windows=%.2fms (shadow=%.2f content=%.2f) "
+                    "taskbar=%.2fms overlays=%.2fms\n",
+                    wm_acc[0] / 1e6 / wm_acc_n, wm_acc[1] / 1e6 / wm_acc_n,
+                    wm_acc[4] / 1e6 / wm_acc_n, wm_acc[5] / 1e6 / wm_acc_n,
+                    wm_acc[2] / 1e6 / wm_acc_n, wm_acc[3] / 1e6 / wm_acc_n);
+            memset(wm_acc, 0, sizeof wm_acc); wm_acc_n = 0;
+        }
+    }
     if (wubu_ns_effect_stack) {
         const WubuEffectStack *fx = wubu_ns_effect_stack();
         bool ran = false;

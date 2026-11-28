@@ -1,7 +1,7 @@
 {
  "note": "Gap-slerm backlog. Kept OUT of wubuwizard/docs/GOALS-1000.json so the exactly-1000 / 16-domain invariant survives. Every vendored mechanism in third_party/tiny MUST have exactly one goal here, and a goal may only be marked DONE when its gate target exists and passes.",
  "policy": "Every small gap filled is a slerm goal. A vendored file is a SCAFFOLD and a test oracle; it never ships in the product. The end state is own C11 for every mechanism.",
- "next_n": 2044,
+ "next_n": 2045,
  "goals": [
   {
    "n": 2001,
@@ -643,6 +643,18 @@
    "why": "Renaming to name_renamed on click is destructive: the user asked for an edit and got a suffix. A status line reading 'Properties: x (4 KB)' is not a properties dialog.",
    "evidence": "src/gui/explorer_rename.c (field, keys, commit via guest_file_rename) + src/gui/explorer_props.c (dialog, geometry, paint). test_explorer 362 checks: Enter renames in the guest store, Esc leaves the file, duplicate/empty/separator names keep the field open with a reason, the field PAINTS its seed (mutation: 9198 vs 81183 ink), and the PRODUCT draw path changes the dialog rect (mutation: 0/30820 vs 1378/30820). Verified on X11: hello.wubu -> readme.txt by F2+Enter.",
    "gate": "test_explorer"
+  },
+  {
+   "n": 2044,
+   "id": "SLERM-2044",
+   "status": "OPEN",
+   "title": "Repaint only what changed: a damage-driven frame",
+   "replaces": "a desktop that redraws every window at a fixed rate and burns 15% of a core doing nothing",
+   "module": "src/gui/wm_render.c",
+   "gate": "test_explorer",
+   "criterion": "With no input for two seconds the compositor performs no window content draw: a cached frame is presented, and the measured idle cost falls below 3% of a core at 1920x1080 (from 14.8%). Any state change -- key, click, clock tick, mascot frame, window move -- marks the region dirty and it is recomposed before presentation.",
+   "why": "Measured with the shipped binary: 30 fps idle = 28.8% of a core, 15 = 12.5%, 8 = 12.9% (a floor, so frame rate is not the only cost). Stage probe (WUBU_RENDER_PROBE=2): background 1.84 ms, icons+windows 6.94 ms of which window content 5.34 ms and shadow 0.98 ms, taskbar 0.10, overlays 0.06 -- i.e. ~9 ms per frame to redraw two windows that did not change.",
+   "evidence": "[stage] bg=1.84ms icons+windows=6.94ms (shadow=0.98 content=5.34) taskbar=0.10ms overlays=0.06ms; idle CPU 28.8/12.5/12.9 at 30/15/8 fps"
   }
  ]
 }
