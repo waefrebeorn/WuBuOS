@@ -146,6 +146,25 @@ void hosted_verify_region_inside(uint32_t *target, int tw, int th, const int rec
         fprintf(stderr, "[verify] damage rect %d,%d %dx%d differs from a full compose: %ld px"
                 " -> bbox %d,%d..%d,%d\n", rect[0], rect[1], rect[2], rect[3], bad,
                 bx0, by0, bx1, by1);
+        /* The same mask trick as the escape oracle: WHITE = pixels a full compose paints but the
+         * scissored repaint did not (or painted differently). Naming the band from a screenshot is
+         * guessing; this is the measurement. Dump once, into WUBU_VERIFY_DUMP_INSIDE. */
+        const char *dump = getenv("WUBU_VERIFY_DUMP_INSIDE");
+        static int dumped;
+        if (dump && !dumped) {
+            dumped = 1;
+            FILE *f = fopen(dump, "wb");
+            if (f) {
+                fprintf(f, "P5\n%d %d\n255\n", tw, th);
+                for (int y = 0; y < th; y++)
+                    for (int x = 0; x < tw; x++) {
+                        size_t o = (size_t)y * (size_t)tw + (size_t)x;
+                        unsigned char v = (inside_scratch[o] != target[o]) ? 255 : 0;
+                        fwrite(&v, 1, 1, f);
+                    }
+                fclose(f);
+            }
+        }
     }
 }
 

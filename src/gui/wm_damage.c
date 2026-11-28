@@ -11,6 +11,7 @@
 
 #include "wm.h"
 #include "wm_internal.h"
+#include "vbe.h"
 
 /* Move a window to an absolute position. The shell owns window geometry, so this lives here rather
  * than in a caller walking g_dwm; a test or a probe can drive a move without faking input. */
@@ -102,6 +103,15 @@ bool wm_scene_damage_rect(int rect[4]) {
     int pad = wm_shadow_margin ? wm_shadow_margin() : 0;
     x0 -= pad; y0 -= pad; x1 += pad; y1 += pad;
 
+    /* A window dragged past the screen edge produces a damage rect with NEGATIVE origin. Passing
+     * that straight to vbe_set_clip() made the clipped compose disagree with a full one in a band
+     * inside the rect (measured: 2 of 899 drag frames, 1800 and 1899 px, only when the window was
+     * partly off the top). Damage is a promise about the SCREEN, so clamp it to the screen here,
+     * once, instead of leaving every consumer to re-derive the same intersection. */
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > vbe_width())  x1 = vbe_width();
+    if (y1 > vbe_height()) y1 = vbe_height();
     rect[0] = x0; rect[1] = y0; rect[2] = x1 - x0; rect[3] = y1 - y0;
     return rect[2] > 0 && rect[3] > 0;
 }

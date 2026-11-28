@@ -219,6 +219,12 @@ full redraw        desktop=9.48 ms/frame    drag 20.0% CPU
 scissored repaint  desktop=8.00 ms/frame    drag 18.1% CPU
 ```
 
+The inside-mismatch now has its own mask (`WUBU_VERIFY_DUMP_INSIDE`): white is where a full compose
+differs from the scissored repaint. The picture is not noise and not text -- it is a **thin rounded
+line** (the window's bottom outline arc) plus a **~38 px solid bar** just below it, in the window's
+bottom-edge/shadow band, together with the companion orb (a save-under layer, so its difference is
+expected and is excluded from the escape mask but not from this one).
+
 Correctness over an 899-frame drag with both oracles armed (`WUBU_MOVE_PROBE=1`, cadence 1):
 `esc=0` throughout, and **2 of 899** frames disagreed with a full compose -- 1800 px in a 10 px band
 and 1899 px in a 143 px band, at the same two damage origins every run (window pushed partly off the
