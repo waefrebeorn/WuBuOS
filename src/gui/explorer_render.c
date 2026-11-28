@@ -245,84 +245,6 @@ void ex_render_statusbar(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, 
     vbe_draw_text(fb_w - 10 - vbe_text_width(view_str, 1), sb_y + (ex_statusbar_h() - 8) / 2, view_str, tc()->body_text, 1);
 }
 
-/* Item -> action master, by NAME. Kept at file scope so the input/render split and the test all read
- * ONE table: a menu row and its art cannot drift apart. */
-static const char *const EX_CTX_ICONS[EX_CTX_ITEMS] = {
-    "open", "open_with", "cut", "copy", "paste", "delete", "rename", "properties"
-};
-
-const char *ex_ctx_icon_name(int item) {
-    if (item < 0 || item >= EX_CTX_ITEMS) return NULL;
-    return EX_CTX_ICONS[item];
-}
-
-void ex_render_context_menu(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h) {
-    (void)fb; (void)fb_w; (void)fb_h;
-
-    if (ex->context_menu_x < 0) return;
-
-    const char *items[] = {"Open", "Open With...", "Cut", "Copy", "Paste", "Delete", "Rename", "Properties"};
-
-    const int n_items = EX_CTX_ITEMS;
-    int item_h = WUBU_METRIC_ROW_H;
-    /* Width covers icon + gap + the longest label ("Properties", "Open With..."): at 180 the labels
-     * were clipped once the icons went in. Measured on screen, not guessed. */
-    int menu_w = 216;
-    /* 8 items PLUS one separator row inserted before Delete. */
-    int menu_h = (n_items + 1) * item_h + 4;
-    int menu_x = ex->context_menu_x;
-    int menu_y = ex->context_menu_y;
-
-    /* Ensure on screen */
-    if (menu_x + menu_w > fb_w) menu_x = fb_w - menu_w;
-    if (menu_y + menu_h > fb_h - ex_statusbar_h()) menu_y = fb_h - ex_statusbar_h() - menu_h;
-
-    /* Shadow */
-    vbe_shade_rect(menu_x + 2, menu_y + 2, menu_w, menu_h);
-
-    /* Background */
-    if (th()->rounded_buttons) {
-        vbe_fill_rect_rounded(menu_x, menu_y, menu_w, menu_h, 4, tc()->startmenu_bg);
-        vbe_rect_rounded(menu_x, menu_y, menu_w, menu_h, 4, tc()->border_dark);
-    } else {
-        vbe_fill_rect(menu_x, menu_y, menu_w, menu_h, tc()->startmenu_bg);
-        vbe_3d_raised_colors(menu_x, menu_y, menu_w, menu_h,
-                            tc()->border_light, tc()->border_face, tc()->border_dark, tc()->border_darkest);
-    }
-
-    for (int i = 0; i < n_items; i++) {
-        int iy = menu_y + 2 + i * item_h;
-        /* Separator after Paste */
-        /* Separator BEFORE Delete. Its row comes from the SAME function the hit-test
-         * inverts (ex_ctx_item_row), so drawing and clicking cannot drift apart --
-         * previously this offset was computed here and separately in the input path,
-         * which is exactly how the menu shipped unclickable. */
-        if (i == EX_CTX_SEPARATOR_ROW) {
-            int sep_iy = menu_y + 2 + EX_CTX_SEPARATOR_ROW * item_h;
-            vbe_hline(menu_x + 8, menu_x + menu_w - 8, sep_iy + item_h / 2, tc()->border_dark);
-        }
-        int row = ex_ctx_item_row(i);
-        if (row >= 0) {
-            int iy = menu_y + 2 + row * item_h;
-            /* The action masters are addressed by NAME (an ordinal silently changes meaning when art is
-             * added). A miss draws nothing rather than the wrong glyph, and the icon gate covers the
-             * names, so a menu row cannot quietly lose its art. */
-            int isz = wubu_action_icon_size();
-            const unsigned char *mask = NULL;
-            if (i < EX_CTX_ITEMS) {
-                int ai = wubu_action_lookup(EX_CTX_ICONS[i]);
-                if (ai != WUBU_ACTION_UNKNOWN) mask = wubu_action_mask(ai);
-            }
-            int text_x = menu_x + 12;
-            if (mask) {
-                chrome_icon_draw_mask(mask, menu_x + 8, iy + (item_h - isz) / 2, isz, isz,
-                                      tc()->startmenu_text);
-                text_x = menu_x + 8 + isz + 6;
-            }
-            vbe_draw_text(text_x, iy + (item_h - 8) / 2, items[i], tc()->startmenu_text, 1);
-        }
-    }
-}
 
 /* -- Main render entry point --------------------------------------- */
 
@@ -380,46 +302,6 @@ void explorer_render(uint32_t *fb, int fb_w, int fb_h) {
 
     ex_render_statusbar(ex, fb, fb_w, fb_h, 0, fb_h - ex_statusbar_h(), fb_w, ex_statusbar_h());
     ex_render_context_menu(ex, fb, fb_w, fb_h);
-}
-
-/* COLUMN FITTING. The declared widths (Name 220 + Size 80 + Type 120 + Date 140) are wider than a
- * narrow pane, and the overflow used to be painted straight past the list edge -- on screen "File Folder"
- * read as "File" and "Document" as "Do", which looks like missing DATA and is a layout bug. Name is the
- * flexible column; the others are kept in priority order (Size, Type, Date) and the last ones are dropped
- * rather than clipped. Pure function so a test can hold the contract without a framebuffer. */
-int ex_fit_columns(int avail, int name_min, const int *others, int n_others, int *name_w_out)
-{
-    if (name_w_out) *name_w_out = name_min;
-    if (avail <= 0 || n_others < 0) return 0;
-    int used = 0, fit = 0;
-    for (int i = 0; i < n_others; i++) {
-        if (used + others[i] + name_min <= avail) { used += others[i]; fit++; }
-        else break;
-    }
-    /* The floor is a BUDGET test, never a forced minimum: when the pane is smaller than name_min the
-     * honest answer is what the pane actually is. Clamping up here is exactly the overflow this
-     * function exists to prevent (the first version of it did that, and the test caught it). */
-    int name_w = avail - used;
-    if (name_w < 0) name_w = 0;
-    if (name_w_out) *name_w_out = name_w;
-    return fit;
-}
-
-/* Draw a string inside `col_w`, with ".." when it does not fit: text must never bleed into the next
- * column or off the pane. The font is a fixed 8 px cell, so the character budget is arithmetic. */
-static void draw_in_column(int x, int y, const char *text, int col_w, uint32_t ink)
-{
-    if (!text) return;
-    int max_chars = (col_w - 12) / 8;
-    if (max_chars < 1) return;
-    int len = (int)strlen(text);
-    if (len <= max_chars) { vbe_draw_text(x, y, text, ink, 1); return; }
-    char buf[128];
-    int keep = max_chars > 2 ? max_chars - 2 : max_chars;
-    if (keep > (int)sizeof buf - 3) keep = (int)sizeof buf - 3;
-    memcpy(buf, text, (size_t)keep);
-    buf[keep] = '.'; buf[keep + 1] = '.'; buf[keep + 2] = 0;
-    vbe_draw_text(x, y, buf, ink, 1);
 }
 
 void ex_render_file_list(ExExplorerState *ex, uint32_t *fb, int fb_w, int fb_h, int x, int y, int w, int h) {

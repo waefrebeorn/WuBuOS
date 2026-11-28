@@ -181,4 +181,7 @@ const char *ex_ctx_icon_name(int item);
 /* Pure layout: how many of the columns AFTER Name fit in `avail`, and how wide Name may be. */
 int ex_fit_columns(int avail, int name_min, const int *others, int n_others, int *name_w_out);
 
+/* Draw `text` inside `col_w`, with ".." when it does not fit: a label never bleeds past its column. */
+void draw_in_column(int x, int y, const char *text, int col_w, uint32_t ink);
+
 #endif /* WUBU_DOSGUI_EXPLORER_INTERNAL_H */

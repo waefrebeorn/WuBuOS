@@ -6,8 +6,8 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4332
-- OWNED (appear in a test target recipe): 970
+- product source modules: 4334
+- OWNED (appear in a test target recipe): 972
 - VENDORED / unproven (no test-target recipe reference): 3362
 
 ## OWNED modules (tested)
@@ -70,6 +70,8 @@ the kernel/driver build or nowhere in the test recipes).
 - `entity.c`  -- tests: test_worldsim;test_bridge
 - `era_apps.c`  -- tests: test_startmenu_files;test_startmenu
 - `explorer.c`  -- tests: test_explorer
+- `explorer_columns.c`  -- tests: test_explorer
+- `explorer_ctxmenu_render.c`  -- tests: test_explorer
 - `explorer_drives.c`  -- tests: test_explorer
 - `explorer_format.c`  -- tests: test_explorer
 - `explorer_fs.c`  -- tests: test_explorer
