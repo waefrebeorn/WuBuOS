@@ -69,6 +69,7 @@ static WmFrameNeed g_last_need;   /* why the last frame was (or was not) reused 
 static long         g_last_since_input = -1;
 static uint32_t *g_frame_cache;
 static int       g_frame_cache_w, g_frame_cache_h, g_frame_cache_valid;
+static uint32_t *g_frame_cache_src;   /* the surface the cached frame already sits in */
 static long      g_frames_drawn, g_frames_reused;
 
 /* Returns true when the frame was reused (no drawing happened). */
@@ -81,7 +82,10 @@ static bool frame_cache_try_reuse(uint32_t *target, int w, int h, long since_inp
     g_last_need = need;
     g_last_since_input = since_input_ms;
     if (wm_frame_needs_redraw(&need)) return false;
-    memcpy(target, g_frame_cache, (size_t)w * (size_t)h * 4u);
+    /* When the same surface holds the frame we composed (single-buffered host surface: fb == back),
+     * the pixels are ALREADY there -- copying 8 MB to say "unchanged" was costing ~5% of a core. */
+    if (target != g_frame_cache_src)
+        memcpy(target, g_frame_cache, (size_t)w * (size_t)h * 4u);
     g_frames_reused++;
     return true;
 }
@@ -97,6 +101,7 @@ static void frame_cache_store(const uint32_t *drawn, int w, int h) {
     }
     if (!g_frame_cache) return;
     memcpy(g_frame_cache, drawn, bytes);
+    g_frame_cache_src = (uint32_t *)drawn;
     g_frame_cache_valid = 1;
     g_frames_drawn++;
 }

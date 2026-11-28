@@ -44,9 +44,12 @@
 #include "../gui/wm.h"
 #include "shell/holyc_repl.h"
 
+#include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include <time.h>
+
+
 
 /* -- Palette (fixed; the buddy is a brand element, not theme-churnable) -- */
 #define BONZI_BODY        0xFF7B3FA0  /* friendly purple */
@@ -356,12 +359,19 @@ static int g_mood_override;          /* WORK/SUCCESS/ERROR, -1 = none */
 
 /* Wall clock, because the animation clock is tick-driven and runs slow under a throttled frame
  * loop: 24 s of real idle advanced g_clock_ms by 2.9 s, so a "12 s" rest measured on it never
- * arrived and the compositor never saw an idle buddy. */
+ * arrived and the compositor never saw an idle buddy. Same guarded pattern as the input path
+ * (strict -std=c11 has no clock_gettime; bare metal has only the WM tick). */
+#if defined(_POSIX_C_SOURCE) || defined(WUBU_HOSTED) || defined(__USE_POSIX199309)
 static long long bonzi_wall_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
+#else
+/* No POSIX clock: fall back to the animation clock. Resting simply takes longer there; bare metal
+ * repaints on demand anyway, so it costs nothing. */
+static long long bonzi_wall_ms(void) { return (long long)g_clock_ms; }
+#endif
 
 static long long g_last_activity_wall;
 
