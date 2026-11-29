@@ -12,7 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../gui/wm.h"           /* wm_render_set_cursor_draw / wm_render_set_buddy_draw */
+#include "../gui/wm.h"
+#include "../gui/wm_frame_policy.h"           /* wm_render_set_cursor_draw / wm_render_set_buddy_draw */
 #include "../gui/wm_cursor.h"    /* WMB_CURSOR_W / WMB_CURSOR_H: the pointer's composed rect */
 #include "../kernel/vbe.h"       /* vbe_set_render_target: where the full compose is pointed */
 
@@ -125,6 +126,23 @@ void hosted_verify_region_inside(uint32_t *target, int tw, int th, const int rec
      * oracle reports the shadow as a defect (measured: greys differing by 0x10 -- 0x191919 vs
      * 0x292929 -- over a band below the window, 1 frame in 1499). */
     if (!g_region_before) return;   /* no pre-repaint base means no honest reference; do not guess */
+    /* A window in its open/close animation is DRAWN at an interpolated height that is recomputed from
+     * the wall clock on every compose (wm_window_render_h, called from draw_window), so the two
+     * composes cannot agree and the disagreement is not a rendering defect. No snapshot, no verdict --
+     * same rule, different moving part. $WUBU_VERIFY_ANIM_NOTE=1 says when this fires. */
+    {
+        WmFrameNeed na;
+        wm_frame_need(&na);
+        if (na.window_animating) {
+            static long skipped;
+            skipped++;
+            /* Rate-limited, but repeated: a guard that prints once could be hiding that it refuses every
+             * frame, which would make "0 mismatches" vacuous. */
+            if (getenv("WUBU_VERIFY_ANIM_NOTE") && (skipped % 100) == 1)
+                fprintf(stderr, "[verify] no verdict (window animating): skipped %ld frames so far\n", skipped);
+            return;
+        }
+    }
     const uint32_t *base = g_region_before;
     memcpy(inside_scratch, base, (size_t)tw * (size_t)th * 4u);
     wm_render_set_cursor_draw(false);

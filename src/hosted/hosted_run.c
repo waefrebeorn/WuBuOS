@@ -286,17 +286,17 @@ struct timespec last_input;
                      * union of its old and new rects, scissored, so the vacated part is redrawn
                      * from what is underneath and the new part from the window. */
                     int drect[4];
-                    /* OFF by default: the scissored repaint still leaves pixels outside its rect
-                     * (measured 117k px on one move; the painters are not yet all identified), and a
-                     * region repaint that misses a painter leaves stale pixels -- worse than a full
-                     * redraw. Turn it on to work on it: WUBU_REGION_REPAINT=1. It stays opt-in until
-                     * the probe reports esc=0. */
+                    /* ON by default. It was opt-in while the painters were still being made to
+                     * honour the scissor; the oracle now reports esc=0 and 0 inside-mismatches over
+                     * 149 probe-driven frames at four pinned window positions, and the scissored
+                     * repaint measures FASTER than the full redraw it replaces (8.98 ms vs 9.47 ms
+                     * desktop). WUBU_REGION_REPAINT=0 forces the full redraw back. */
                     bool region = false;
                     {
                         int d2[4];
                         bool possible = wm_scene_damage_rect(d2);   /* always update its history */
                         const char *rp = getenv("WUBU_REGION_REPAINT");
-                        if (possible && rp && *rp && rp[0] != '0') {
+                        if (possible && !(rp && *rp && rp[0] == '0')) {
                             for (int k = 0; k < 4; k++) drect[k] = d2[k];
                             region = true;
                         }

@@ -355,3 +355,20 @@ What the residue actually is, measured at two positions, both at the **bottom** 
 The colours alternate `0x242424` / `0x3a3a3a` between adjacent columns, so this is a **horizontal phase
 difference of two pixels** in something periodic, not a missing paint. The next probe is a painter that
 derives a repeating pattern's phase from the loop's start coordinate -- which a clip changes.
+
+### Closed: the last disagreement was the oracle, not the painter
+
+The residue was a rounded-corner staircase plus a 3D frame border whose left end had moved a few px.
+That is `draw_window` recomputing the drawn height from the wall clock on every compose
+(`wm_window_render_h`) while a window is inside its open/close animation: two composes of one state
+cannot agree, and the corner arc and border end move with the height.
+
+The verifier now refuses a verdict while a window animates -- and says how many frames it refused, so a
+guard cannot silently swallow the whole oracle. Measured: **1 refused of 149**.
+
+With that, four pinned positions (`250,120`, `100,300`, `0,0`, `-40,-55`; `WUBU_MOVE_PROBE` driving
+>=50 moves each) report **esc=0** and **inside-mismatch 0**, and the scissored repaint measures
+**8.98 ms against 9.47 ms** for the full redraw with the oracle off.
+
+Region repaint is therefore **on by default**. `WUBU_REGION_REPAINT=0` forces the full redraw back. The
+scissor itself stays gated by `test_vbe_clip` (6/6, both directions, mutation-proven).
