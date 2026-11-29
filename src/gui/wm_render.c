@@ -207,21 +207,10 @@ bool wm_window_rect(int window_id, int *x, int *y, int *w, int *h) {
     return false;
 }
 
-/* Painting a frame must not advance the world. It does, historically: the compositor owns the
- * animation clocks (bonzi, rim, slime, close, osd). That is invisible until something composes a
- * frame TWICE to compare -- the second compose is one tick ahead, and the oracle then reports a
- * one-pixel shift as a rendering defect (measured: dy=+1 fits best, shadow tint #182130 vs grey
- * #242424). Freeze the clocks for measurement; the real fix -- tick in the loop, not in the painter
- * -- is SLERM-2048. */
-static bool g_render_frozen;
-void wm_render_set_frozen(bool on) { g_render_frozen = on; }
-bool wm_render_frozen(void)        { return g_render_frozen; }
-
 /* The world's clocks live in the LOOP, not in the painter: composing a frame must mutate nothing,
  * so that a still frame is still (screenshot, thumbnail, print, verifier). wm_tick() is called once
  * per frame from desktop_tick(); wm_render() only reads the state it finds. */
 void wm_tick(void) {
-    if (g_render_frozen) return;
     wubu_bonzi_tick(16);   /* the desktop companion's animation clock (~60 Hz) */
     wm_rim_tick();         /* the focused window's rim islands (no-op without islands) */
     wm_slime_tick();       /* the screen-edge slime seam (no-op without blobs) */

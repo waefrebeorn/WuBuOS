@@ -201,12 +201,6 @@ void wm_get_mouse(int *x, int *y);
 
 void wm_render(uint32_t *fb, int fb_w, int fb_h);
 
-/* Measurement only: a compose must not advance the animation clocks, or comparing two consecutive
- * composes of the same state shows a one-tick shift that is not a renderer defect. */
-void wm_tick(void);
-
-void wm_render_set_frozen(bool on);
-bool wm_render_frozen(void);
 
 /* Redraw a single window over an already-composed frame (window-scoped damage). False when the
  * window is not on screen: the caller must then redraw the whole scene. */

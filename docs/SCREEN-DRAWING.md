@@ -304,3 +304,19 @@ Cadence is unchanged, and that is measured, not assumed: with `WUBU_MOVE_PROBE=1
 
 Still inside the painter: `wubu_osd_tick()`, which is order-coupled to the OSD render beside it. That is
 what keeps SLERM-2048 open.
+
+### What removing the clocks from the painter bought the oracle
+
+Measured, same binary, pinned positions:
+
+- `WUBU_WINDOW_AT=100,300` -- **0** mismatches, 0 escapes (was 2);
+- `WUBU_WINDOW_AT=250,120` -- **1** mismatch, still the window-top shadow band 1 px off
+  (`dy=+1` best, 2.33 vs 4.80 at `dy=0`; colours `#182231` repaint, `#242424` full).
+
+And the shadow is still not the culprit, which is now known more sharply than before:
+`WUBU_NO_SHADOW=1` makes it **worse** (3 mismatches at both positions) -- the shadow was masking the
+difference, not causing it.
+
+The measurement freeze (`wm_render_set_frozen`) is deleted. With the clocks out of the painter it changed
+nothing (1-2 with, 1-2 without), and a switch that switches nothing is dead weight in a tree that already
+has too many.

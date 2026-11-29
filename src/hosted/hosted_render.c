@@ -51,9 +51,7 @@ void hosted_render_desktop(hosted_state_t *state) {
         startmenu_render(NULL, state->width, state->height);
     }
     long long t2 = render_probe ? render_now_ns() : 0;
-    /* desktop_tick() advances simulation (clock, animations, notifications). A verification compose
-     * must not: the second compose of the same frame would see the next tick. */
-    if (!wm_render_frozen()) desktop_tick();
+    desktop_tick();
     if (render_probe) {
         acc[0] += t1 - t0; acc[1] += t2 - t1; acc[2] += render_now_ns() - t2;
         if (++nacc >= 120) {

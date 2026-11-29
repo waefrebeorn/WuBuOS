@@ -128,11 +128,11 @@ void hosted_verify_region_inside(uint32_t *target, int tw, int th, const int rec
     memcpy(inside_scratch, base, (size_t)tw * (size_t)th * 4u);
     wm_render_set_cursor_draw(false);
     wm_render_set_buddy_draw(false);
-    bool was_frozen = wm_render_frozen();
-    wm_render_set_frozen(true);      /* the reference must see the SAME moment, not the next tick */
+    /* No freeze: the clocks are out of the painter now (wm_tick), and gating them made no measurable
+     * difference to this oracle (1-2 disagreements either way), so a switch that switches nothing was
+     * removed rather than carried. */
     vbe_set_render_target(inside_scratch, tw, th);
     render_scene(ctx);
-    wm_render_set_frozen(was_frozen);
     vbe_set_render_target(target, tw, th);
     int x0 = rect[0] < 0 ? 0 : rect[0];
     int y0 = rect[1] < 0 ? 0 : rect[1];
