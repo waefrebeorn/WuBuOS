@@ -217,16 +217,18 @@ static bool g_render_frozen;
 void wm_render_set_frozen(bool on) { g_render_frozen = on; }
 bool wm_render_frozen(void)        { return g_render_frozen; }
 
+/* The world's clocks live in the LOOP, not in the painter: composing a frame must mutate nothing,
+ * so that a still frame is still (screenshot, thumbnail, print, verifier). wm_tick() is called once
+ * per frame from desktop_tick(); wm_render() only reads the state it finds. */
+void wm_tick(void) {
+    if (g_render_frozen) return;
+    wubu_bonzi_tick(16);   /* the desktop companion's animation clock (~60 Hz) */
+    wm_rim_tick();         /* the focused window's rim islands (no-op without islands) */
+    wm_slime_tick();       /* the screen-edge slime seam (no-op without blobs) */
+}
+
 void wm_render(uint32_t *fb, int fb_w, int fb_h) {
     long long s0 = wm_stage_on() ? wm_stage_now() : 0;
-    if (!g_render_frozen) {
-        /* Advance the desktop companion animation clock (~60 Hz). */
-        wubu_bonzi_tick(16);
-        /* Advance the focused window's rim islands (no-op when there are none). */
-        wm_rim_tick();
-        /* Advance the screen-edge slime seam (no-op when there are no blobs). */
-        wm_slime_tick();
-    }
 
     /* The bar is always revealed (Windows 11 parity).  The auto-hide this
      * replaces slid the bar off-screen whenever the pointer left the bottom

@@ -322,6 +322,7 @@ void desktop_render(uint32_t *fb, int fb_w, int fb_h) {
 /* -- Tick ------------------------------------------------------- */
 
 void desktop_tick(void) {
+    wm_tick();   /* the world's animation clocks: once per frame, out of the painter */
     tick();
 
     /* Process daemon events */

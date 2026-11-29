@@ -101,6 +101,12 @@ int  wubu_bonzi_h(void);
  * milliseconds since the last call. */
 void wubu_bonzi_tick(int dt_ms);
 
+/* The companion's animation clock, in ms since start. It exists so the property "a compose must not
+ * advance the world" can be OBSERVED: the clock moves on every tick and on nothing else, so a test can
+ * snapshot it around a compose. Without a getter the state is invisible and every gate written for
+ * this property was vacuous (positions never move -- the animation lives in sprite frames). */
+int  wubu_bonzi_clock_ms(void);
+
 /* Draw the mascot over the desktop. Called by wm_render AFTER the
  * window loop and BEFORE the taskbar, like the a11y cluster. */
 void wubu_bonzi_draw(uint32_t *fb, int fb_w, int fb_h);

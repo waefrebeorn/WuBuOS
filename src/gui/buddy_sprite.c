@@ -432,6 +432,8 @@ void wubu_bonzi_mood(int state) {
 
 #define BUDDY_IDLE_AFTER_MS 6000
 
+int wubu_bonzi_clock_ms(void) { return (int)g_clock_ms; }
+
 void wubu_bonzi_tick(int dt_ms) {
     g_clock_ms += dt_ms;
     if (g_clock_ms > 1000000) g_clock_ms %= 1000000;

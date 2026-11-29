@@ -5,6 +5,7 @@
  * cached getenv when off.
  */
 #include "hosted_stats.h"
+#include "../../gui/buddy_sprite.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,11 +52,15 @@ void hosted_perf_frame_tick(void) {
 void hosted_stats_frame(long frame_count, const hosted_frame_stats_t *s, const WmFrameNeed *need) {
     if (!getenv("WUBU_FRAME_STATS") || (frame_count % 150) != 0) return;
     fprintf(stderr, "[frame] drawn=%ld reused=%ld cursor=%ld scoped=%ld (%.2fms each) region=%ld esc=%ld bad=%ld need{in=%ld cursor=%d buddy=%d "
-            "overlay=%d osd=%d saver=%d wanim=%d}\n",
+            "overlay=%d osd=%d saver=%d wanim=%d} clock=%dms\n",
             s->drawn, s->reused, s->cursor, s->scoped,
             s->scoped ? (double)s->scoped_ns / 1e6 / (double)s->scoped : 0.0,
             s->region, s->escaped, s->bad, s->since_input,
             (int)need->cursor_moving, (int)need->buddy_animating,
             (int)need->overlay_open, (int)need->osd_active,
-            (int)need->screensaver_active, (int)need->window_animating);
+            (int)need->screensaver_active, (int)need->window_animating,
+            /* The companion's animation clock must ADVANCE frame over frame: the ticks moved out of
+             * the painter into wm_tick()/desktop_tick(), and a frozen clock here would mean the
+             * extraction dropped the animation instead of relocating it. */
+            wubu_bonzi_clock_ms());
 }

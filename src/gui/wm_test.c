@@ -2984,6 +2984,23 @@ static void test_file_type_glyphs_differ(void) {
     PASS();
 }
 
+/* A compose must MUTATE nothing. Three earlier gates for this were vacuous -- pixels agree because the
+ * ticks are wall-clock based, rim islands sit still until dragged, and the companion's x/y never move.
+ * The clock is the observable that provably moves on a tick and on nothing else. */
+static void test_compose_does_not_tick(void) {
+    TEST("control: a tick moves the companion clock (so the check below can fail)");
+    vbe_init(800, 600);
+    wm_init(800, 600);
+    int c0 = wubu_bonzi_clock_ms();
+    wubu_bonzi_tick(16);
+    CHECK(wubu_bonzi_clock_ms() != c0, "an explicit tick advanced the clock");
+
+    TEST("composing a frame does not advance the companion clock");
+    int c1 = wubu_bonzi_clock_ms();
+    wm_render(NULL, 800, 600);
+    CHECK(wubu_bonzi_clock_ms() == c1, "a compose left the animation clock alone");
+}
+
 int main(void) {
     /* BEFORE any taskbar call: this suite must never read or write the user's dock file. */
     setenv("WUBU_TASKBAR_CONF", "/tmp/wubu-test-taskbar.conf", 1);
@@ -3085,6 +3102,7 @@ int main(void) {
     test_taskbar_indicator();
     test_taskbar_autohide();
     test_modern_taskbar();
+    test_compose_does_not_tick();
 
     printf("\n========================================================\n");
     printf("  Results: %d/%d passed, %d failed\n", g_pass, g_total, g_fail);

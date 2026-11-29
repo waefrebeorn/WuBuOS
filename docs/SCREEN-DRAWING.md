@@ -290,3 +290,17 @@ The property that is actually wrong is not "same pixels twice" (a pure renderer 
 and reading it twice at different times must give different frames). It is **"a compose mutates
 nothing"** -- so the gate has to diff the animation state itself before and after a compose, not the
 pixels.
+
+### The clocks moved out of the painter
+
+`wm_render()` no longer advances anything: the bonzi, rim and slime clocks live in `wm_tick()`, called once
+per frame from `desktop_tick()`. The gate is in `test_wm` and is two-sided -- the control proves the clock
+moves when ticked, so the real check ("a compose leaves it alone") can fail; mutation-proven by putting
+`wubu_bonzi_tick(16)` back at the top of `wm_render()` (fails) and removing it again (passes).
+
+Cadence is unchanged, and that is measured, not assumed: with `WUBU_MOVE_PROBE=1` the frame line reports
+`clock=2400ms` at `drawn=150` -- exactly 16 ms per composed frame. The observable is
+`wubu_bonzi_clock_ms()`, added because three earlier gates were vacuous for want of one (see above).
+
+Still inside the painter: `wubu_osd_tick()`, which is order-coupled to the OSD render beside it. That is
+what keeps SLERM-2048 open.
