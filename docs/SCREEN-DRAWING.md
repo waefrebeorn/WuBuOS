@@ -372,3 +372,23 @@ With that, four pinned positions (`250,120`, `100,300`, `0,0`, `-40,-55`; `WUBU_
 
 Region repaint is therefore **on by default**. `WUBU_REGION_REPAINT=0` forces the full redraw back. The
 scissor itself stays gated by `test_vbe_clip` (6/6, both directions, mutation-proven).
+
+### The clock-read gate worked; the fix did not
+
+The painter still reads the wall clock in one place: `draw_window` asks `wm_window_render_h()` for the
+open/close animation height. That is the same class of defect as the ticks, so it got the same treatment:
+a gate first.
+
+The invariant is countable, which is why the gate is real: `wm_clock_ms()` counts its own reads, and the
+test asserts **compose: zero reads, tick: more**. It went red for the right reason (control passed, the
+compose check failed), then the fix cached the drawn height once per frame in `wm_tick()` as `paint_h`.
+The gate went green and was mutation-proven -- re-inserting `wm_window_render_h()` in `draw_window` fails
+it again.
+
+Then the incremental-repaint oracle reported **one mismatch at all four pinned positions** (2037 px at
+`250,120` over `248,838..1265,866`; 1782 px at `-40,-55`) on a tree that otherwise reports **zero**.
+
+An unexplained regression on the metric just closed is not shippable. The field, the tick cache, the gate
+and the counter were all reverted, and the tree re-measured back to `mism=0 esc=0 skip=1`. The next probe
+is an instrument, not a guess: print `paint_h` at the repaint and at the reference inside one frame --
+for the 2037 px band to make sense the two must differ by exactly one tick's worth of animation.
