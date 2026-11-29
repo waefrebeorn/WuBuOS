@@ -279,3 +279,14 @@ tint `#182130` against grey `#242424`).
 per 10 s run instead of every frame), but it is a clamp, not the fix: other compose paths still
 consume one-shot state. **SLERM-2048** owns the real change -- tick in the loop, not in the painter --
 with a gate that composes the same state twice and demands byte-identical frames.
+
+### The gate I wrote for this could not fail
+
+"Compose twice, demand byte-identical frames" PASSES on the unfixed tree -- at 256x256, at 1024x768, and
+with a window mid-close. The ticks are wall-clock based, so two composes inside the same millisecond
+produce the same pixels; the harness never spans a tick. It was reverted instead of shipped green.
+
+The property that is actually wrong is not "same pixels twice" (a pure renderer still reads the clock,
+and reading it twice at different times must give different frames). It is **"a compose mutates
+nothing"** -- so the gate has to diff the animation state itself before and after a compose, not the
+pixels.
