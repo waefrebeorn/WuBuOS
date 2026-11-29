@@ -131,13 +131,79 @@ void hosted_verify_region_inside(uint32_t *target, int tw, int th, const int rec
     /* No freeze: the clocks are out of the painter now (wm_tick), and gating them made no measurable
      * difference to this oracle (1-2 disagreements either way), so a switch that switches nothing was
      * removed rather than carried. */
-    vbe_set_render_target(inside_scratch, tw, th);
-    render_scene(ctx);
+    /* Compose TWICE: the first compose warms lazily-built state (measured: two composes of the same
+     * state disagree over a thin rounded outline at the window perimeter, 2472-4282 px), so the first
+     * one is not a reproducible reference and must not be treated as one. Only the settle compose is
+     * compared. */
+    for (int pass = 0; pass < 2; pass++) {
+        memcpy(inside_scratch, base, (size_t)tw * (size_t)th * 4u);
+        vbe_set_render_target(inside_scratch, tw, th);
+        render_scene(ctx);
+    }
+    /* DIAGNOSTIC (WUBU_VERIFY_DRIFT=1): compose the SAME state a second time and diff the two
+     * references. Compose-vs-compose drift cannot be blamed on the repaint, so a non-zero drift proves
+     * that "the repaint disagrees with a full compose" is partly the oracle measuring its own moving
+     * state. */
+    long drift = -1, dbx0 = 0, dby0 = 0, dbx1 = 0, dby1 = 0;
+    static uint32_t *ref2;
+    if (getenv("WUBU_VERIFY_DRIFT")) {
+        if (!ref2) ref2 = malloc((size_t)tw * (size_t)th * 4u);
+        if (ref2) {
+            memcpy(ref2, base, (size_t)tw * (size_t)th * 4u);
+            vbe_set_render_target(ref2, tw, th);
+            render_scene(ctx);
+            drift = 0;
+            dbx0 = tw; dby0 = th; dbx1 = -1; dby1 = -1;
+            for (int y = 0; y < th; y++)
+                for (int x = 0; x < tw; x++) {
+                    size_t o = (size_t)y * (size_t)tw + (size_t)x;
+                    if (ref2[o] != inside_scratch[o]) {
+                        drift++;
+                        if (x < dbx0) dbx0 = x;
+                        if (y < dby0) dby0 = y;
+                        if (x > dbx1) dbx1 = x;
+                        if (y > dby1) dby1 = y;
+                    }
+                }
+        }
+    }
     vbe_set_render_target(target, tw, th);
     int x0 = rect[0] < 0 ? 0 : rect[0];
     int y0 = rect[1] < 0 ? 0 : rect[1];
     int x1 = rect[0] + rect[2]; if (x1 > tw) x1 = tw;
     int y1 = rect[1] + rect[3]; if (y1 > th) y1 = th;
+    if (drift > 0) {
+        fprintf(stderr, "[verify] compose-vs-compose drift: %ld px -> bbox %d,%d..%d,%d\n",
+                drift, dbx0, dby0, dbx1, dby1);
+        const char *dp = getenv("WUBU_VERIFY_DUMP_DRIFT");
+        if (dp) {
+            static int dumped;
+            if (!dumped) {
+                dumped = 1;
+                char name[512];
+                snprintf(name, sizeof name, "%s-1.ppm", dp);
+                FILE *f1 = fopen(name, "wb");
+                if (f1) {
+                    fprintf(f1, "P6\n%d %d\n255\n", tw, th);
+                    for (int y = 0; y < th; y++) for (int x = 0; x < tw; x++) {
+                        uint32_t c = inside_scratch[(size_t)y * (size_t)tw + (size_t)x];
+                        fputc((int)((c >> 16) & 0xFF), f1); fputc((int)((c >> 8) & 0xFF), f1); fputc((int)(c & 0xFF), f1);
+                    }
+                    fclose(f1);
+                }
+                snprintf(name, sizeof name, "%s-2.ppm", dp);
+                FILE *f2 = fopen(name, "wb");
+                if (f2) {
+                    fprintf(f2, "P6\n%d %d\n255\n", tw, th);
+                    for (int y = 0; y < th; y++) for (int x = 0; x < tw; x++) {
+                        uint32_t c = ref2[(size_t)y * (size_t)tw + (size_t)x];
+                        fputc((int)((c >> 16) & 0xFF), f2); fputc((int)((c >> 8) & 0xFF), f2); fputc((int)(c & 0xFF), f2);
+                    }
+                    fclose(f2);
+                }
+            }
+        }
+    }
     long bad = 0;
     int bx0 = tw, by0 = th, bx1 = -1, by1 = -1;
     for (int y = y0; y < y1; y++)

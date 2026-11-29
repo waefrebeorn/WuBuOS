@@ -320,3 +320,21 @@ difference, not causing it.
 The measurement freeze (`wm_render_set_frozen`) is deleted. With the clocks out of the painter it changed
 nothing (1-2 with, 1-2 without), and a switch that switches nothing is dead weight in a tree that already
 has too many.
+
+### The last mutator in the painter was the OSD fade
+
+`wubu_osd_tick()` sat inside `wm_render()` next to its own render call. Deleting it from there took the
+oracle to **zero mismatches and zero compose-vs-compose drift** at `WUBU_WINDOW_AT=250,120` -- the
+position that had failed every run. It now ticks in `wm_tick()` with the other clocks, once per frame
+just after the paint.
+
+### How the residue was split (WUBU_VERIFY_DRIFT)
+
+Two composes of one state compared against each other cannot be blamed on the repaint, so the drift
+count says which of two different defects you are looking at. Four pinned positions, 16 s each:
+
+- `250,120` -- 0 mismatches, 0 escapes, **0 drift**;
+- `100,300`, `0,0` -- 1 mismatch, **drift present**: state still mutates between composes;
+- `-40,-55` -- 1 mismatch, **drift 0**: the repaint itself disagrees.
+
+That is two defects named instead of one blurred number. `esc=0` holds at all four positions.

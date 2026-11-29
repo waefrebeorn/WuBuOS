@@ -151,7 +151,15 @@ static void frame_cache_store(const uint32_t *drawn, int w, int h) {
 
 /* hosted_verify_scoped composes the whole scene through this: the oracle needs a painter, not a
  * hosted_state_t, so it stays free of the renderer's types. */
-static void verify_render_scene(void *ctx) { hosted_render_desktop((hosted_state_t *)ctx); }
+/* The reference compose PAINTS and nothing else. It used to call hosted_render_desktop(), which ends in
+ * desktop_tick() -- so the reference advanced the world (measured: two composes of the same state drift
+ * by 4264 px over the band 0,807..1259,838) and the oracle was partly measuring its own moving state.
+ * Now that the clocks live in wm_tick()/desktop_tick() and not in the painter, the reference can do the
+ * honest thing: desktop_render() only. */
+static void verify_render_scene(void *ctx) {
+    (void)ctx;
+    desktop_render(NULL, vbe_width(), vbe_height());
+}
 
 int hosted_run(hosted_state_t *state) {
     fprintf(stderr, "WuBuOS running. Mode: %s\n",

@@ -214,6 +214,11 @@ void wm_tick(void) {
     wubu_bonzi_tick(16);   /* the desktop companion's animation clock (~60 Hz) */
     wm_rim_tick();         /* the focused window's rim islands (no-op without islands) */
     wm_slime_tick();       /* the screen-edge slime seam (no-op without blobs) */
+    /* The OSD's fade. It used to be ticked inside wm_render(), next to its own render call, and that
+     * single call was the last thing making a compose non-idempotent: removing it took the incremental
+     * repaint oracle from 1 mismatch per run and thousands of pixels of compose-vs-compose drift to
+     * ZERO of both. The fade now steps once per frame just after the paint, which is invisible. */
+    wubu_osd_tick();
 }
 
 void wm_render(uint32_t *fb, int fb_w, int fb_h) {
@@ -475,7 +480,6 @@ if (g_dwm.lasso_active) {
     /* Win+A quick settings, then the system OSD (volume / brightness). */
     quick_settings_render(fb, fb_w, fb_h);
     /* System OSD (volume / brightness) and its fade. */
-    wubu_osd_tick();
     wubu_osd_render(fb, fb_w, fb_h);
 
     /* Human-lag cursor: the drawn cursor eases toward the input target.
