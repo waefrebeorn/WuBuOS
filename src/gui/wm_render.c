@@ -211,6 +211,15 @@ bool wm_window_rect(int window_id, int *x, int *y, int *w, int *h) {
  * so that a still frame is still (screenshot, thumbnail, print, verifier). wm_tick() is called once
  * per frame from desktop_tick(); wm_render() only reads the state it finds. */
 void wm_tick(void) {
+    /* The cursor's human-lag ease. Input LOGIC uses g_dwm.mouse_x/y so clicks land exactly where
+     * intended; this only moves what is DRAWN. 0.65/frame: fast enough to read as the pointer, not as
+     * a trailing ghost (0.30 took ~230 ms to converge, which the user experienced as a laggy mouse). */
+    g_dwm.cursor_x += (int)((g_dwm.mouse_x - g_dwm.cursor_x) * 0.65f);
+    g_dwm.cursor_y += (int)((g_dwm.mouse_y - g_dwm.cursor_y) * 0.65f);
+    if (g_dwm.cursor_x == 0 && g_dwm.cursor_y == 0) {
+        g_dwm.cursor_x = g_dwm.mouse_x;
+        g_dwm.cursor_y = g_dwm.mouse_y;
+    }
     wubu_bonzi_tick(16);   /* the desktop companion's animation clock (~60 Hz) */
     wm_rim_tick();         /* the focused window's rim islands (no-op without islands) */
     wm_slime_tick();       /* the screen-edge slime seam (no-op without blobs) */
@@ -487,12 +496,9 @@ if (g_dwm.lasso_active) {
      * intended.  The ease must be fast enough to read as the pointer, not
      * as a trailing ghost: 0.30/frame at 30fps took ~7 frames (~230ms) to
      * converge, which the user experienced as a laggy mouse. */
-    g_dwm.cursor_x += (int)((g_dwm.mouse_x - g_dwm.cursor_x) * 0.65f);
-    g_dwm.cursor_y += (int)((g_dwm.mouse_y - g_dwm.cursor_y) * 0.65f);
-    if (g_dwm.cursor_x == 0 && g_dwm.cursor_y == 0) {
-        g_dwm.cursor_x = g_dwm.mouse_x;
-        g_dwm.cursor_y = g_dwm.mouse_y;
-    }
+    /* The ease itself is in wm_tick(): easing here meant composing a frame MOVED the cursor, so two
+     * composes of one state disagreed wherever the cursor is, and every re-compose (screenshot,
+     * thumbnail, incremental verifier) saw a different pointer. */
     if (g_draw_cursor) vbe_draw_cursor(g_dwm.cursor_x, g_dwm.cursor_y);
 
     /* Surface effects, from /n/effect.  A program writes "tint 50 ff0000" to

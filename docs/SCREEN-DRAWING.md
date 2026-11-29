@@ -408,3 +408,17 @@ So the next step is not the painter. It is to make the reference identical **by 
 it from a snapshot of the frame state the repaint used, instead of re-reading live WM state. Only then is
 a per-frame height cache testable rather than flaky, and only then can "a compose reads the clock zero
 times" be held as an invariant instead of a coin flip.
+
+### The cursor was the last thing the painter moved
+
+`g_dwm.cursor_x/y` were eased toward the input target **inside `wm_render()`**, so composing a frame moved
+the pointer. Any second compose of the same state therefore drew a different cursor -- screenshots,
+thumbnails and the incremental verifier all compose again.
+
+The ease now runs in `wm_tick()`, gated two-sided: *control: a tick eases the cursor toward the input
+target*, *check: a compose leaves it where it was*. Mutation-proven by putting the ease back in the
+painter (the check fails, the control still passes) and restoring it (`test_wm` 84/89, 0 failed). The gate
+involves no wall clock -- the ease is a fixed fraction per frame -- so it cannot go vacuous the way a
+"two composes within one millisecond agree" test did.
+
+Measured after the move: oracle `mism=0 esc=0` at `250,120` and `-40,-55`; desktop `8.63 ms` (was 8.98).

@@ -3001,6 +3001,30 @@ static void test_compose_does_not_tick(void) {
     CHECK(wubu_bonzi_clock_ms() == c1, "a compose left the animation clock alone");
 }
 
+/* SLERM-2048: the painter must not move the world. The cursor is eased toward the input target, and
+ * that ease used to live in wm_render(), so composing a frame moved the cursor. Two composes of one
+ * state then disagreed wherever the cursor is -- and a screenshot, a thumbnail or the incremental
+ * verifier all compose again.
+ *
+ * Two-sided on purpose: the control proves a tick DOES ease (so the check can fail), the check proves a
+ * compose does not. No wall clock involved: the ease is a fixed fraction per frame. */
+static void test_compose_does_not_ease_cursor(void) {
+    TEST("a compose does not move the cursor (a tick does)");
+    vbe_init(800, 600);
+    wm_init(800, 600);
+    g_dwm.mouse_x = 500; g_dwm.mouse_y = 500;
+
+    g_dwm.cursor_x = 10; g_dwm.cursor_y = 10;
+    wm_tick();
+    CHECK(g_dwm.cursor_x > 10 || g_dwm.cursor_y > 10,
+          "control: a tick eases the cursor toward the input target");
+
+    g_dwm.cursor_x = 10; g_dwm.cursor_y = 10;
+    wm_render(NULL, 800, 600);
+    CHECK(g_dwm.cursor_x == 10 && g_dwm.cursor_y == 10,
+          "a compose left the cursor where it was (paint must not move the world)");
+}
+
 int main(void) {
     /* BEFORE any taskbar call: this suite must never read or write the user's dock file. */
     setenv("WUBU_TASKBAR_CONF", "/tmp/wubu-test-taskbar.conf", 1);
@@ -3102,6 +3126,7 @@ int main(void) {
     test_taskbar_indicator();
     test_taskbar_autohide();
     test_modern_taskbar();
+    test_compose_does_not_ease_cursor();
     test_compose_does_not_tick();
 
     printf("\n========================================================\n");
