@@ -19,7 +19,8 @@
 static long g_region_escaped;
 static long g_scoped_mismatches;
 static bool g_verify_dumped;
-static uint32_t *g_region_before;   /* pre-repaint snapshot, verify mode only */
+static uint32_t *g_region_before;
+   /* pre-repaint snapshot, verify mode only */
 
 static bool verify_on(void) { return getenv("WUBU_INCREMENTAL_VERIFY") != NULL; }
 

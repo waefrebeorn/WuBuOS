@@ -338,3 +338,20 @@ count says which of two different defects you are looking at. Four pinned positi
 - `-40,-55` -- 1 mismatch, **drift 0**: the repaint itself disagrees.
 
 That is two defects named instead of one blurred number. `esc=0` holds at all four positions.
+
+### A hypothesis that its own instrument killed
+
+The residue looked like the companion -- an animated save-under layer, which the escape oracle already
+excludes. So the inside oracle was taught to skip that rect **and to say how many pixels it skipped**.
+Every run printed `buddy layer skipped: 0 px`: no such layer exists in the hosted paint path, so the
+exclusion was dead code and was removed rather than left as decoration.
+
+What the residue actually is, measured at two positions, both at the **bottom** of the window:
+
+- `-40,-55`: bbox `40,684..935,694`, 1806 px, an 11 px bar with rounded ends clustering at x 12-17 and
+  902-907;
+- `100,300`: bbox `18,809..1117,996`, 2231 px, 187 px tall, the window's bottom strip.
+
+The colours alternate `0x242424` / `0x3a3a3a` between adjacent columns, so this is a **horizontal phase
+difference of two pixels** in something periodic, not a missing paint. The next probe is a painter that
+derives a repeating pattern's phase from the loop's start coordinate -- which a clip changes.
