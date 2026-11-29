@@ -207,14 +207,26 @@ bool wm_window_rect(int window_id, int *x, int *y, int *w, int *h) {
     return false;
 }
 
+/* Painting a frame must not advance the world. It does, historically: the compositor owns the
+ * animation clocks (bonzi, rim, slime, close, osd). That is invisible until something composes a
+ * frame TWICE to compare -- the second compose is one tick ahead, and the oracle then reports a
+ * one-pixel shift as a rendering defect (measured: dy=+1 fits best, shadow tint #182130 vs grey
+ * #242424). Freeze the clocks for measurement; the real fix -- tick in the loop, not in the painter
+ * -- is SLERM-2048. */
+static bool g_render_frozen;
+void wm_render_set_frozen(bool on) { g_render_frozen = on; }
+bool wm_render_frozen(void)        { return g_render_frozen; }
+
 void wm_render(uint32_t *fb, int fb_w, int fb_h) {
     long long s0 = wm_stage_on() ? wm_stage_now() : 0;
-    /* Advance the desktop companion animation clock (~60 Hz). */
-    wubu_bonzi_tick(16);
-    /* Advance the focused window's rim islands (no-op when there are none). */
-    wm_rim_tick();
-    /* Advance the screen-edge slime seam (no-op when there are no blobs). */
-    wm_slime_tick();
+    if (!g_render_frozen) {
+        /* Advance the desktop companion animation clock (~60 Hz). */
+        wubu_bonzi_tick(16);
+        /* Advance the focused window's rim islands (no-op when there are none). */
+        wm_rim_tick();
+        /* Advance the screen-edge slime seam (no-op when there are no blobs). */
+        wm_slime_tick();
+    }
 
     /* The bar is always revealed (Windows 11 parity).  The auto-hide this
      * replaces slid the bar off-screen whenever the pointer left the bottom

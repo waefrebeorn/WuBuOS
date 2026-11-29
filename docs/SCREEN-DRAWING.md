@@ -262,3 +262,20 @@ Residual after the fix, characterise it before touching renderer code:
 
 Reproduce exactly with `WUBU_WINDOW_AT=250,120` (deterministic placement) plus the two oracles. That
 is the next thread to pull, and it is a one-pixel thread -- still the reason the path is opt-in.
+
+## A compose is not idempotent, and that matters beyond the oracle
+
+Two consecutive composes of the same desktop do not produce the same pixels, because `wm_render()`
+advances the world: `wubu_bonzi_tick(16)`, `wm_rim_tick()`, `wm_slime_tick()`, `wm_close_tick()`,
+`wubu_osd_tick()`, and `hosted_render_desktop()` calls `desktop_tick()`. Paint and simulation are the
+same call.
+
+Every consumer that needs a STILL frame -- the verifier, a screenshot, a thumbnail, a print -- gets a
+moving one. The oracle proved it the hard way: it reported a one-pixel shift as a rendering defect
+(correlation `dy=+1` fits best, 1.54 mean difference against 3.93 at `dy=0`, band colour the shadow
+tint `#182130` against grey `#242424`).
+
+`wm_render_set_frozen(true)` gates those ticks for measurement and cut the disagreement (0-2 frames
+per 10 s run instead of every frame), but it is a clamp, not the fix: other compose paths still
+consume one-shot state. **SLERM-2048** owns the real change -- tick in the loop, not in the painter --
+with a gate that composes the same state twice and demands byte-identical frames.

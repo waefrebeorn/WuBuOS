@@ -128,8 +128,11 @@ void hosted_verify_region_inside(uint32_t *target, int tw, int th, const int rec
     memcpy(inside_scratch, base, (size_t)tw * (size_t)th * 4u);
     wm_render_set_cursor_draw(false);
     wm_render_set_buddy_draw(false);
+    bool was_frozen = wm_render_frozen();
+    wm_render_set_frozen(true);      /* the reference must see the SAME moment, not the next tick */
     vbe_set_render_target(inside_scratch, tw, th);
     render_scene(ctx);
+    wm_render_set_frozen(was_frozen);
     vbe_set_render_target(target, tw, th);
     int x0 = rect[0] < 0 ? 0 : rect[0];
     int y0 = rect[1] < 0 ? 0 : rect[1];
@@ -153,6 +156,35 @@ void hosted_verify_region_inside(uint32_t *target, int tw, int th, const int rec
         fprintf(stderr, "[verify] damage rect %d,%d %dx%d differs from a full compose: %ld px"
                 " -> bbox %d,%d..%d,%d\n", rect[0], rect[1], rect[2], rect[3], bad,
                 bx0, by0, bx1, by1);
+        /* Dump the two crops so the difference can be SEEN, not inferred: $WUBU_VERIFY_DUMP_PAIR=prefix
+         * writes <prefix>-repaint.ppm and <prefix>-full.ppm, both cropped to the bbox plus a margin. */
+        {
+            const char *pair = getenv("WUBU_VERIFY_DUMP_PAIR");
+            static int paired;
+            if (pair && !paired) {
+                paired = 1;
+                int mg = 12;
+                int px0 = bx0 - mg < 0 ? 0 : bx0 - mg, py0 = by0 - mg < 0 ? 0 : by0 - mg;
+                int px1 = bx1 + mg >= tw ? tw : bx1 + mg, py1 = by1 + mg >= th ? th : by1 + mg;
+                const uint32_t *srcs[2] = { target, inside_scratch };
+                const char *sufs[2] = { "-repaint.ppm", "-full.ppm" };
+                for (int k = 0; k < 2; k++) {
+                    char name[512];
+                    snprintf(name, sizeof name, "%s%s", pair, sufs[k]);
+                    FILE *f = fopen(name, "wb");
+                    if (!f) continue;
+                    fprintf(f, "P6\n%d %d\n255\n", px1 - px0, py1 - py0);
+                    for (int y = py0; y < py1; y++)
+                        for (int x = px0; x < px1; x++) {
+                            uint32_t c = srcs[k][(size_t)y * (size_t)tw + (size_t)x];
+                            fputc((int)((c >> 16) & 0xFF), f);
+                            fputc((int)((c >> 8) & 0xFF), f);
+                            fputc((int)(c & 0xFF), f);
+                        }
+                    fclose(f);
+                }
+            }
+        }
         /* The COLOURS name the painter faster than a mask does: one number per pixel says whether
          * the missing thing is the wallpaper, the shadow (dark, translucent) or chrome. */
         int shown = 0;
