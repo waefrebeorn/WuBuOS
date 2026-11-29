@@ -392,3 +392,19 @@ An unexplained regression on the metric just closed is not shippable. The field,
 and the counter were all reverted, and the tree re-measured back to `mism=0 esc=0 skip=1`. The next probe
 is an instrument, not a guess: print `paint_h` at the repaint and at the reference inside one frame --
 for the 2037 px band to make sense the two must differ by exactly one tick's worth of animation.
+
+### The height was never the difference
+
+A stage marker (repaint vs verification reference) plus a print of the height each paint uses settled the
+question in one run: `render_h == paint_h == w->h` at **both** stages, 840 and 672 for the two windows.
+The height is identical inside a frame.
+
+The band that the per-frame cache produced (2037 then 2159 px, same shape) is therefore not a height
+defect -- and it is **intermittent**: the same patched binary reported `mism=0` on one run and `mism=1`
+on the next, same bbox shape. That intermittency is the real defect: part of the verification cycle still
+compares across a tick.
+
+So the next step is not the painter. It is to make the reference identical **by construction** -- compose
+it from a snapshot of the frame state the repaint used, instead of re-reading live WM state. Only then is
+a per-frame height cache testable rather than flaky, and only then can "a compose reads the clock zero
+times" be held as an invariant instead of a coin flip.
