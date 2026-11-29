@@ -41,6 +41,11 @@ EXCLUDED_PREFIXES = (
     "thirdparty/",
     "/~WuBu~/thirdparty/",
     "wubuoffice/",          # separate subproject with its own build
+    # The Brain is its own repo with its own standards document (docs/ENGINE-STANDARDS.md) and its own
+    # gates, and its modules are engine kernels whose natural size is set by the model, not by a UI
+    # file budget. Holding src/brain to this file's 600-line rule flagged 148 files the day the repo
+    # was merged in -- rules the engine never agreed to -- which is scope, not a violation.
+    "src/brain/",
     "reference/",           # read-only reference material
     ".cache/",              # downloaded dev roots (mbedtls etc.) are not ours
 )

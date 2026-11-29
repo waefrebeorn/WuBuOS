@@ -6,9 +6,9 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4352
+- product source modules: 4424
 - OWNED (appear in a test target recipe): 979
-- VENDORED / unproven (no test-target recipe reference): 3373
+- VENDORED / unproven (no test-target recipe reference): 3445
 
 ## OWNED modules (tested)
 
@@ -1351,6 +1351,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `ast.c`
 - `attn2_dump.c`
 - `attn2_probe.c`
+- `attn_wall.c`
 - `autocomp.c`
 - `autoindent.c`
 - `autosave.c`
@@ -1526,11 +1527,15 @@ the kernel/driver build or nowhere in the test recipes).
 - `deflate.c`
 - `delta_sparsity.c`
 - `demo_capture.c`
+- `dequant_all.c`
+- `dequant_audit.c`
 - `dequant_check.c`
 - `dequant_compare.c`
 - `dequant_iq2_xxs.c`
 - `dequant_ref.c`
+- `dequant_scan.c`
 - `dequant_verify.c`
+- `detok.c`
 - `dft.c`
 - `diag_forward.c`
 - `dialog.c`
@@ -1551,6 +1556,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `docs.c`
 - `docx_document.c`
 - `draw.c`
+- `dspark_markov.c`
 - `dump_all_dims.c`
 - `dump_all_weights.c`
 - `dump_diag.c`
@@ -1636,8 +1642,10 @@ the kernel/driver build or nowhere in the test recipes).
 - `exec_script.c`
 - `exp.c`
 - `exp_png.c`
+- `expert_probe.c`
 - `extract.c`
 - `extract_and_map.c`
+- `f16_hive_stream.c`
 - `featprobe.c`
 - `file_picker.c`
 - `final_means.c`
@@ -1706,12 +1714,18 @@ the kernel/driver build or nowhere in the test recipes).
 - `geniconv.c`
 - `get_ref_hidden.c`
 - `ggml_check.c`
+- `gguf_probe.c`
 - `gguf_reader.c`
 - `gl.c`
 - `goldplace.c`
 - `gotoline.c`
 - `gpu_blas_stub.c`
+- `gpu_call_overhead.c`
+- `gpu_iq_wall.c`
 - `gpu_matmul_check.c`
+- `gpu_q8_check.c`
+- `gpu_resident_bench.c`
+- `gpu_vs_cpu_iq.c`
 - `gradcheck_conv3.c`
 - `gradcheck_conv3_bisect.c`
 - `gradcheck_conv3_med.c`
@@ -1745,6 +1759,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `hash.c`
 - `hashmind_data.c`
 - `hashmind_model.c`
+- `head_hf16.c`
 - `heading.c`
 - `hello.c`
 - `hid.c`
@@ -1782,6 +1797,10 @@ the kernel/driver build or nowhere in the test recipes).
 - `infer_vision.c`
 - `infer_vision_text.c`
 - `inflate.c`
+- `inkling_fwd_check.c`
+- `inkling_gen.c`
+- `inkling_load.c`
+- `inkling_logits.c`
 - `inspect_iq2s.c`
 - `inspect_model.c`
 - `inspect_model_types.c`
@@ -1791,6 +1810,18 @@ the kernel/driver build or nowhere in the test recipes).
 - `interrupt_pit.c`
 - `interrupt_syscall.c`
 - `interrupt_timer.c`
+- `iq1s_ref_check.c`
+- `iq2s_ref_check.c`
+- `iq2x8_check.c`
+- `iq2xs_ref_check.c`
+- `iq2xxs_block_check.c`
+- `iq2xxs_real_check.c`
+- `iq2xxs_ref_check.c`
+- `iq3xxs_ref_check.c`
+- `iq_bench.c`
+- `iq_kernel_wall.c`
+- `iq_mlp_curve.c`
+- `iq_ref_check.c`
 - `isolate_negctl.c`
 - `isolate_probe.c`
 - `jit_audit.c`
@@ -1802,6 +1833,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `k_tan.c`
 - `keyboard.c`
 - `kv_paged_attention.c`
+- `kv_selftest.c`
 - `l1_probe.c`
 - `lang.c`
 - `lapi.c`
@@ -1906,12 +1938,14 @@ the kernel/driver build or nowhere in the test recipes).
 - `model_json.c`
 - `model_odt.c`
 - `model_rtf.c`
+- `moe_batch_price.c`
 - `moondream_cli.c`
 - `mpk_negctl.c`
 - `multicursor.c`
 - `multiteach_selftest.c`
 - `nesttab.c`
 - `note_controller.c`
+- `nvfp4_ref_check.c`
 - `ocl_gru.c`
 - `ocrcorpus.c`
 - `ocringest.c`
@@ -1943,6 +1977,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `pdfextract.c`
 - `pdfform.c`
 - `pdfsearch.c`
+- `pf_batch_probe.c`
 - `pie_nested.c`
 - `pie_onstack.c`
 - `pie_timer.c`
@@ -1957,12 +1992,21 @@ the kernel/driver build or nowhere in the test recipes).
 - `pre_out_dump.c`
 - `primary-selection-private.c`
 - `print_dialog.c`
+- `probe_coopmat_props.c`
+- `probe_drafter.c`
 - `probe_posstable.c`
 - `probe_ssm_bisect.c`
 - `profile_experts.c`
 - `prune_gguf.c`
 - `prune_gguf_experts.c`
 - `ps2.c`
+- `q2_dot_lab.c`
+- `q2_lane_probe.c`
+- `q2_ref_check.c`
+- `q2_unpack_lab.c`
+- `q4k_ref_check.c`
+- `q5k_ref_check.c`
+- `q6k_ref_check.c`
 - `qlearner.c`
 - `qr.c`
 - `quantized_dot_generic.c`
@@ -1975,6 +2019,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `read_html.c`
 - `read_rtf.c`
 - `reader.c`
+- `real_slab_probe.c`
 - `recognize.c`
 - `record_solved.c`
 - `rectangles.c`
@@ -1987,6 +2032,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `rnn.c`
 - `rnn_dx.c`
 - `rolling_hash.c`
+- `row_probe.c`
 - `rsgd.c`
 - `rtf.c`
 - `run_bos.c`
@@ -2038,6 +2084,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `stage_trace.c`
 - `standalone_hosted_shim.c`
 - `stat.c`
+- `stream_probe.c`
 - `style.c`
 - `stylebank.c`
 - `sut_configparser.c`
@@ -2254,12 +2301,14 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_disagg_prefill_decode.c`
 - `test_display.c`
 - `test_divmul.c`
+- `test_dll_f16.c`
 - `test_dn2.c`
 - `test_doc_cache.c`
 - `test_doccmd.c`
 - `test_docfmt.c`
 - `test_docfmt2.c`
 - `test_docx_cell_merge.c`
+- `test_draft_block.c`
 - `test_draw.c`
 - `test_drop.c`
 - `test_drum_machine.c`
@@ -2267,6 +2316,10 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_drum_timing.c`
 - `test_dsa.c`
 - `test_dsp_simd_timing.c`
+- `test_dspark_col.c`
+- `test_dspark_load.c`
+- `test_dspark_markov.c`
+- `test_dspark_propose.c`
 - `test_dsv4.c`
 - `test_dsv4_layer.c`
 - `test_duck.c`
@@ -2446,6 +2499,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_expression.c`
 - `test_expressions.c`
 - `test_extract.c`
+- `test_f16_group.c`
 - `test_f32_all.c`
 - `test_f32_fallback.c`
 - `test_f32_proj.c`
@@ -2503,6 +2557,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_gaad_update.c`
 - `test_gauntlet.c`
 - `test_gdn_chunk.c`
+- `test_gemm_m_probe.c`
 - `test_gemm_nt.c`
 - `test_gemma4.c`
 - `test_gemv_dispatch.c`
@@ -3125,6 +3180,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `thread_pool.c`
 - `threaded_guest.c`
 - `tile_manager.c`
+- `tlb_probe.c`
 - `toast.c`
 - `toc.c`
 - `tok_decode.c`
@@ -3136,6 +3192,9 @@ the kernel/driver build or nowhere in the test recipes).
 - `tokenizer.c`
 - `touch.c`
 - `tower_manifold.c`
+- `tq_ball_vs_tangent.c`
+- `tq_kv_softmax_probe.c`
+- `tq_vs_q8_ipprobe.c`
 - `trace_nan.c`
 - `train.c`
 - `train_backprop.c`
@@ -3156,6 +3215,10 @@ the kernel/driver build or nowhere in the test recipes).
 - `transform.c`
 - `treeview.c`
 - `ts_convert.c`
+- `turboquant_probe.c`
+- `turboquant_realvec.c`
+- `turboquant_recall.c`
+- `turboquant_scorecorr.c`
 - `txt2img_sd.c`
 - `ui.c`
 - `ui_atom.c`
@@ -3696,6 +3759,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_accept_table.c`
 - `wubu_acpi.c`
 - `wubu_acq.c`
+- `wubu_act_quant.c`
 - `wubu_active.c`
 - `wubu_actor_critic.c`
 - `wubu_adapt_len.c`
@@ -3924,11 +3988,17 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_imgenc.c`
 - `wubu_index_reuse.c`
 - `wubu_inject.c`
+- `wubu_inkling2_fullseq.c`
+- `wubu_inkling2_fwd.c`
+- `wubu_inkling2_kv.c`
+- `wubu_inkling2_load.c`
 - `wubu_inkling2_meta.c`
+- `wubu_inkling2_model.c`
 - `wubu_integrate.c`
 - `wubu_invalid_kv.c`
 - `wubu_invariant.c`
 - `wubu_iommu.c`
+- `wubu_iq_c11.c`
 - `wubu_isq_plan.c`
 - `wubu_kda.c`
 - `wubu_kereq.c`
@@ -3954,6 +4024,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_kv_fetch.c`
 - `wubu_kv_hierarchy.c`
 - `wubu_kv_lazy.c`
+- `wubu_kv_q8.c`
 - `wubu_kv_qfmt.c`
 - `wubu_kv_rollback.c`
 - `wubu_kv_runtime.c`
@@ -4242,6 +4313,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_toolreg.c`
 - `wubu_tooluse.c`
 - `wubu_torrent.c`
+- `wubu_tqvec.c`
 - `wubu_train.c`
 - `wubu_train_cli.c`
 - `wubu_traj_grpo.c`
