@@ -6,9 +6,9 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4426
+- product source modules: 4437
 - OWNED (appear in a test target recipe): 979
-- VENDORED / unproven (no test-target recipe reference): 3447
+- VENDORED / unproven (no test-target recipe reference): 3458
 
 ## OWNED modules (tested)
 
@@ -1646,7 +1646,14 @@ the kernel/driver build or nowhere in the test recipes).
 - `expert_probe.c`
 - `extract.c`
 - `extract_and_map.c`
+- `f16_1to1.c`
+- `f16_bench.c`
+- `f16_capacity.c`
+- `f16_fidelity.c`
+- `f16_gpu_ab.c`
 - `f16_hive_stream.c`
+- `f16_oracle.c`
+- `f16_vs_quant_bench.c`
 - `featprobe.c`
 - `file_picker.c`
 - `final_means.c`
@@ -1788,6 +1795,8 @@ the kernel/driver build or nowhere in the test recipes).
 - `image2doc.c`
 - `img2doc.c`
 - `imgops.c`
+- `in2_f16_export.c`
+- `in2_logits.c`
 - `infer_any.c`
 - `infer_moe.c`
 - `infer_moe_lazy.c`
@@ -1812,6 +1821,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `interrupt_syscall.c`
 - `interrupt_timer.c`
 - `iq1s_ref_check.c`
+- `iq2_gpu_ab.c`
 - `iq2s_ref_check.c`
 - `iq2x8_check.c`
 - `iq2xs_ref_check.c`
@@ -1961,6 +1971,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `odf_text.c`
 - `odttf.c`
 - `onelua.c`
+- `oracle_diff.c`
 - `os2cp.c`
 - `os2iconv.c`
 - `out_block_types.c`
@@ -2501,6 +2512,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_expression.c`
 - `test_expressions.c`
 - `test_extract.c`
+- `test_f16_encode.c`
 - `test_f16_group.c`
 - `test_f32_all.c`
 - `test_f32_fallback.c`
@@ -4136,7 +4148,6 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_neuron_cluster.c`
 - `wubu_nf4.c`
 - `wubu_ngram.c`
-- `wubu_ngram_cascade.c`
 - `wubu_ngram_map.c`
 - `wubu_ngram_pool.c`
 - `wubu_ns_pkg.c`
