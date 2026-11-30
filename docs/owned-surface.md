@@ -6,9 +6,9 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4437
+- product source modules: 4439
 - OWNED (appear in a test target recipe): 979
-- VENDORED / unproven (no test-target recipe reference): 3458
+- VENDORED / unproven (no test-target recipe reference): 3460
 
 ## OWNED modules (tested)
 
@@ -3113,6 +3113,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_wubu_mhc_mh.c`
 - `test_wubu_save.c`
 - `test_wubu_train.c`
+- `test_wubu_wall.c`
 - `test_wubu_wubu.c`
 - `test_wubuanimation.c`
 - `test_wububasic.c`
@@ -4377,6 +4378,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_vsl_gpu.c`
 - `wubu_vsl_vulkan.c`
 - `wubu_vulkan_swapchain.c`
+- `wubu_wall.c`
 - `wubu_wav.c`
 - `wubu_wdt.c`
 - `wubu_weight.c`
