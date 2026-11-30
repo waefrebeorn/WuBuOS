@@ -3250,7 +3250,11 @@ test_wemu_damage:
 	src/wemu/test_damage
 	src/wemu/test_display
 
-test_facade_audit:
+# The audit reads the built hosted binary. Without this dependency a parallel run can start the audit while another
+# target is still linking src/hosted/wubu, and nm fails on a half-written executable ("nm src/hosted/wubu failed") --
+# which is exactly the flake seen under -j24 while the same target passed when run alone.
+test_facade_audit: hosted
+	@test -x src/hosted/wubu || { echo "facade_audit: src/hosted/wubu missing after building 'hosted'"; exit 1; }
 	python3 tools/facade_audit.py --binary src/hosted/wubu
 
 # The label fitter: a deterministic metric, so the arithmetic of "shorten what does not fit" is
