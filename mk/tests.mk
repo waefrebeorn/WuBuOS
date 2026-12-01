@@ -537,7 +537,7 @@ test_release: test
 	$(MAKE) --no-print-directory test_optin_crypto
 	$(MAKE) --no-print-directory test_ed25519_fixed_timing_crossconfig_negctl
 
-test-tiers: test_disk_hygiene test_recovered test_recovered2 test_critical_runtime test_critical_kernel test_high_bridge test_high_gui test_high_bear test_medium_other test_vsl_cpm test_vsl_macclassic test_orphans
+test-tiers: test_disk_hygiene test_recovered test_recovered2 test_critical_runtime test_critical_kernel test_high_bridge test_high_gui test_high_bear test_medium_other test_vsl_cpm test_vsl_macclassic test_orphans test_brain_engine
 	@echo "every tier target was attempted"
 
 test_jit:
@@ -7097,3 +7097,11 @@ check_vendor:
 check_parity:
 	@python3 tools/parity_audit.py --json build/logs/parity.json \
 	  --baseline tools/parity_baseline.json | tail -4
+
+# The inference engine keeps its own aggregate (wubu_wall, sd_ops, own_model, f16_oracle, quant_literals, iq2s_q8).
+# Nothing in the tiers ran it: the 2413-PASS total said nothing about the engine, and those gates were only ever run by
+# hand from src/brain -- which is how a dead test target survived in there for months. A gate the tree does not reach is
+# not a gate for the tree.
+.PHONY: test_brain_engine
+test_brain_engine:
+	@$(MAKE) --no-print-directory -C src/brain test
