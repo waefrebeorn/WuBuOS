@@ -6,9 +6,9 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4439
+- product source modules: 4440
 - OWNED (appear in a test target recipe): 979
-- VENDORED / unproven (no test-target recipe reference): 3460
+- VENDORED / unproven (no test-target recipe reference): 3461
 
 ## OWNED modules (tested)
 
@@ -2946,6 +2946,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_score.c`
 - `test_screen_record.c`
 - `test_script.c`
+- `test_sd_ops_q40.c`
 - `test_seed.c`
 - `test_segments.c`
 - `test_self_cascade.c`
