@@ -6,9 +6,9 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4440
+- product source modules: 4443
 - OWNED (appear in a test target recipe): 979
-- VENDORED / unproven (no test-target recipe reference): 3461
+- VENDORED / unproven (no test-target recipe reference): 3464
 
 ## OWNED modules (tested)
 
@@ -1373,6 +1373,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `bench_512k_full.c`
 - `bench_conv3.c`
 - `bench_dot_iq2.c`
+- `bench_dot_iq2s.c`
 - `bench_e2e.c`
 - `bench_gemm.c`
 - `bench_gpu_stages.c`
@@ -1391,6 +1392,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `buddy_orb_draw.c`
 - `buffer.c`
 - `build_vocab_clusters.c`
+- `bw_probe.c`
 - `bytropix_server.c`
 - `cab_extract.c`
 - `calc_test_support.c`
@@ -2650,6 +2652,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_iq2_block.c`
 - `test_iq2_dequant.c`
 - `test_iq2_xxs_dot.c`
+- `test_iq2s_q8.c`
 - `test_iq_dot.c`
 - `test_iret.c`
 - `test_isa.c`
