@@ -2880,6 +2880,19 @@ test_compositor:
 		-o $(GUI)/wubu_compositor_test -lwayland-server -lvulkan -lm
 	timeout 300 $(GUI)/wubu_compositor_test
 
+# Parked nested-compositor client (no main, no callers yet): compile gate
+# so the 411-line EGL/Wayland-client file cannot bitrot silently. Archives
+# the object with its generated xdg-shell client protocol object.
+test_compositor_standalone:
+	$(CC) -O0 -g -Wall -Werror=implicit-function-declaration -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+		-I$(GUI) -I$(RT) -I$(KERNEL) \
+		-c $(GUI)/compositor/wubu_compositor_standalone.c -o $(GUI)/compositor/wubu_compositor_standalone.o
+	$(CC) -O0 -g -Wall -Werror=implicit-function-declaration -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude \
+		-I$(GUI) -I$(RT) -I$(KERNEL) \
+		-c $(GUI)/xdg-shell-client-protocol.c -o $(GUI)/xdg-shell-client-protocol.o
+	ar rcs $(GUI)/libwubu_compositor_standalone.a $(GUI)/compositor/wubu_compositor_standalone.o $(GUI)/xdg-shell-client-protocol.o
+	@echo "compositor_standalone compile gate: PASS"
+
 test_styxfs:
 	$(CC) $(CFLAGS) -O0 -g -std=c11 -I$(RT) -I$(COMP) -I$(JIT) $(JIT_SRCS) $(RT)/wubu_spawn.c $(COMP)/holyd_lexer.c $(COMP)/holyd_parse.c $(COMP)/holyd_parse_ast.c $(COMP)/holyd_codegen.c $(COMP)/holyd_codegen_emit.c $(COMP)/holyd_codegen_expr.c $(COMP)/holyd_codegen_stmt.c $(COMP)/holyd_codegen_api.c $(COMP)/wubu_preproc.c $(COMP)/holyd_runtime.c $(RT)/wubu_container.c $(RT)/wubu_exec.c $(RT)/wubu_exec_wasm.c $(RT)/wubu_exec_macho.c $(RT)/wubu_exec_dos.c $(RT)/wubu_exec_container.c $(RT)/wubu_exec_format.c $(RT)/wubu_host_exec.c $(RT)/wubu_ct_isolate.c $(RT)/ct_iso_seccomp.c $(RT)/seccomp_registry.c $(RT)/ct_iso_cgroup.c $(RT)/ct_iso_ns.c $(RT)/wubu_ct_isolate_cgroup.c $(RT)/styx_names.c $(RT)/styx_enc.c $(RT)/styx_serve.c $(RT)/styx_parse.c $(RT)/styx_fid.c $(RT)/styxfs_vfs.c $(RT)/styxfs_callbacks.c $(RT)/styxfs_posix.c $(RT)/styxfs_path.c $(RT)/styxfs_host.o $(RT)/styxfs_util.c $(RT)/styxfs_test.c $(RT)/wubu_dos_proc.o $(WUBU_DOS_EMU_OBJS) -o $(RT)/styxfs_test $(RT)/wubu_guest_root.c  -Iinclude  $(RT_ALWAYS) \
 		$(RT)/wubu_ns_pkg_fallback.c

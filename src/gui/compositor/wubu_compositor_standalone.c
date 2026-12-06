@@ -16,6 +16,12 @@
 #include <wayland-egl.h>
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
+#ifndef GL_GLEXT_PROTOTYPES
+#define GL_GLEXT_PROTOTYPES
+#endif
+#include <GLES2/gl2ext.h>  /* GL_OES_vertex_array_object (GLES2 has no core VAO) */
+#define glGenVertexArrays  glGenVertexArraysOES
+#define glBindVertexArray  glBindVertexArrayOES
 #include "../xdg-shell-client-protocol.h"
 
 /* ================================================================
