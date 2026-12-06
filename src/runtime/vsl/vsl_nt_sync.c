@@ -53,6 +53,19 @@ static void nt_tid_mark_reaped(pthread_t tid) {
     if (g_nt_reaped_n < 128) g_nt_reaped_tids[g_nt_reaped_n++] = tid;
     pthread_mutex_unlock(&g_nt_reaped_mtx);
 }
+/* pthread_t values are reused after a thread exits; a stale reaped
+ * mark for a recycled tid would make joins on the NEW thread return
+ * success instantly. NtCreateThread clears the mark for its tid. */
+void nt_tid_clear_reaped(pthread_t tid) {
+    pthread_mutex_lock(&g_nt_reaped_mtx);
+    for (int i = 0; i < g_nt_reaped_n; i++) {
+        if (pthread_equal(g_nt_reaped_tids[i], tid)) {
+            g_nt_reaped_tids[i] = g_nt_reaped_tids[--g_nt_reaped_n];
+            break;
+        }
+    }
+    pthread_mutex_unlock(&g_nt_reaped_mtx);
+}
 
 /* deadline helpers: mode 0=infinite 1=poll(expired) 2=finite */
 static int nt_wait_deadline(uint64_t timeout_ns, int *mode,
@@ -129,7 +142,7 @@ int64_t vsl_nt_wait_for_single_object(uint64_t a_handle, uint64_t b_alert,
                 }
                 if (pr < 0) {
                     if (errno == EINTR) {
-                        if (alertable) return NT_STATUS_USER_APC;
+                        if (alertable) { nt_apc_consume_self(); return NT_STATUS_USER_APC; }
                         continue;
                     }
                     return vsl_errno_to_nt_status(errno);
@@ -161,7 +174,7 @@ int64_t vsl_nt_wait_for_single_object(uint64_t a_handle, uint64_t b_alert,
                 for (;;) {
                     if (sem_wait(s) == 0) return NT_STATUS_SUCCESS;
                     if (errno == EINTR) {
-                        if (alertable) return NT_STATUS_USER_APC;
+                        if (alertable) { nt_apc_consume_self(); return NT_STATUS_USER_APC; }
                         continue;
                     }
                     return vsl_errno_to_nt_status(errno);
@@ -175,7 +188,7 @@ int64_t vsl_nt_wait_for_single_object(uint64_t a_handle, uint64_t b_alert,
             for (;;) {
                 if (sem_timedwait(s, &dl_real) == 0) return NT_STATUS_SUCCESS;
                 if (errno == EINTR) {
-                    if (alertable) return NT_STATUS_USER_APC;
+                    if (alertable) { nt_apc_consume_self(); return NT_STATUS_USER_APC; }
                     continue;  /* same abstime deadline */
                 }
                 if (errno == ETIMEDOUT) return NT_STATUS_TIMEOUT;
@@ -548,8 +561,10 @@ int64_t vsl_nt_wait_multi_core(uint64_t a_count, uint64_t b_handles,
         }
         if (nt_wait_expired(mode, &dl_mono)) return NT_STATUS_TIMEOUT;
         struct timespec ts = {0, 1 * 1000 * 1000};
-        if (nanosleep(&ts, NULL) < 0 && errno == EINTR && alertable)
+        if (nanosleep(&ts, NULL) < 0 && errno == EINTR && alertable) {
+            nt_apc_consume_self();
             return NT_STATUS_USER_APC;
+        }
     }
 }
 

@@ -46,6 +46,7 @@ int64_t vsl_nt_create_thread(uint64_t a_thr_out, uint64_t b_access,
         free(tp);
         return NT_STATUS_UNSUCCESSFUL;
     }
+    nt_tid_clear_reaped(tid);  /* recycled pthread_t must not inherit a stale reaped mark */
     uint32_t h = vsl_nt_allocate_handle(g_nt_ctx, -1, 0, NT_OBJECT_TYPE_THREAD);
     if (h == 0) { pthread_detach(tid); free(tp); return NT_STATUS_UNSUCCESSFUL; }
     for (int i = 0; i < 4096; i++) {

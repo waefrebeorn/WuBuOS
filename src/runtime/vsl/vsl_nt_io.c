@@ -35,7 +35,7 @@ int64_t vsl_nt_delay_execution(uint64_t a_alertable, uint64_t b_interval,
                                 &target, NULL) == 0)
                 return NT_STATUS_SUCCESS;
             if (errno != EINTR) return NT_STATUS_UNSUCCESSFUL;
-            if (alertable) return NT_STATUS_USER_APC;
+            if (alertable) { nt_apc_consume_self(); return NT_STATUS_USER_APC; }
             if (clock_gettime(CLOCK_REALTIME, &now) == 0 &&
                 (now.tv_sec > target.tv_sec ||
                  (now.tv_sec == target.tv_sec && now.tv_nsec >= target.tv_nsec)))
@@ -50,7 +50,7 @@ int64_t vsl_nt_delay_execution(uint64_t a_alertable, uint64_t b_interval,
         struct timespec rem;
         if (nanosleep(&ts, &rem) == 0) return NT_STATUS_SUCCESS;
         if (errno != EINTR) return NT_STATUS_UNSUCCESSFUL;
-        if (alertable) return NT_STATUS_USER_APC;
+        if (alertable) { nt_apc_consume_self(); return NT_STATUS_USER_APC; }
         ts = rem;  /* non-alertable: resume remaining (Ke semantics) */
     }
 }
@@ -916,7 +916,10 @@ int64_t vsl_nt_create_event_pair(uint64_t a_high, uint64_t b_low,
         return vsl_errno_to_nt_status(errno); }
     uint32_t h = vsl_nt_allocate_handle(g_nt_ctx, hi, (uint64_t)lo, NT_OBJECT_TYPE_EVENT_PAIR);
     if (h == 0) { close(hi); close(lo); return NT_STATUS_UNSUCCESSFUL; }
-    nt_set_handle_data(h, (uint64_t)(uintptr_t)(intptr_t)hi);
+    /* Handle data keeps the LOW eventfd (SetLow/WaitLow read it from
+     * there in misc.c); vsl_fd is the high eventfd. NOTE: allocate's
+     * 3rd param is styx_fid, NOT data -- set data explicitly. */
+    nt_set_handle_data(h, (uint64_t)(uintptr_t)(intptr_t)lo);
     *(uint32_t *)a_high = h;
     *(uint32_t *)b_low  = (uint32_t)(uintptr_t)lo;  /* low eventfd as the peer */
     return NT_STATUS_SUCCESS;
@@ -926,13 +929,16 @@ int64_t vsl_nt_open_event_pair(uint64_t a_out, uint64_t b_high,
                                 uint64_t c_attrib, uint64_t d, uint64_t e, uint64_t f) {
     (void)c_attrib; (void)d; (void)e; (void)f;
     if (!a_out) return NT_STATUS_INVALID_PARAMETER;
-    uint64_t fd = 0;
-    if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)b_high, &fd) != 0)
+    int hi_fd = -1;
+    if (vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)b_high, &hi_fd) != 0 || hi_fd < 0)
         return NT_STATUS_INVALID_HANDLE;
-    uint32_t h = vsl_nt_allocate_handle(g_nt_ctx, (int)(intptr_t)fd, 0,
+    uint64_t lo_fd = 0;
+    if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)b_high, &lo_fd) != 0)
+        return NT_STATUS_INVALID_HANDLE;
+    uint32_t h = vsl_nt_allocate_handle(g_nt_ctx, hi_fd, 0,
                                         NT_OBJECT_TYPE_EVENT_PAIR);
     if (h == 0) return NT_STATUS_UNSUCCESSFUL;
-    nt_set_handle_data(h, fd);
+    nt_set_handle_data(h, lo_fd);  /* data = low eventfd (see creator) */
     *(uint32_t *)a_out = h;
     return NT_STATUS_SUCCESS;
 }

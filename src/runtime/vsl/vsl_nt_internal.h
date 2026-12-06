@@ -247,6 +247,8 @@ int64_t vsl_nt_write_virtual_memory(uint64_t, uint64_t, uint64_t, uint64_t, uint
 int64_t vsl_nt_create_io_completion(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 int64_t vsl_nt_open_io_completion(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 int64_t vsl_nt_query_io_completion(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+void nt_apc_consume_self(void);  /* misc.c: alertable-wait APC delivery accounting */
+void nt_tid_clear_reaped(pthread_t);  /* sync.c: forget a recycled tid's reaped mark */
 int64_t vsl_nt_set_io_completion(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 int64_t vsl_nt_remove_io_completion(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 int64_t vsl_nt_create_symbolic_link_object(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);

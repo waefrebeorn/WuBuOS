@@ -51,6 +51,22 @@ static void *vsl_nt_test_thread_sleeper(void *arg) {
     return NULL;
 }
 
+/* APC delivery routine: alertable-waits on an event (the main thread
+ * queues an APC mid-wait; SIGUSR1 interrupts with EINTR), records the
+ * wait status, then the NtTestAlert status after delivery. */
+static volatile int64_t g_apc_wait_status = -999;
+static volatile int64_t g_apc_alert_status = -999;
+typedef struct { vsl_nt_bridge_ctx_t *ctx; uint32_t event; } vsl_nt_test_apc_pack_t;
+static void *vsl_nt_test_apc_thread(void *arg) {
+    vsl_nt_test_apc_pack_t *pack = (vsl_nt_test_apc_pack_t *)arg;
+    uint64_t a[6] = {0, 0, 0, 0, 0, 0};
+    a[0] = pack->event; a[1] = 1; a[2] = 0;  /* alertable, infinite wait */
+    g_apc_wait_status = vsl_nt_syscall_dispatch(pack->ctx, 282, a, 3);
+    memset(a, 0, sizeof(a));
+    g_apc_alert_status = vsl_nt_syscall_dispatch(pack->ctx, 269, a, 0);
+    return NULL;
+}
+
 int main(void) {
     printf("=== VSL NT transliteration (E1) test ===\n");
     vsl_nt_bridge_ctx_t ctx;
@@ -1628,6 +1644,104 @@ int main(void) {
         args[0] = 0x80000001ULL + 0x80000000ULL;
         r = vsl_nt_syscall_dispatch(&ctx, 253, args, 1);
         CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtSetThreadExecutionState overflow flags rejected");
+    }
+
+    /* 29n. APC delivery coherence + event-pair fd separation.
+     * QueueApcThread records pending/alerted and signals the thread;
+     * its alertable wait returns STATUS_USER_APC and consumes the
+     * APC; NtTestAlert follows ReactOS (STATUS_ALERTED iff already
+     * alerted, else SUCCESS). Event pairs: SetLow/WaitLow use the
+     * low fd, SetHigh the high fd, bad handles INVALID_HANDLE. */
+    {
+        memset(args, 0, sizeof(args));
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 269, args, 0);  /* NtTestAlert */
+        CHECK(r == NT_STATUS_SUCCESS, "NtTestAlert empty queue -> SUCCESS");
+
+        uint32_t evh = (uint32_t)vsl_nt_syscall_dispatch(&ctx, 38, args, 1);
+        CHECK(evh != 0, "apc-test event created");
+        g_apc_wait_status = -999;
+        g_apc_alert_status = -999;
+        vsl_nt_test_apc_pack_t pack = { &ctx, evh };
+        uint32_t thr = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&thr;
+        args[4] = (uint64_t)(uintptr_t)vsl_nt_test_apc_thread;
+        args[5] = (uint64_t)(uintptr_t)&pack;
+        r = vsl_nt_syscall_dispatch(&ctx, 56, args, 6);  /* NtCreateThread */
+        CHECK(r == NT_STATUS_SUCCESS && thr != 0, "apc-test thread created");
+        struct timespec ts80 = {0, 80 * 1000 * 1000};
+        nanosleep(&ts80, NULL);  /* thread reaches its alertable wait */
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)thr;
+        r = vsl_nt_syscall_dispatch(&ctx, 189, args, 1);  /* NtQueueApcThread */
+        CHECK(r == NT_STATUS_SUCCESS, "NtQueueApcThread queues + signals");
+        /* Poll the recorded statuses (join alone is not proof the
+         * routine ran), bounded at ~2s, then join for real. */
+        for (int i = 0; i < 200 && g_apc_alert_status == -999; i++) {
+            struct timespec ts10 = {0, 10 * 1000 * 1000};
+            nanosleep(&ts10, NULL);
+        }
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)thr; args[2] = 0;
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);  /* join */
+        CHECK(r == NT_STATUS_SUCCESS, "apc-test thread joined");
+        CHECK(g_apc_wait_status == NT_STATUS_USER_APC,
+              "alertable wait interrupted by APC -> STATUS_USER_APC");
+        CHECK(g_apc_alert_status == NT_STATUS_SUCCESS,
+              "NtTestAlert after delivery -> SUCCESS (queue consumed)");
+        memset(args, 0, sizeof(args));
+        args[0] = 0xDEAD;
+        r = vsl_nt_syscall_dispatch(&ctx, 189, args, 1);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "NtQueueApcThread bad handle rejected");
+        memset(args, 0, sizeof(args));
+        args[0] = evh;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)thr;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+
+        /* Event pair: low/high separation + bad-handle rejection. */
+        uint32_t phi = 0, plo = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&phi;
+        args[1] = (uint64_t)(uintptr_t)&plo;
+        r = vsl_nt_syscall_dispatch(&ctx, 39, args, 2);  /* NtCreateEventPair */
+        CHECK(r == NT_STATUS_SUCCESS && phi != 0 && plo != 0, "event pair created");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)phi;
+        r = vsl_nt_syscall_dispatch(&ctx, 244, args, 1);  /* NtSetLowEventPair */
+        CHECK(r == NT_STATUS_SUCCESS, "NtSetLowEventPair signals");
+        struct pollfd pl = { .fd = (int)plo, .events = POLLIN };
+        CHECK(poll(&pl, 1, 0) > 0 && (pl.revents & POLLIN),
+              "low eventfd signaled by SetLow");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)phi;
+        r = vsl_nt_syscall_dispatch(&ctx, 284, args, 1);  /* NtWaitLowEventPair */
+        CHECK(r == NT_STATUS_SUCCESS, "NtWaitLowEventPair returns after SetLow");
+        pl.revents = 0;
+        CHECK(poll(&pl, 1, 0) == 0, "low eventfd consumed by WaitLow");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)phi;
+        r = vsl_nt_syscall_dispatch(&ctx, 231, args, 1);  /* NtSetHighEventPair */
+        CHECK(r == NT_STATUS_SUCCESS, "NtSetHighEventPair signals");
+        pl.revents = 0;
+        CHECK(poll(&pl, 1, 0) == 0, "SetHigh does not touch low eventfd");
+        memset(args, 0, sizeof(args));
+        args[0] = 0xDEAD;
+        r = vsl_nt_syscall_dispatch(&ctx, 244, args, 1);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "NtSetLowEventPair bad handle rejected");
+        memset(args, 0, sizeof(args));
+        args[0] = 0xDEAD;
+        r = vsl_nt_syscall_dispatch(&ctx, 231, args, 1);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "NtSetHighEventPair bad handle rejected");
+        memset(args, 0, sizeof(args));
+        args[0] = 0xDEAD;
+        r = vsl_nt_syscall_dispatch(&ctx, 284, args, 1);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "NtWaitLowEventPair bad handle rejected");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)phi;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        close((int)plo);
     }
 
     /* 30. NtDuplicateObject (72) -- clone a handle */

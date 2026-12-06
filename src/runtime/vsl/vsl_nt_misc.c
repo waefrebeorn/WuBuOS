@@ -7,6 +7,7 @@
 #include "../../egojar.h"
 #include <linux/futex.h>
 #include <pthread.h>   /* used in this TU, so declared here */
+#include <signal.h>   /* SIGUSR1 handler for APC delivery */
 #include <sys/xattr.h>   /* setxattr/getxattr/listxattr for NtSetEaFile storage */
 #include "../../egojar_net.h"
 #include "vsl_nt_internal.h"
@@ -768,8 +769,17 @@ int64_t vsl_nt_set_interval_profile(uint64_t a, uint64_t b, uint64_t c, uint64_t
     return NT_STATUS_SUCCESS;
 }
 /* 269: NtTestAlert (0) -- check APC queue (always empty in our model) */
+typedef struct { pthread_t tid; int pending; int alerted; int used; } nt_apc_state_t;
+static nt_apc_state_t *nt_apc_state_for(pthread_t tid, int create);
 int64_t vsl_nt_test_alert(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
+    /* ReactOS NtTestAlert (ps/state.c): KeTestAlertThread ? STATUS_ALERTED
+     * : STATUS_SUCCESS. Queue non-empty sets UserApcPending (= our
+     * alerted flag) without clearing the queue (delivery consumes). */
+    nt_apc_state_t *st = nt_apc_state_for(pthread_self(), 0);
+    if (st && st->alerted) { st->alerted = 0; return NT_STATUS_ALERTED; }
+    if (st && st->pending > 0) st->alerted = 1;
+    return NT_STATUS_SUCCESS;
 }
 /* 270: NtTraceEvent (4) -- HONEST: no ETW provider machinery in
  * this bridge (was fake SUCCESS discarding the event). */
@@ -879,12 +889,74 @@ int64_t vsl_nt_wait_for_multiple_objects32(uint64_t a_count, uint64_t b_handles,
                                   e_alertable != 0, d_timeout);
 }
 /* 189: NtQueueApcThread (5) -- queue an APC (we use pthread_kill) */
+/* User APC pending/alerted state (ReactOS KeTestAlertThread model,
+ * thrdobj.c): QueueApcThread increments the target thread's pending
+ * count and sets its Alerted flag; NtTestAlert returns
+ * STATUS_ALERTED once when Alerted was set (clearing it), else sets
+ * UserApcPending if APCs are queued and returns SUCCESS; alertable
+ * waits interrupted by the APC signal consume one pending APC and
+ * return STATUS_USER_APC (0xC0). The guest APC routine itself is
+ * not executed (no guest trap frame); delivery observable contract
+ * (Statuses + wakeup) is real. SIGUSR1 gets a no-op handler
+ * (SA_RESTART clear) so pthread_kill interrupts waits with EINTR
+ * instead of terminating the process by default action. */
+static nt_apc_state_t g_nt_apc_states[64];
+
+static nt_apc_state_t *nt_apc_state_for(pthread_t tid, int create) {
+    nt_apc_state_t *free_slot = NULL;
+    for (int i = 0; i < 64; i++) {
+        if (g_nt_apc_states[i].used && pthread_equal(g_nt_apc_states[i].tid, tid))
+            return &g_nt_apc_states[i];
+        if (!g_nt_apc_states[i].used && !free_slot) free_slot = &g_nt_apc_states[i];
+    }
+    if (create && free_slot) {
+        free_slot->tid = tid;
+        free_slot->pending = 0;
+        free_slot->alerted = 0;
+        free_slot->used = 1;
+        return free_slot;
+    }
+    return NULL;
+}
+void nt_apc_consume_self(void) {
+    nt_apc_state_t *st = nt_apc_state_for(pthread_self(), 0);
+    if (st && st->pending > 0) {
+        st->pending--;
+        if (!st->pending) st->alerted = 0;
+    }
+}
+static void nt_apc_sigusr1_noop(int sig) { (void)sig; }
+static void nt_apc_install_handler(void) {
+    static int installed = 0;
+    if (installed) return;
+    installed = 1;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = nt_apc_sigusr1_noop;
+    sa.sa_flags = 0;  /* no SA_RESTART: syscalls return EINTR */
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGUSR1, &sa, NULL);
+}
+
 int64_t vsl_nt_queue_apc_thread(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
-    uint64_t data=0;
-    if(vsl_nt_handle_to_data(g_nt_ctx,(uint32_t)a,&data)!=0) return NT_STATUS_INVALID_HANDLE;
-    pthread_t tid = (pthread_t)data;
-    pthread_kill(tid, SIGUSR1);
+    /* Thread handles carry tid in styx_fid (data holds thread params). */
+    pthread_t tid = 0;
+    int found = 0;
+    for (int i = 0; i < 4096; i++) {
+        if (g_nt_ctx->handle_table[i].valid &&
+            g_nt_ctx->handle_table[i].nt_handle == (uint32_t)a &&
+            g_nt_ctx->handle_table[i].type == NT_OBJECT_TYPE_THREAD) {
+            tid = (pthread_t)(uintptr_t)g_nt_ctx->handle_table[i].styx_fid;
+            found = tid != 0;
+            break;
+        }
+    }
+    if (!found) return NT_STATUS_INVALID_HANDLE;
+    nt_apc_install_handler();
+    nt_apc_state_t *st = nt_apc_state_for(tid, 1);
+    if (st) { st->pending++; st->alerted = 1; }
+    (void)pthread_kill(tid, SIGUSR1);
     return NT_STATUS_SUCCESS;
 }
 /* 196: NtRegisterThreadTerminatePort (1) -- validate, then honest
@@ -957,23 +1029,39 @@ int64_t vsl_nt_set_ldt_entries(uint64_t a, uint64_t b, uint64_t c, uint64_t d, u
     return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 231: NtSetHighEventPair (1) */
+/* Event-pair model: handle vsl_fd = high eventfd, handle data = low
+ * eventfd (creator preserves both). Bad handle -> INVALID_HANDLE.
+ * Was: fallthrough SUCCESS on any handle, and SetLow/WaitLow hit
+ * the HIGH fd because the creator had overwritten data with it. */
+static int nt_event_pair_fd(uint64_t h, int low, int *fd_out) {
+    for (int i = 0; i < 4096; i++) {
+        if (g_nt_ctx->handle_table[i].valid &&
+            g_nt_ctx->handle_table[i].nt_handle == (uint32_t)h &&
+            g_nt_ctx->handle_table[i].type == NT_OBJECT_TYPE_EVENT_PAIR) {
+            int fd = low ? (int)(intptr_t)g_nt_ctx->handle_table[i].data
+                         : g_nt_ctx->handle_table[i].vsl_fd;
+            if (fd < 0) return 0;
+            *fd_out = fd;
+            return 1;
+        }
+    }
+    return 0;
+}
+static int64_t nt_event_pair_signal(uint64_t h, int low) {
+    int fd;
+    if (!nt_event_pair_fd(h, low, &fd)) return NT_STATUS_INVALID_HANDLE;
+    uint64_t one = 1;
+    if (write(fd, &one, 8) != 8) return vsl_errno_to_nt_status(errno);
+    return NT_STATUS_SUCCESS;
+}
 int64_t vsl_nt_set_high_event_pair(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
-    /* Event pairs map to two eventfds; we signal the "high" one */
-    for(int i=0;i<4096;i++)
-        if(g_nt_ctx->handle_table[i].valid&&g_nt_ctx->handle_table[i].nt_handle==(uint32_t)a&&
-           g_nt_ctx->handle_table[i].type==NT_OBJECT_TYPE_EVENT_PAIR){
-            uint64_t one=1; write(g_nt_ctx->handle_table[i].vsl_fd,&one,8); break;}
-    return NT_STATUS_SUCCESS;
+    return nt_event_pair_signal(a, 0);
 }
 /* 244: NtSetLowEventPair (1) */
 int64_t vsl_nt_set_low_event_pair(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
-    for(int i=0;i<4096;i++)
-        if(g_nt_ctx->handle_table[i].valid&&g_nt_ctx->handle_table[i].nt_handle==(uint32_t)a&&
-           g_nt_ctx->handle_table[i].type==NT_OBJECT_TYPE_EVENT_PAIR){
-            uint64_t one=1; write(g_nt_ctx->handle_table[i].vsl_fd,&one,8); break;}
-    return NT_STATUS_SUCCESS;
+    return nt_event_pair_signal(a, 1);
 }
 /* 232: NtSetHighWaitLowEventPair (1) */
 int64_t vsl_nt_set_high_wait_low_event_pair(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
@@ -988,10 +1076,14 @@ int64_t vsl_nt_set_low_wait_high_event_pair(uint64_t a, uint64_t b, uint64_t c, 
 /* 284: NtWaitLowEventPair (1) */
 int64_t vsl_nt_wait_low_event_pair(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
-    for(int i=0;i<4096;i++)
-        if(g_nt_ctx->handle_table[i].valid&&g_nt_ctx->handle_table[i].nt_handle==(uint32_t)a&&
-           g_nt_ctx->handle_table[i].type==NT_OBJECT_TYPE_EVENT_PAIR){
-            uint64_t v=0; read(g_nt_ctx->handle_table[i].vsl_fd,&v,8); break;}
+    int fd;
+    if (!nt_event_pair_fd(a, 1, &fd)) return NT_STATUS_INVALID_HANDLE;
+    struct pollfd pfd = { .fd = fd, .events = POLLIN };
+    int pr;
+    do { pr = poll(&pfd, 1, -1); } while (pr < 0 && errno == EINTR);
+    if (pr <= 0) return vsl_errno_to_nt_status(errno);
+    uint64_t v = 0;
+    if (read(fd, &v, 8) != 8) return vsl_errno_to_nt_status(errno);
     return NT_STATUS_SUCCESS;
 }
 /* 155: NtQueryEaFile (5) -- extended attributes query */
