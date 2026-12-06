@@ -96,26 +96,50 @@ int64_t vsl_nt_enumerate_driver_entries(uint64_t a, uint64_t b, uint64_t c, uint
     while((de=readdir(dp))!=NULL){ if(de->d_name[0]=='.') continue; if(out&&cnt<mx) out[cnt]=atoi(de->d_name); cnt++; }
     closedir(dp); return (int64_t)(cnt*4);
 }
+static int nt_read_order_file(const char *dir, uint32_t *out, size_t mx, size_t *cnt);
+static int nt_write_order_file(const char *dir, const uint32_t *ids, size_t cnt);
+
 /* 147: NtQueryBootEntryOrder (2) */
 int64_t vsl_nt_query_boot_entry_order(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)c;(void)d;(void)e;(void)f;
-    char dir[256]; nt_boot_dir(dir,sizeof(dir)); DIR *dp=opendir(dir);
+    char dir[256]; nt_boot_dir(dir,sizeof(dir));
+    {
+        size_t cnt = 0;
+        if (nt_read_order_file(dir, (uint32_t*)(uintptr_t)a, b, &cnt) == 0)
+            return (int64_t)cnt;
+    }
+    DIR *dp=opendir(dir);
     if(!dp) return vsl_errno_to_nt_status(errno);
     uint32_t *out=(uint32_t*)(uintptr_t)a; size_t mx=b,cnt=0; struct dirent *de;
     while((de=readdir(dp))!=NULL&&cnt<mx){ if(de->d_name[0]=='.') continue; if(out) out[cnt]=atoi(de->d_name); cnt++; }
     closedir(dp); return (int64_t)cnt;
 }
-/* 148: NtQueryBootOptions (2) */
+/* 148: NtQueryBootOptions (2): read back what NtSetBootOptions
+ * persisted to <bootdir>/options; canned defaults only when unset
+ * (was: always canned, ignoring every Set). */
 int64_t vsl_nt_query_boot_options(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
     if(!a) return NT_STATUS_INVALID_PARAMETER;
-    memset((void*)(uintptr_t)a,0,12);
-    *(uint32_t*)(uintptr_t)a=1; *((uint32_t*)(uintptr_t)a+1)=30; *((uint32_t*)(uintptr_t)a+2)=0;
+    uint32_t *o=(uint32_t*)(uintptr_t)a;
+    o[0]=1; o[1]=30; o[2]=0;  /* defaults: version 1, timeout 30s, flags 0 */
+    char dir[256]; nt_boot_dir(dir,sizeof(dir)); char p[512];
+    snprintf(p,sizeof(p),"%s/options",dir);
+    int fd=open(p,O_RDONLY);
+    if(fd>=0){
+        uint32_t v[3] = {0,0,0};
+        ssize_t n = read(fd, v, sizeof(v));
+        close(fd);
+        if(n == (ssize_t)sizeof(v)) { o[0]=v[0]; o[1]=v[1]; o[2]=v[2]; }
+    }
     return NT_STATUS_SUCCESS;
 }
-/* 220: NtSetBootEntryOrder (2) */
+/* 220: NtSetBootEntryOrder (2): a=ids*, b=count -- persist (was fake SUCCESS) */
 int64_t vsl_nt_set_boot_entry_order(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)c;(void)d;(void)e;(void)f;
+    if (!a && b) return NT_STATUS_INVALID_PARAMETER;
+    char dir[256]; nt_boot_dir(dir,sizeof(dir));
+    return nt_write_order_file(dir, (const uint32_t*)(uintptr_t)a, (size_t)b) == 0
+         ? NT_STATUS_SUCCESS : NT_STATUS_UNSUCCESSFUL;
 }
 /* 221: NtSetBootOptions (2) */
 int64_t vsl_nt_set_boot_options(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
@@ -126,18 +150,61 @@ int64_t vsl_nt_set_boot_options(uint64_t a, uint64_t b, uint64_t c, uint64_t d, 
     if(fd<0) return vsl_errno_to_nt_status(errno);
     write(fd,(const void*)(uintptr_t)a,12); close(fd); return NT_STATUS_SUCCESS;
 }
+/* Shared order-file persistence for boot/driver entry order:
+ * <dir>/entry_order holds the raw uint32 id array Set wrote.
+ * Queries prefer it over the directory scan. */
+static int nt_read_order_file(const char *dir, uint32_t *out, size_t mx, size_t *cnt) {
+    char p[512];
+    snprintf(p, sizeof(p), "%s/entry_order", dir);
+    int fd = open(p, O_RDONLY);
+    if (fd < 0) return -1;
+    size_t n = 0;
+    uint32_t v;
+    while (n < mx && read(fd, &v, sizeof(v)) == (ssize_t)sizeof(v)) {
+        if (out) out[n] = v;
+        n++;
+    }
+    close(fd);
+    *cnt = n;
+    return 0;
+}
+static int nt_write_order_file(const char *dir, const uint32_t *ids, size_t cnt) {
+    char p[512];
+    snprintf(p, sizeof(p), "%s/entry_order", dir);
+    int fd = open(p, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return -1;
+    size_t off = 0;
+    while (off < cnt) {
+        ssize_t w = write(fd, ids + off, (cnt - off) * sizeof(uint32_t));
+        if (w < 0) { if (errno == EINTR) continue; close(fd); return -1; }
+        off += (size_t)w / sizeof(uint32_t);
+    }
+    close(fd);
+    return 0;
+}
+
 /* 154: NtQueryDriverEntryOrder (2) */
 int64_t vsl_nt_query_driver_entry_order(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)c;(void)d;(void)e;(void)f;
-    char dir[256]; nt_driver_dir(dir,sizeof(dir)); DIR *dp=opendir(dir);
+    char dir[256]; nt_driver_dir(dir,sizeof(dir));
+    {
+        size_t cnt = 0;
+        if (nt_read_order_file(dir, (uint32_t*)(uintptr_t)a, b, &cnt) == 0)
+            return (int64_t)cnt;
+    }
+    DIR *dp=opendir(dir);
     if(!dp) return vsl_errno_to_nt_status(errno);
     uint32_t *out=(uint32_t*)(uintptr_t)a; size_t mx=b,cnt=0; struct dirent *de;
     while((de=readdir(dp))!=NULL&&cnt<mx){ if(de->d_name[0]=='.') continue; if(out) out[cnt]=atoi(de->d_name); cnt++; }
     closedir(dp); return (int64_t)cnt;
 }
-/* 227: NtSetDriverEntryOrder (2) */
+/* 227: NtSetDriverEntryOrder (2): a=ids*, b=count -- persist (was fake SUCCESS) */
 int64_t vsl_nt_set_driver_entry_order(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)c;(void)d;(void)e;(void)f;
+    if (!a && b) return NT_STATUS_INVALID_PARAMETER;
+    char dir[256]; nt_driver_dir(dir,sizeof(dir));
+    return nt_write_order_file(dir, (const uint32_t*)(uintptr_t)a, (size_t)b) == 0
+         ? NT_STATUS_SUCCESS : NT_STATUS_UNSUCCESSFUL;
 }
 /* 102: NtLoadDriver (1) */
 int64_t vsl_nt_load_driver(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {

@@ -1005,6 +1005,57 @@ int main(void) {
         vsl_nt_syscall_dispatch(&ctx, 226, args, 1);
     }
 
+    /* 29e. Boot options + entry orders really persist (148/221,
+     * 147/220, 154/227). SetBootEntryOrder/SetDriverEntryOrder were
+     * fake SUCCESS; QueryBootOptions ignored every Set. */
+    {
+        uint32_t opts[3] = {0, 0, 0};
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)opts;
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 148, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS && opts[1] == 30,
+              "boot options default timeout 30 before any set");
+
+        uint32_t newopts[3] = {1, 7, 0};
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)newopts;
+        r = vsl_nt_syscall_dispatch(&ctx, 221, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS, "NtSetBootOptions persists");
+        memset(opts, 0, sizeof(opts));
+        args[0] = (uint64_t)(uintptr_t)opts;
+        r = vsl_nt_syscall_dispatch(&ctx, 148, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS && opts[1] == 7,
+              "NtQueryBootOptions returns the set timeout");
+
+        uint32_t ids[3] = {42, 7, 99};
+        uint32_t got[4] = {0, 0, 0, 0};
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)ids;
+        args[1] = 3;
+        r = vsl_nt_syscall_dispatch(&ctx, 220, args, 2);
+        CHECK(r == NT_STATUS_SUCCESS, "NtSetBootEntryOrder persists");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)got;
+        args[1] = 4;
+        r = vsl_nt_syscall_dispatch(&ctx, 147, args, 2);
+        CHECK(r == 3 && got[0] == 42 && got[1] == 7 && got[2] == 99,
+              "NtQueryBootEntryOrder returns the set order");
+
+        uint32_t dids[2] = {5, 9};
+        memset(got, 0, sizeof(got));
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)dids;
+        args[1] = 2;
+        r = vsl_nt_syscall_dispatch(&ctx, 227, args, 2);
+        CHECK(r == NT_STATUS_SUCCESS, "NtSetDriverEntryOrder persists");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)got;
+        args[1] = 4;
+        r = vsl_nt_syscall_dispatch(&ctx, 154, args, 2);
+        CHECK(r == 2 && got[0] == 5 && got[1] == 9,
+              "NtQueryDriverEntryOrder returns the set order");
+    }
+
     /* 30. NtDuplicateObject (72) -- clone a handle */
     {
         uint32_t ev = 0;
