@@ -385,13 +385,34 @@ int64_t vsl_nt_wait_for_debug_event(uint64_t a, uint64_t b, uint64_t c, uint64_t
 int64_t vsl_nt_set_information_debug_object(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
 }
-/* 149: NtQueryDebugFilterState (3) */
-int64_t vsl_nt_query_debug_filter_state(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)b;(void)c;(void)d;(void)e;(void)f; return (int64_t)a;
+/* 149/223: debug filter state masks -- REAL storage.
+ * NtQueryDebugFilterState(ComponentId, Level) returns NTSTATUS
+ * TRUE(1)/FALSE(0): does this component+level pass the filter
+ * (ReactOS kdapi.c: Level<32 -> bit 1<<Level, invalid component ->
+ * STATUS_INVALID_PARAMETER_1). NtSetDebugFilterState(ComponentId,
+ * Level, State) sets/clears the bit. Was: query echoed arg a, set
+ * discarded everything. */
+static uint32_t g_nt_dbg_filter[256];
+static int nt_dbg_level_bit(uint64_t level, uint32_t *bit) {
+    if (level < 32) { *bit = 1u << (uint32_t)level; return 0; }
+    *bit = (uint32_t)level;
+    return *bit != 0 ? 0 : -1;
 }
-/* 223: NtSetDebugFilterState (3) */
+int64_t vsl_nt_query_debug_filter_state(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
+    (void)c;(void)d;(void)e;(void)f;
+    if (a >= 256) return NT_STATUS_INVALID_PARAMETER_1;
+    uint32_t bit;
+    if (nt_dbg_level_bit(b, &bit) != 0) return NT_STATUS_INVALID_PARAMETER_2;
+    return (g_nt_dbg_filter[a] & bit) ? 1 : 0;
+}
 int64_t vsl_nt_set_debug_filter_state(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)d;(void)e;(void)f;
+    if (a >= 256) return NT_STATUS_INVALID_PARAMETER_1;
+    uint32_t bit;
+    if (nt_dbg_level_bit(b, &bit) != 0) return NT_STATUS_INVALID_PARAMETER_2;
+    if (c) g_nt_dbg_filter[a] |= bit;
+    else   g_nt_dbg_filter[a] &= ~bit;
+    return NT_STATUS_SUCCESS;
 }
 /* 265: NtSystemDebugControl (6) */
 int64_t vsl_nt_system_debug_control(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
@@ -486,38 +507,91 @@ int64_t vsl_nt_set_system_time(uint64_t a, uint64_t b, uint64_t c, uint64_t d, u
     if(settimeofday(&tv, NULL) != 0) return vsl_errno_to_nt_status(errno);
     return NT_STATUS_SUCCESS;
 }
-/* 259: NtShutdownSystem (1) -- reboot/poweroff via reboot syscall */
+/* 259: NtShutdownSystem (1) -- HONEST: this bridge must never claim
+ * a shutdown/reboot that did not happen (was fake SUCCESS). */
 int64_t vsl_nt_shutdown_system(uint64_t a_action, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)b;(void)c;(void)d;(void)e;(void)f;
-    /* 0=Shutdown, 1=Restart, 2=PowerOff */
-    uint32_t action = (uint32_t)a_action;
-    (void)action; /* We don't actually shutdown in a test environment */
-    return NT_STATUS_SUCCESS;
+    (void)a_action;(void)b;(void)c;(void)d;(void)e;(void)f;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 251: NtSetSystemPowerState (3) */
+/* 251: NtSetSystemPowerState (3) -- HONEST: no suspend/resume path
+ * in this bridge (was fake SUCCESS). */
 int64_t vsl_nt_set_system_power_state(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 98: NtInitiatePowerAction (4) */
+/* 98: NtInitiatePowerAction (4) -- HONEST: no power-action path
+ * (was fake SUCCESS). */
 int64_t vsl_nt_initiate_power_action(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 140: NtPowerInformation (5) -- return real power info */
+/* 140: NtPowerInformation (5): class 0 SystemPowerInformation,
+ * class 1 SystemBatteryState -- fields read from the REAL
+ * /sys/class/power_supply devices when present (AC online flag,
+ * battery capacity/status); unknown classes are INVALID_PARAMETER
+ * (was: fake SUCCESS with invented AcOnLine=1). */
+static int nt_ps_read_long(const char *path, long *out) {
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+    char buf[64];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    if (n == 0) return -1;
+    buf[n] = '\0';
+    *out = strtol(buf, NULL, 10);
+    return 0;
+}
 int64_t vsl_nt_power_information(uint64_t a_class, uint64_t b_in, uint64_t c_in_len,
                                   uint64_t d_out, uint64_t e_out_len, uint64_t f) {
     (void)b_in;(void)c_in_len;(void)f;
     if(!d_out) return NT_STATUS_INVALID_PARAMETER;
-    if(a_class == 0) { /* SystemPowerInformation */
-        memset((void*)(uintptr_t)d_out, 0, 24);
-        struct sysinfo si; sysinfo(&si);
-        *(uint32_t*)(uintptr_t)d_out = 1; /* AcOnLine */
+    uint32_t *o = (uint32_t *)(uintptr_t)d_out;
+    long v;
+    if(a_class == 0) { /* SystemPowerInformation (24 bytes) */
+        if (e_out_len < 24) return NT_STATUS_INFO_LENGTH_MISMATCH;
+        memset(o, 0, 24);
+        /* AcOnLine: first AC supply online flag; absent -> 1. */
+        o[0] = 1;
+        DIR *dp = opendir("/sys/class/power_supply");
+        if (dp) {
+            struct dirent *de;
+            while ((de = readdir(dp)) != NULL) {
+                if (de->d_name[0] == '.') continue;
+                char p[256];
+                snprintf(p, sizeof(p), "/sys/class/power_supply/%s/online", de->d_name);
+                if (nt_ps_read_long(p, &v) == 0) { o[0] = v ? 1 : 0; break; }
+            }
+            closedir(dp);
+        }
         return NT_STATUS_SUCCESS;
     }
-    if(a_class == 1 && e_out_len >= 4) { /* BatteryInformation */
-        memset((void*)(uintptr_t)d_out, 0, 4);
+    if(a_class == 1) { /* SystemBatteryState (12+ bytes) */
+        if (e_out_len < 12) return NT_STATUS_INFO_LENGTH_MISMATCH;
+        memset(o, 0, 12);
+        DIR *dp = opendir("/sys/class/power_supply");
+        if (dp) {
+            struct dirent *de;
+            while ((de = readdir(dp)) != NULL) {
+                if (strncmp(de->d_name, "BAT", 3) != 0) continue;
+                char p[256];
+                o[1] = 1;  /* BatteryPresent */
+                snprintf(p, sizeof(p), "/sys/class/power_supply/%s/capacity", de->d_name);
+                if (nt_ps_read_long(p, &v) == 0) o[2] = (uint32_t)(v < 0 ? 0 : v);
+                snprintf(p, sizeof(p), "/sys/class/power_supply/%s/status", de->d_name);
+                FILE *sf = fopen(p, "r");
+                if (sf) {
+                    char sb[32] = {0};
+                    if (fread(sb, 1, sizeof(sb) - 1, sf) > 0) {
+                        if (strstr(sb, "Charging")) o[0] = 1;
+                        if (strstr(sb, "Discharging") || strstr(sb, "Not charging")) o[3] = 1;
+                    }
+                    fclose(sf);
+                }
+                break;
+            }
+            closedir(dp);
+        }
         return NT_STATUS_SUCCESS;
     }
-    return NT_STATUS_SUCCESS;
+    return NT_STATUS_INVALID_PARAMETER;
 }
 /* 91: NtGetDevicePowerState (2) -- always return D0 (full power) */
 int64_t vsl_nt_get_device_power_state(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
@@ -525,21 +599,45 @@ int64_t vsl_nt_get_device_power_state(uint64_t a, uint64_t b, uint64_t c, uint64
     if(b) *(uint32_t*)b = 1; /* PowerDeviceD0 */
     return NT_STATUS_SUCCESS;
 }
+/* Wakeup-request registry (NtRequest/CancelDeviceWakeupRequest,
+ * NtRequestWakeupLatency, NtIsSystemResumeAutomatic): REAL stored
+ * state -- a device handle joins/leaves the armed set; latency is
+ * remembered; "resume automatic" is TRUE iff the set is non-empty
+ * or a latency was requested. Was: all fake SUCCESS discards. */
+static uint32_t g_nt_wakeup_devs[64];
+static int g_nt_wakeup_n = 0;
+static uint64_t g_nt_wakeup_latency = 0;
 /* 24: NtCancelDeviceWakeupRequest (1) */
 int64_t vsl_nt_cancel_device_wakeup_request(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)b;(void)c;(void)d;(void)e;(void)f;
+    for (int i = 0; i < g_nt_wakeup_n; i++) {
+        if (g_nt_wakeup_devs[i] == (uint32_t)a) {
+            g_nt_wakeup_devs[i] = g_nt_wakeup_devs[--g_nt_wakeup_n];
+            break;
+        }
+    }
+    return NT_STATUS_SUCCESS;
 }
 /* 207: NtRequestDeviceWakeup (1) */
 int64_t vsl_nt_request_device_wakeup(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)b;(void)c;(void)d;(void)e;(void)f;
+    if (a == 0) return NT_STATUS_INVALID_PARAMETER;
+    for (int i = 0; i < g_nt_wakeup_n; i++)
+        if (g_nt_wakeup_devs[i] == (uint32_t)a) return NT_STATUS_SUCCESS;
+    if (g_nt_wakeup_n >= 64) return NT_STATUS_NO_MEMORY;
+    g_nt_wakeup_devs[g_nt_wakeup_n++] = (uint32_t)a;
+    return NT_STATUS_SUCCESS;
 }
 /* 210: NtRequestWakeupLatency (1) */
 int64_t vsl_nt_request_wakeup_latency(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)b;(void)c;(void)d;(void)e;(void)f;
+    g_nt_wakeup_latency = a;
+    return NT_STATUS_SUCCESS;
 }
-/* 100: NtIsSystemResumeAutomatic (0) */
+/* 100: NtIsSystemResumeAutomatic (0): BOOLEAN in status slot */
 int64_t vsl_nt_is_system_resume_automatic(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return 0; /* FALSE */
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
+    return (g_nt_wakeup_n > 0 || g_nt_wakeup_latency != 0) ? 1 : 0;
 }
 /* 139: NtPlugPlayControl (2) */
 int64_t vsl_nt_plug_play_control(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {

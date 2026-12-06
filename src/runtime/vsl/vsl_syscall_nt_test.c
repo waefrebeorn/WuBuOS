@@ -1056,6 +1056,84 @@ int main(void) {
               "NtQueryDriverEntryOrder returns the set order");
     }
 
+    /* 29f. Debug filter masks (149/223), wakeup registry
+     * (207/24/210/100), power honesty (140/259/251/98). */
+    {
+        memset(args, 0, sizeof(args));
+        args[0] = 3; args[1] = 5;  /* component 3, level 5 */
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 149, args, 2);
+        CHECK(r == 0, "debug filter: unset component/level -> FALSE(0)");
+
+        memset(args, 0, sizeof(args));
+        args[0] = 3; args[1] = 5; args[2] = 1;
+        r = vsl_nt_syscall_dispatch(&ctx, 223, args, 3);
+        CHECK(r == NT_STATUS_SUCCESS, "NtSetDebugFilterState enables");
+        memset(args, 0, sizeof(args));
+        args[0] = 3; args[1] = 5;
+        r = vsl_nt_syscall_dispatch(&ctx, 149, args, 2);
+        CHECK(r == 1, "debug filter: set level -> TRUE(1)");
+        args[1] = 6;
+        r = vsl_nt_syscall_dispatch(&ctx, 149, args, 2);
+        CHECK(r == 0, "debug filter: other level unaffected");
+
+        memset(args, 0, sizeof(args));
+        args[0] = 3; args[1] = 5; args[2] = 0;
+        vsl_nt_syscall_dispatch(&ctx, 223, args, 3);
+        memset(args, 0, sizeof(args));
+        args[0] = 3; args[1] = 5;
+        r = vsl_nt_syscall_dispatch(&ctx, 149, args, 2);
+        CHECK(r == 0, "debug filter: cleared -> FALSE(0)");
+
+        memset(args, 0, sizeof(args));
+        args[0] = 9999; args[1] = 0;
+        r = vsl_nt_syscall_dispatch(&ctx, 149, args, 2);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER_1,
+              "debug filter: invalid component -> INVALID_PARAMETER_1");
+
+        /* Wakeup registry drives IsSystemResumeAutomatic. */
+        r = vsl_nt_syscall_dispatch(&ctx, 100, args, 0);
+        CHECK(r == 0, "resume automatic FALSE with empty registry");
+        memset(args, 0, sizeof(args));
+        args[0] = 0xBEEF;
+        r = vsl_nt_syscall_dispatch(&ctx, 207, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS, "NtRequestDeviceWakeup arms device");
+        r = vsl_nt_syscall_dispatch(&ctx, 100, args, 0);
+        CHECK(r == 1, "resume automatic TRUE with armed device");
+        memset(args, 0, sizeof(args));
+        args[0] = 0xBEEF;
+        r = vsl_nt_syscall_dispatch(&ctx, 24, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS, "NtCancelDeviceWakeupRequest disarms");
+        r = vsl_nt_syscall_dispatch(&ctx, 100, args, 0);
+        CHECK(r == 0, "resume automatic FALSE after cancel (latency unset)");
+
+        /* Power honesty: actions must not claim success. */
+        memset(args, 0, sizeof(args));
+        r = vsl_nt_syscall_dispatch(&ctx, 259, args, 1);
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtShutdownSystem honest NOT_IMPLEMENTED");
+        r = vsl_nt_syscall_dispatch(&ctx, 251, args, 1);
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtSetSystemPowerState honest");
+        r = vsl_nt_syscall_dispatch(&ctx, 98, args, 1);
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtInitiatePowerAction honest");
+
+        uint32_t pinfo[8] = {0};
+        memset(args, 0, sizeof(args));
+        args[0] = 0; args[3] = (uint64_t)(uintptr_t)pinfo; args[4] = sizeof(pinfo);
+        r = vsl_nt_syscall_dispatch(&ctx, 140, args, 5);
+        CHECK(r == NT_STATUS_SUCCESS, "NtPowerInformation class0 succeeds");
+        memset(args, 0, sizeof(args));
+        args[0] = 1; args[3] = (uint64_t)(uintptr_t)pinfo; args[4] = sizeof(pinfo);
+        r = vsl_nt_syscall_dispatch(&ctx, 140, args, 5);
+        CHECK(r == NT_STATUS_SUCCESS, "NtPowerInformation class1 succeeds");
+        if (pinfo[1] == 1) {
+            CHECK(pinfo[2] <= 100, "battery capacity from sysfs within 0..100");
+        }
+        memset(args, 0, sizeof(args));
+        args[0] = 99; args[3] = (uint64_t)(uintptr_t)pinfo; args[4] = sizeof(pinfo);
+        r = vsl_nt_syscall_dispatch(&ctx, 140, args, 5);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER,
+              "NtPowerInformation unknown class -> INVALID_PARAMETER");
+    }
+
     /* 30. NtDuplicateObject (72) -- clone a handle */
     {
         uint32_t ev = 0;
