@@ -131,6 +131,14 @@ int wubu_compositor_wl_surface_count(WuBuCompositor *comp);
 bool wubu_compositor_wl_surface_get_damage(WuBuCompositor *comp, int index,
                                            int *x, int *y, int *w, int *h);
 struct wl_resource *wubu_compositor_wl_surface_current_buffer(WuBuCompositor *comp, int index);
+/* xdg toplevel introspection/control (false when index has no toplevel role) */
+bool wubu_compositor_wl_surface_get_toplevel(WuBuCompositor *comp, int index,
+                                             char *title, size_t title_cap,
+                                             char *app_id, size_t app_cap,
+                                             int *maximized, int *fullscreen);
+bool wubu_compositor_wl_surface_get_geometry(WuBuCompositor *comp, int index,
+                                             int *x, int *y, int *w, int *h);
+bool wubu_compositor_wl_surface_request_close(WuBuCompositor *comp, int index);
 
 /* Focus / close state */
 WuBuWindow *wubu_compositor_get_focused(WuBuCompositor *comp);

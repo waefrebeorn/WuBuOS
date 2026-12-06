@@ -2872,10 +2872,12 @@ test_styx:
 	$(RT)/styx_test
 
 test_compositor:
+	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude -c $(GUI)/xdg-shell-client-protocol.c -o $(GUI)/xdg-shell-client-protocol.local.o
+	objcopy --localize-symbol=xdg_wm_base_interface --localize-symbol=xdg_surface_interface --localize-symbol=xdg_toplevel_interface --localize-symbol=xdg_popup_interface --localize-symbol=xdg_positioner_interface $(GUI)/xdg-shell-client-protocol.local.o
 	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -DWUBU_NO_LIBM  -Iinclude  $(RT_ALWAYS) \
 		-I$(GUI) -I$(RT) -I$(RT) -I$(KERNEL) -I/home/wubu/wlroots/include \
 		-I/usr/include/libdrm -I/usr/include/pixman-1 -DWLR_USE_UNSTABLE \
-		$(GUI)/compositor/wubu_compositor.c $(GUI)/xdg-shell-server-protocol.c $(RT)/styx_names.c $(RT)/styx_enc.c $(RT)/styx_serve.c $(RT)/styx_parse.c $(RT)/styx_fid.c \
+		$(GUI)/compositor/wubu_compositor.c $(GUI)/xdg-shell-server-protocol.c $(GUI)/xdg-shell-client-protocol.local.o $(RT)/styx_names.c $(RT)/styx_enc.c $(RT)/styx_serve.c $(RT)/styx_parse.c $(RT)/styx_fid.c \
 		$(GUI)/compositor/wubu_compositor_test.c \
 		-o $(GUI)/wubu_compositor_test -lwayland-server -lwayland-client -lvulkan -lm -lpthread
 	timeout 300 $(GUI)/wubu_compositor_test

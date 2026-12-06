@@ -17,6 +17,7 @@
 #include <wayland-server-protocol.h>
 #include <wayland-server.h>
 #include <vulkan/vulkan.h>
+#include "../xdg-shell-server-protocol.h"
 
 /* ================================================================
  * Internal Structures
@@ -35,6 +36,7 @@ struct WuBuCompositor {
     VkInstance vk_instance;       /* NULL until wubu_compositor_gpu_init */
     struct wl_list wl_surfaces;   /* live protocol surfaces (WuBuWlSurface.link) */
     struct wl_global *compositor_global; /* wl_compositor v4 global */
+    struct wl_global *xdg_global; /* xdg_wm_base v2 global */
 };
 
 struct WuBuWindow {
@@ -120,6 +122,22 @@ typedef struct {
     WuBuWlRect input_rects[64];  int input_count;
     WuBuWlRect opaque_rects[64]; int opaque_count;
     struct wl_list frame_callbacks;     /* WuBuWlCallbackNode list */
+    /* xdg role state */
+    struct wl_resource *xdg_resource;   /* xdg_surface or NULL */
+    struct wl_resource *role_resource;  /* xdg_toplevel/xdg_popup or NULL */
+    struct wl_listener xdg_destroy_listener;
+    struct wl_listener role_destroy_listener;
+    int role; /* 0 none, 1 toplevel, 2 popup */
+    uint32_t serial_next, serial_last, serial_acked;
+    int initial_sent, initial_acked;
+    char *tl_title, *tl_app_id;
+    int tl_maximized, tl_fullscreen;
+    int32_t tl_min_w, tl_min_h, tl_max_w, tl_max_h;
+    struct wl_resource *tl_parent;      /* validated parent toplevel res (borrowed) */
+    int32_t geo_x, geo_y, geo_w, geo_h; /* committed window geometry */
+    int32_t pend_geo_x, pend_geo_y, pend_geo_w, pend_geo_h;
+    bool pend_geo_set;
+    int32_t popup_w, popup_h;           /* from positioner at get_popup */
 } WuBuWlSurface;
 
 typedef struct {
@@ -152,6 +170,8 @@ static void wl_surface_on_destroy(struct wl_listener *l, void *data) {
     (void)data;
     WuBuWlSurface *s = wl_container_of(l, s, destroy_listener);
     wl_list_remove(&s->link);
+    free(s->tl_title);
+    free(s->tl_app_id);
     WuBuWlCallbackNode *cb, *tmp;
     wl_list_for_each_safe(cb, tmp, &s->frame_callbacks, link) {
         wl_list_remove(&cb->link);
@@ -171,6 +191,8 @@ static WuBuWlSurface *wl_surface_from_resource(struct wl_resource *res) {
     return (WuBuWlSurface *)wl_resource_get_user_data(res);
 }
 
+static void wl_xdg_send_configure(WuBuWlSurface *s);  /* defined below */
+
 static void wl_surface_destroy_impl(struct wl_client *client, struct wl_resource *res) {
     WuBuWlSurface *s = wl_surface_from_resource(res);
     if (s->current_buffer) wl_buffer_send_release(s->current_buffer);
@@ -180,7 +202,19 @@ static void wl_surface_destroy_impl(struct wl_client *client, struct wl_resource
 static void wl_surface_attach_impl(struct wl_client *client, struct wl_resource *res,
                                    struct wl_resource *buffer,
                                    int32_t x, int32_t y) {
+    (void)client;
     WuBuWlSurface *s = wl_surface_from_resource(res);
+    /* xdg construction rules: no buffer before role assignment, and
+     * none before the initial configure is acked. */
+    if (buffer && s->xdg_resource && !s->initial_acked) {
+        if (!s->role)
+            wl_resource_post_error(s->xdg_resource, XDG_SURFACE_ERROR_NOT_CONSTRUCTED,
+                                   "attach before role assignment");
+        else
+            wl_resource_post_error(s->xdg_resource, XDG_SURFACE_ERROR_UNCONFIGURED_BUFFER,
+                                   "attach before initial configure ack");
+        return;
+    }
     s->pending_buffer = buffer;
     s->pending_buf_set = 1;
     s->pending_x = x;
@@ -273,6 +307,20 @@ static void wl_surface_commit_impl(struct wl_client *client, struct wl_resource 
     }
     s->buffer_scale = s->pending_scale;
     s->buffer_transform = s->pending_transform;
+    /* xdg: apply committed window geometry; first commit after role
+     * assignment (without buffer, per protocol) triggers the initial
+     * configure sequence. Forward-declared below. */
+    if (s->xdg_resource && s->role) {
+        if (s->pend_geo_set) {
+            s->geo_x = s->pend_geo_x; s->geo_y = s->pend_geo_y;
+            s->geo_w = s->pend_geo_w; s->geo_h = s->pend_geo_h;
+            s->pend_geo_set = false;
+        }
+        if (!s->initial_sent) {
+            s->initial_sent = 1;
+            wl_xdg_send_configure(s);
+        }
+    }
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     uint32_t ms = (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
@@ -381,6 +429,448 @@ static void wl_compositor_bind(struct wl_client *client, void *data,
     wl_resource_set_implementation(res, &wl_compositor_impl, data, NULL);
 }
 
+/* ================================================================
+ * xdg_shell v2: wm_base / surface / toplevel / popup / positioner
+ *
+ * Configure/ack serial machine per protocol: each configure
+ * sequence is stamped with a fresh serial; ack_configure(serial)
+ * is valid only for the latest sent, not-yet-acked serial (acking
+ * consumes it and all earlier ones). The first commit after role
+ * assignment (no buffer, per protocol) triggers the initial
+ * configure; attaching a buffer before that configure is acked is
+ * a protocol error (enforced in wl_surface attach). Unmapping
+ * (toplevel destroy / set_minimized / null-buffer commit semantics
+ * for toplevel state) discards toplevel attributes and requires a
+ * fresh initial commit before the next buffer.
+ * Popup positioning/repositioning and interactive move/resize are
+ * accepted but inert (no seat/window management in this module);
+ * positioner constraints are stored, not applied.
+ * ================================================================ */
+
+typedef struct {
+    struct wl_resource *resource;
+    struct wl_listener destroy_listener;
+    int32_t size_w, size_h;
+    int32_t anchor_x, anchor_y, anchor_w, anchor_h;
+    int32_t offset_x, offset_y;
+    int32_t parent_w, parent_h;
+} WuBuWlPositioner;
+
+static void wl_xdg_send_configure(WuBuWlSurface *s) {
+    uint32_t serial = ++s->serial_next;
+    s->serial_last = serial;
+    if (s->role == 1 && s->role_resource) {
+        struct wl_array states;
+        wl_array_init(&states);
+        uint32_t *slot;
+        if (s->tl_maximized && (slot = wl_array_add(&states, sizeof(uint32_t))))
+            *slot = XDG_TOPLEVEL_STATE_MAXIMIZED;
+        if (s->tl_fullscreen && (slot = wl_array_add(&states, sizeof(uint32_t))))
+            *slot = XDG_TOPLEVEL_STATE_FULLSCREEN;
+        xdg_toplevel_send_configure(s->role_resource, 0, 0, &states);
+        wl_array_release(&states);
+    } else if (s->role == 2 && s->role_resource) {
+        xdg_popup_send_configure(s->role_resource, 0, 0, s->popup_w, s->popup_h);
+    }
+    xdg_surface_send_configure(s->xdg_resource, serial);
+}
+
+static void wl_xdg_unmap(WuBuWlSurface *s) {
+    if (s->current_buffer) {
+        wl_buffer_send_release(s->current_buffer);
+        s->current_buffer = NULL;
+    }
+    free(s->tl_title); s->tl_title = NULL;
+    free(s->tl_app_id); s->tl_app_id = NULL;
+    s->tl_maximized = 0;
+    s->tl_fullscreen = 0;
+    s->geo_x = s->geo_y = s->geo_w = s->geo_h = 0;
+    s->pend_geo_set = false;
+    s->initial_sent = 0;
+    s->initial_acked = 0;
+}
+
+static void wl_xdg_on_destroy(struct wl_listener *l, void *d) {
+    (void)d;
+    WuBuWlSurface *s = wl_container_of(l, s, xdg_destroy_listener);
+    s->xdg_resource = NULL;
+}
+
+static void wl_xdg_role_on_destroy(struct wl_listener *l, void *d) {
+    (void)d;
+    WuBuWlSurface *s = wl_container_of(l, s, role_destroy_listener);
+    s->role = 0;
+    s->role_resource = NULL;
+}
+
+static void wl_positioner_on_destroy(struct wl_listener *l, void *d) {
+    (void)d;
+    WuBuWlPositioner *p = wl_container_of(l, p, destroy_listener);
+    free(p);
+}
+
+/* ---- xdg_positioner ---- */
+static void wl_positioner_destroy_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    wl_resource_destroy(res);
+}
+static void wl_positioner_set_size_impl(struct wl_client *c, struct wl_resource *res,
+                                        int32_t w, int32_t h) {
+    (void)c;
+    WuBuWlPositioner *p = wl_resource_get_user_data(res);
+    if (p) { p->size_w = w; p->size_h = h; }
+}
+static void wl_positioner_set_anchor_rect_impl(struct wl_client *c, struct wl_resource *res,
+                                               int32_t x, int32_t y, int32_t w, int32_t h) {
+    (void)c;
+    WuBuWlPositioner *p = wl_resource_get_user_data(res);
+    if (p) { p->anchor_x = x; p->anchor_y = y; p->anchor_w = w; p->anchor_h = h; }
+}
+static void wl_positioner_set_enum_noop(struct wl_client *c, struct wl_resource *res, uint32_t v) {
+    (void)c; (void)res; (void)v;  /* anchor/gravity/constraint: stored nowhere, inert */
+}
+static void wl_positioner_set_offset_impl(struct wl_client *c, struct wl_resource *res,
+                                          int32_t x, int32_t y) {
+    (void)c;
+    WuBuWlPositioner *p = wl_resource_get_user_data(res);
+    if (p) { p->offset_x = x; p->offset_y = y; }
+}
+static void wl_positioner_set_reactive_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c; (void)res;
+}
+static void wl_positioner_set_parent_size_impl(struct wl_client *c, struct wl_resource *res,
+                                               int32_t w, int32_t h) {
+    (void)c;
+    WuBuWlPositioner *p = wl_resource_get_user_data(res);
+    if (p) { p->parent_w = w; p->parent_h = h; }
+}
+static void wl_positioner_set_parent_configure_impl(struct wl_client *c, struct wl_resource *res,
+                                                    uint32_t serial) {
+    (void)c; (void)res; (void)serial;  /* v3+: informational only here */
+}
+
+static const struct xdg_positioner_interface wl_positioner_impl = {
+    .destroy = wl_positioner_destroy_impl,
+    .set_size = wl_positioner_set_size_impl,
+    .set_anchor_rect = wl_positioner_set_anchor_rect_impl,
+    .set_anchor = wl_positioner_set_enum_noop,
+    .set_gravity = wl_positioner_set_enum_noop,
+    .set_constraint_adjustment = wl_positioner_set_enum_noop,
+    .set_offset = wl_positioner_set_offset_impl,
+    .set_reactive = wl_positioner_set_reactive_impl,
+    .set_parent_size = wl_positioner_set_parent_size_impl,
+    .set_parent_configure = wl_positioner_set_parent_configure_impl,
+};
+
+/* ---- xdg_toplevel ---- */
+static void wl_xdg_toplevel_destroy_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    wl_xdg_unmap(s);
+    wl_resource_destroy(res); /* role listener clears role fields */
+}
+static void wl_xdg_toplevel_set_parent_impl(struct wl_client *c, struct wl_resource *res,
+                                            struct wl_resource *parent) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    if (parent) {
+        if (parent == res ||
+            strcmp(wl_resource_get_class(parent), "xdg_toplevel") != 0) {
+            wl_resource_post_error(res, XDG_TOPLEVEL_ERROR_INVALID_PARENT,
+                                   "invalid parent toplevel");
+            return;
+        }
+    }
+    s->tl_parent = parent;
+}
+static void wl_xdg_toplevel_set_title_impl(struct wl_client *c, struct wl_resource *res,
+                                           const char *title) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    free(s->tl_title);
+    s->tl_title = title ? strdup(title) : NULL;
+}
+static void wl_xdg_toplevel_set_app_id_impl(struct wl_client *c, struct wl_resource *res,
+                                            const char *app_id) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    free(s->tl_app_id);
+    s->tl_app_id = app_id ? strdup(app_id) : NULL;
+}
+static void wl_xdg_toplevel_noop_seat(struct wl_client *c, struct wl_resource *res,
+                                      struct wl_resource *seat, uint32_t serial) {
+    (void)c; (void)res; (void)seat; (void)serial;
+    /* move/grab-class interactive requests: no seat/window manager
+     * in this minimal module; accepted and ignored per protocol
+     * allowance ("the server may ignore resize requests"). */
+}
+static void wl_xdg_toplevel_show_window_menu_impl(struct wl_client *c, struct wl_resource *res,
+                                                  struct wl_resource *seat, uint32_t serial,
+                                                  int32_t x, int32_t y) {
+    (void)c; (void)res; (void)seat; (void)serial; (void)x; (void)y;
+}
+static void wl_xdg_toplevel_resize_impl(struct wl_client *c, struct wl_resource *res,
+                                        struct wl_resource *seat, uint32_t serial,
+                                        uint32_t edges) {
+    (void)c; (void)res; (void)seat; (void)serial; (void)edges;
+}
+static void wl_xdg_toplevel_set_max_size_impl(struct wl_client *c, struct wl_resource *res,
+                                              int32_t w, int32_t h) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    if (w < 0 || h < 0) {
+        wl_resource_post_error(res, XDG_TOPLEVEL_ERROR_INVALID_SIZE, "negative size");
+        return;
+    }
+    s->tl_max_w = w; s->tl_max_h = h;
+}
+static void wl_xdg_toplevel_set_min_size_impl(struct wl_client *c, struct wl_resource *res,
+                                              int32_t w, int32_t h) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    if (w < 0 || h < 0) {
+        wl_resource_post_error(res, XDG_TOPLEVEL_ERROR_INVALID_SIZE, "negative size");
+        return;
+    }
+    s->tl_min_w = w; s->tl_min_h = h;
+}
+static void wl_xdg_toplevel_set_maximized_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    s->tl_maximized = 1;
+    wl_xdg_send_configure(s);
+}
+static void wl_xdg_toplevel_unset_maximized_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    s->tl_maximized = 0;
+    wl_xdg_send_configure(s);
+}
+static void wl_xdg_toplevel_set_fullscreen_impl(struct wl_client *c, struct wl_resource *res,
+                                                struct wl_resource *output) {
+    (void)c; (void)output;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    s->tl_fullscreen = 1;
+    wl_xdg_send_configure(s);
+}
+static void wl_xdg_toplevel_unset_fullscreen_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    s->tl_fullscreen = 0;
+    wl_xdg_send_configure(s);
+}
+static void wl_xdg_toplevel_set_minimized_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    wl_xdg_unmap(s);  /* minimizing unmaps the toplevel */
+}
+
+static const struct xdg_toplevel_interface wl_xdg_toplevel_impl = {
+    .destroy = wl_xdg_toplevel_destroy_impl,
+    .set_parent = wl_xdg_toplevel_set_parent_impl,
+    .set_title = wl_xdg_toplevel_set_title_impl,
+    .set_app_id = wl_xdg_toplevel_set_app_id_impl,
+    .show_window_menu = wl_xdg_toplevel_show_window_menu_impl,
+    .move = wl_xdg_toplevel_noop_seat,
+    .resize = wl_xdg_toplevel_resize_impl,
+    .set_max_size = wl_xdg_toplevel_set_max_size_impl,
+    .set_min_size = wl_xdg_toplevel_set_min_size_impl,
+    .set_maximized = wl_xdg_toplevel_set_maximized_impl,
+    .unset_maximized = wl_xdg_toplevel_unset_maximized_impl,
+    .set_fullscreen = wl_xdg_toplevel_set_fullscreen_impl,
+    .unset_fullscreen = wl_xdg_toplevel_unset_fullscreen_impl,
+    .set_minimized = wl_xdg_toplevel_set_minimized_impl,
+};
+
+/* ---- xdg_popup ---- */
+static void wl_xdg_popup_destroy_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    if (s->current_buffer) {
+        wl_buffer_send_release(s->current_buffer);
+        s->current_buffer = NULL;
+    }
+    wl_resource_destroy(res);
+}
+static void wl_xdg_popup_grab_impl(struct wl_client *c, struct wl_resource *res,
+                                   struct wl_resource *seat, uint32_t serial) {
+    (void)c; (void)res; (void)seat; (void)serial;  /* inert: no seat/grab stack */
+}
+static void wl_xdg_popup_reposition_impl(struct wl_client *c, struct wl_resource *res,
+                                         struct wl_resource *positioner, uint32_t token) {
+    (void)c; (void)res; (void)positioner; (void)token;
+    /* inert: no repositioned/configure sequence emitted (documented) */
+}
+
+static const struct xdg_popup_interface wl_xdg_popup_impl = {
+    .destroy = wl_xdg_popup_destroy_impl,
+    .grab = wl_xdg_popup_grab_impl,
+    .reposition = wl_xdg_popup_reposition_impl,
+};
+
+/* ---- xdg_surface ---- */
+static void wl_xdg_surface_destroy_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    if (s->role_resource) {
+        wl_resource_post_error(res, XDG_SURFACE_ERROR_DEFUNCT_ROLE_OBJECT,
+                               "xdg_surface destroyed before role object");
+        return;
+    }
+    wl_resource_destroy(res); /* xdg listener nulls s->xdg_resource */
+}
+
+static int wl_xdg_assign_role(WuBuWlSurface *s, struct wl_client *client,
+                              struct wl_resource *xres, uint32_t id,
+                              const struct wl_interface *iface, int role) {
+    struct wl_resource *rres = wl_resource_create(client, iface,
+                                                  wl_resource_get_version(xres), id);
+    if (!rres) { wl_client_post_no_memory(client); return 0; }
+    const void *impl = (role == 1) ? (const void *)&wl_xdg_toplevel_impl
+                                   : (const void *)&wl_xdg_popup_impl;
+    wl_resource_set_implementation(rres, impl, s, NULL);
+    s->role = role;
+    s->role_resource = rres;
+    s->role_destroy_listener.notify = wl_xdg_role_on_destroy;
+    wl_resource_add_destroy_listener(rres, &s->role_destroy_listener);
+    return 1;
+}
+
+static void wl_xdg_surface_get_toplevel_impl(struct wl_client *c, struct wl_resource *res,
+                                             uint32_t id) {
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    if (s->role) {
+        wl_resource_post_error(res, XDG_SURFACE_ERROR_ALREADY_CONSTRUCTED,
+                               "role already assigned");
+        return;
+    }
+    wl_xdg_assign_role(s, c, res, id, &xdg_toplevel_interface, 1);
+}
+
+static void wl_xdg_surface_get_popup_impl(struct wl_client *c, struct wl_resource *res,
+                                          uint32_t id, struct wl_resource *parent,
+                                          struct wl_resource *positioner) {
+    (void)parent; /* popup stacking/parent mapping not modeled here */
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    if (s->role) {
+        wl_resource_post_error(res, XDG_SURFACE_ERROR_ALREADY_CONSTRUCTED,
+                               "role already assigned");
+        return;
+    }
+    s->popup_w = 0;
+    s->popup_h = 0;
+    if (positioner && strcmp(wl_resource_get_class(positioner), "xdg_positioner") == 0) {
+        WuBuWlPositioner *p = wl_resource_get_user_data(positioner);
+        if (p) { s->popup_w = p->size_w; s->popup_h = p->size_h; }
+    }
+    wl_xdg_assign_role(s, c, res, id, &xdg_popup_interface, 2);
+}
+
+static void wl_xdg_surface_set_window_geometry_impl(struct wl_client *c, struct wl_resource *res,
+                                                    int32_t x, int32_t y, int32_t w, int32_t h) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    if (!s->role) {
+        wl_resource_post_error(res, XDG_SURFACE_ERROR_NOT_CONSTRUCTED,
+                               "role must be assigned before set_window_geometry");
+        return;
+    }
+    if (w <= 0 || h <= 0) {
+        wl_resource_post_error(res, XDG_SURFACE_ERROR_INVALID_SIZE,
+                               "window geometry size must be positive");
+        return;
+    }
+    s->pend_geo_x = x; s->pend_geo_y = y;
+    s->pend_geo_w = w; s->pend_geo_h = h;
+    s->pend_geo_set = true;
+}
+
+static void wl_xdg_surface_ack_configure_impl(struct wl_client *c, struct wl_resource *res,
+                                              uint32_t serial) {
+    (void)c;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    if (serial != s->serial_last || serial <= s->serial_acked) {
+        wl_resource_post_error(res, XDG_SURFACE_ERROR_INVALID_SERIAL,
+                               "invalid configure serial");
+        return;
+    }
+    s->serial_acked = serial;
+    if (!s->initial_acked) s->initial_acked = 1;
+}
+
+static const struct xdg_surface_interface wl_xdg_surface_impl = {
+    .destroy = wl_xdg_surface_destroy_impl,
+    .get_toplevel = wl_xdg_surface_get_toplevel_impl,
+    .get_popup = wl_xdg_surface_get_popup_impl,
+    .set_window_geometry = wl_xdg_surface_set_window_geometry_impl,
+    .ack_configure = wl_xdg_surface_ack_configure_impl,
+};
+
+/* ---- xdg_wm_base ---- */
+static void wl_xdg_wm_base_destroy_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    WuBuCompositor *comp = wl_resource_get_user_data(res);
+    WuBuWlSurface *s;
+    wl_list_for_each(s, &comp->wl_surfaces, link) {
+        if (s->xdg_resource) {
+            wl_resource_post_error(res, XDG_WM_BASE_ERROR_DEFUNCT_SURFACES,
+                                   "xdg_wm_base destroyed with live xdg_surfaces");
+            return;
+        }
+    }
+    wl_resource_destroy(res);
+}
+
+static void wl_xdg_wm_base_create_positioner_impl(struct wl_client *c, struct wl_resource *res,
+                                                  uint32_t id) {
+    struct wl_resource *pres = wl_resource_create(c, &xdg_positioner_interface,
+                                                  wl_resource_get_version(res), id);
+    if (!pres) { wl_client_post_no_memory(c); return; }
+    WuBuWlPositioner *p = calloc(1, sizeof(*p));
+    if (!p) { wl_resource_destroy(pres); wl_client_post_no_memory(c); return; }
+    p->resource = pres;
+    wl_resource_set_implementation(pres, &wl_positioner_impl, p, NULL);
+    p->destroy_listener.notify = wl_positioner_on_destroy;
+    wl_resource_add_destroy_listener(pres, &p->destroy_listener);
+}
+
+static void wl_xdg_wm_base_get_xdg_surface_impl(struct wl_client *c, struct wl_resource *res,
+                                                uint32_t id, struct wl_resource *surface) {
+    WuBuWlSurface *s = wl_surface_from_resource(surface);
+    struct wl_resource *xres = wl_resource_create(c, &xdg_surface_interface,
+                                                  wl_resource_get_version(res), id);
+    if (!xres) { wl_client_post_no_memory(c); return; }
+    if (s->xdg_resource) {
+        wl_resource_post_error(xres, XDG_SURFACE_ERROR_ALREADY_CONSTRUCTED,
+                               "wl_surface already has an xdg_surface");
+        wl_resource_destroy(xres);
+        return;
+    }
+    wl_resource_set_implementation(xres, &wl_xdg_surface_impl, s, NULL);
+    s->xdg_resource = xres;
+    s->xdg_destroy_listener.notify = wl_xdg_on_destroy;
+    wl_resource_add_destroy_listener(xres, &s->xdg_destroy_listener);
+}
+
+static void wl_xdg_wm_base_pong_impl(struct wl_client *c, struct wl_resource *res,
+                                     uint32_t serial) {
+    (void)c; (void)res; (void)serial;  /* liveness reply accepted */
+}
+
+static const struct xdg_wm_base_interface wl_xdg_wm_base_impl = {
+    .destroy = wl_xdg_wm_base_destroy_impl,
+    .create_positioner = wl_xdg_wm_base_create_positioner_impl,
+    .get_xdg_surface = wl_xdg_wm_base_get_xdg_surface_impl,
+    .pong = wl_xdg_wm_base_pong_impl,
+};
+
+static void wl_xdg_wm_base_bind(struct wl_client *client, void *data,
+                                uint32_t version, uint32_t id) {
+    struct wl_resource *res = wl_resource_create(client, &xdg_wm_base_interface, version, id);
+    if (!res) { wl_client_post_no_memory(client); return; }
+    wl_resource_set_implementation(res, &wl_xdg_wm_base_impl, data, NULL);
+}
+
 /* Protocol-surface introspection (creation-order indexes). */
 int wubu_compositor_wl_surface_count(WuBuCompositor *comp) {
     if (!comp) return 0;
@@ -411,6 +901,43 @@ bool wubu_compositor_wl_surface_get_damage(WuBuCompositor *comp, int index,
 struct wl_resource *wubu_compositor_wl_surface_current_buffer(WuBuCompositor *comp, int index) {
     WuBuWlSurface *s = wl_surface_at(comp, index);
     return s ? s->current_buffer : NULL;
+}
+
+bool wubu_compositor_wl_surface_get_toplevel(WuBuCompositor *comp, int index,
+                                             char *title, size_t title_cap,
+                                             char *app_id, size_t app_cap,
+                                             int *maximized, int *fullscreen) {
+    WuBuWlSurface *s = wl_surface_at(comp, index);
+    if (!s || s->role != 1) return false;
+    if (title && title_cap) {
+        strncpy(title, s->tl_title ? s->tl_title : "", title_cap - 1);
+        title[title_cap - 1] = 0;
+    }
+    if (app_id && app_cap) {
+        strncpy(app_id, s->tl_app_id ? s->tl_app_id : "", app_cap - 1);
+        app_id[app_cap - 1] = 0;
+    }
+    if (maximized) *maximized = s->tl_maximized;
+    if (fullscreen) *fullscreen = s->tl_fullscreen;
+    return true;
+}
+
+bool wubu_compositor_wl_surface_get_geometry(WuBuCompositor *comp, int index,
+                                             int *x, int *y, int *w, int *h) {
+    WuBuWlSurface *s = wl_surface_at(comp, index);
+    if (!s) return false;
+    if (x) *x = s->geo_x;
+    if (y) *y = s->geo_y;
+    if (w) *w = s->geo_w;
+    if (h) *h = s->geo_h;
+    return true;
+}
+
+bool wubu_compositor_wl_surface_request_close(WuBuCompositor *comp, int index) {
+    WuBuWlSurface *s = wl_surface_at(comp, index);
+    if (!s || s->role != 1 || !s->role_resource) return false;
+    xdg_toplevel_send_close(s->role_resource);
+    return true;
 }
 
 /* ================================================================
@@ -456,11 +983,10 @@ WuBuCompositor *wubu_compositor_create(void) {
      * wl_shm: provided by libwayland-server itself (advertises formats
      * on bind, validates pools/buffers). Do NOT hand-roll it.
      * wl_compositor v4: implemented below (surfaces, regions, frame
-     * callbacks, buffer release). xdg_wm_base: deliberately NOT
-     * advertised. A bare resource with a NULL implementation crashes
-     * dispatch on the first client request, and role objects
-     * (xdg_surface/toplevel) are not implemented here (hosted path
-     * owns real xdg). */
+     * callbacks, buffer release). xdg_wm_base v2: implemented below
+     * (xdg_surface/toplevel/popup/positioner with configure/ack
+     * serial machine; popup positioning and interactive move/resize
+     * are inert, no seat/window-management in this minimal module). */
     if (wl_display_init_shm(comp->display) != 0) {
         free(comp->output);
         wl_display_destroy(comp->display);
@@ -471,6 +997,15 @@ WuBuCompositor *wubu_compositor_create(void) {
                                                &wl_compositor_interface, 4,
                                                comp, wl_compositor_bind);
     if (!comp->compositor_global) {
+        free(comp->output);
+        wl_display_destroy(comp->display);
+        free(comp);
+        return NULL;
+    }
+    comp->xdg_global = wl_global_create(comp->display,
+                                        &xdg_wm_base_interface, 2,
+                                        comp, wl_xdg_wm_base_bind);
+    if (!comp->xdg_global) {
         free(comp->output);
         wl_display_destroy(comp->display);
         free(comp);
