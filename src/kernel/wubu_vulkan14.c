@@ -12,6 +12,7 @@
  *   - vulkaninfo binary: profile detection
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_vulkan14.h"
 #include "wubu_hw_detect.h"
@@ -24,8 +25,8 @@ static int g_vk_full = 0;
 void wubu_vulkan14_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_vk_present = (access("/dev/dri/card0", R_OK) == 0) ? 1 : 0;
-    g_vk_full = (access("/dev/dri/card0", R_OK) == 0) ? 1 : 0;
+    g_vk_present = (wubu_dri_ok() == 0) ? 1 : 0;
+    g_vk_full = (wubu_dri_ok() == 0) ? 1 : 0;
 #else
     g_vk_present = g_vk_full = 0;
 #endif

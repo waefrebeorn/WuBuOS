@@ -14,6 +14,7 @@
  *   -DRM panel connector detection
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_panel.h"
 #include "wubu_hw_detect.h"
@@ -38,7 +39,7 @@ void wubu_panel_probe(void)
         g_panel = 1; g_hdmi = 1; g_dp = 1;
         strcpy(g_panel_drv, "drm-panel");
     }
-    if (access("/sys/class/drm/card0", R_OK) == 0) {
+    if (wubu_drm_sysfs_ok("") == 0) {
         g_panel = 1; g_edp = 1;
         if (!g_panel_drv[0]) strcpy(g_panel_drv, "intel-panel");
     }

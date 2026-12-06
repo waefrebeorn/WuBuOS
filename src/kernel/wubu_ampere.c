@@ -11,6 +11,7 @@
  *   - /sys/class/drm/card0/device/vendor: PCI vendor (0x10DE)
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_ampere.h"
 #include "wubu_hw_detect.h"
@@ -23,8 +24,8 @@ static int g_ampere_driver = 0;
 void wubu_ampere_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_ampere_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_ampere_driver = (access("/sys/class/drm/card0/device/vendor", R_OK) == 0) ? 1 : 0;
+    g_ampere_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_ampere_driver = (wubu_drm_sysfs_ok("/device/vendor") == 0) ? 1 : 0;
 #else
     g_ampere_present = g_ampere_driver = 0;
 #endif

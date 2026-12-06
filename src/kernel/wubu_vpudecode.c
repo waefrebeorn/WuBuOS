@@ -10,6 +10,7 @@
  *   - /sys/class/drm/card0/device/power_dpm_force_performance_level: power
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "wubu_vpudecode.h"
 #include "wubu_hw_detect.h"
 #include <stdio.h>
@@ -22,8 +23,8 @@ void wubu_vpudecode_probe(void)
 {
     /* Detect GPU video decode presence + codec. */
 #ifdef WUBU_HOSTED
-    g_vpudecode_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_vpudecode_codec = (access("/sys/class/drm/card0/device/drm", R_OK) == 0) ? 1 : 0;
+    g_vpudecode_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_vpudecode_codec = (wubu_drm_sysfs_ok("/device/drm") == 0) ? 1 : 0;
 #else
     g_vpudecode_present = g_vpudecode_codec = 0;
 #endif

@@ -22,6 +22,7 @@
  *   -Direct Rendering Manager DRM
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_drm.h"
 #include "wubu_hw_detect.h"
@@ -41,7 +42,7 @@ void wubu_drm_probe(void)
     g_drm_drv[0] = '\0';
 
 #ifdef WUBU_HOSTED
-    if (access("/dev/dri/card0", R_OK) == 0 ||
+    if (wubu_dri_ok() == 0 ||
         access("/sys/class/drm", R_OK) == 0) {
         g_drm = 1; g_kms = 1; g_gem = 1; g_prime = 1;
         strcpy(g_drm_drv, "drm-core");

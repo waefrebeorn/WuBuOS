@@ -10,6 +10,7 @@
  *   - /sys/class/drm/card0/device/vendor: PCI vendor (0x8086)
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_intel_skylake.h"
 #include "wubu_hw_detect.h"
@@ -22,8 +23,8 @@ static int g_skylake_i915 = 0;
 void wubu_intel_skylake_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_skylake_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_skylake_i915 = (access("/sys/class/drm/card0/device/vendor", R_OK) == 0) ? 1 : 0;
+    g_skylake_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_skylake_i915 = (wubu_drm_sysfs_ok("/device/vendor") == 0) ? 1 : 0;
 #else
     g_skylake_present = g_skylake_i915 = 0;
 #endif

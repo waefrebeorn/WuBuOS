@@ -20,6 +20,7 @@
  *   - GPU fence wait timeout
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "wubu_fencesync.h"
 #include "wubu_hw_detect.h"
 #include <stdio.h>
@@ -46,7 +47,7 @@ void wubu_fencesync_probe(void)
         g_fence = 1; g_timeline = 1; g_wait = 1; g_signal = 1;
         if (!g_fence_drv[0]) strcpy(g_fence_drv, "i915fence");
     }
-    if (access("/sys/class/drm/card0/device/sync", R_OK) == 0 ||
+    if (wubu_drm_sysfs_ok("/device/sync") == 0 ||
         access("/sys/module/drm_vblank", R_OK) == 0) {
         g_fence = 1; g_signal = 1;
         if (!g_fence_drv[0]) strcpy(g_fence_drv, "drm-sync");

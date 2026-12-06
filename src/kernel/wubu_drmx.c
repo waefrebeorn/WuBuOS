@@ -20,6 +20,7 @@
  *   - DRM planes: drm_plane, OVERLAY/CURSOR planes, zpos
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_drmx.h"
 #include "wubu_hw_detect.h"
@@ -42,10 +43,10 @@ void wubu_drmx_probe(void)
 
 #ifdef WUBU_HOSTED
     /* DRM present at all? */
-    if (access("/dev/dri/card0", R_OK) == 0 ||
+    if (wubu_dri_ok() == 0 ||
         access("/sys/class/drm", R_OK) == 0) {
         /* writeback connectors (drm_writeback) */
-        if (access("/sys/class/drm/card0-Writeback-1", R_OK) == 0 ||
+        if (wubu_drm_sysfs_ok("-Writeback-1") == 0 ||
             access("/sys/class/drm/writeback", R_OK) == 0) {
             g_writeback = 1;
         }
@@ -55,7 +56,7 @@ void wubu_drmx_probe(void)
             strcpy(g_drmx_drv, "vkms");
         }
         /* overlay/primary planes (always present on real DRM) */
-        if (access("/sys/class/drm/card0", R_OK) == 0) {
+        if (wubu_drm_sysfs_ok("") == 0) {
             g_overlay = 1;
         }
         /* color mgmt: gamma_lut + ctm present in most drivers */

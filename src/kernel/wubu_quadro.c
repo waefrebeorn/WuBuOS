@@ -12,6 +12,7 @@
  *   - /sys/class/drm/card0/device/vendor: PCI vendor (0x10DE)
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_quadro.h"
 #include "wubu_hw_detect.h"
@@ -24,8 +25,8 @@ static int g_quadro_driver = 0;
 void wubu_quadro_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_quadro_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_quadro_driver = (access("/sys/class/drm/card0/device/vendor", R_OK) == 0) ? 1 : 0;
+    g_quadro_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_quadro_driver = (wubu_drm_sysfs_ok("/device/vendor") == 0) ? 1 : 0;
 #else
     g_quadro_present = g_quadro_driver = 0;
 #endif

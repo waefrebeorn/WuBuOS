@@ -10,6 +10,7 @@
  *   - /sys/class/drm/card0/device/mem_info_vram_total: VRAM size
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "wubu_gpumem.h"
 #include "wubu_hw_detect.h"
 #include <stdio.h>
@@ -21,8 +22,8 @@ static int g_gpumem_gb = 0;
 void wubu_gpumem_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_gpumem_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_gpumem_gb = (access("/sys/class/drm/card0/device/mem_info_vram_total", R_OK) == 0) ? 1 : 0;
+    g_gpumem_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_gpumem_gb = (wubu_drm_sysfs_ok("/device/mem_info_vram_total") == 0) ? 1 : 0;
 #else
     g_gpumem_present = g_gpumem_gb = 0;
 #endif

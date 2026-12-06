@@ -11,6 +11,7 @@
  *   - /sys/class/drm/card0/device/vendor: PCI vendor (0x1002)
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_radeon_legacy.h"
 #include "wubu_hw_detect.h"
@@ -23,8 +24,8 @@ static int g_radeon_legacy_amd = 0;
 void wubu_radeon_legacy_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_radeon_legacy_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_radeon_legacy_amd = (access("/sys/class/drm/card0/device/vendor", R_OK) == 0) ? 1 : 0;
+    g_radeon_legacy_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_radeon_legacy_amd = (wubu_drm_sysfs_ok("/device/vendor") == 0) ? 1 : 0;
 #else
     g_radeon_legacy_present = g_radeon_legacy_amd = 0;
 #endif

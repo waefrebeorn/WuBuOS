@@ -23,6 +23,7 @@
  *   - framebuffer (fbmem)
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "wubu_vram.h"
 #include "wubu_hw_detect.h"
 #include <stdio.h>
@@ -57,8 +58,8 @@ void wubu_vram_probe(void)
             g_ttm = 1;
         }
         /* stolen? */
-        if (access("/sys/class/drm/card0/device/stolen", R_OK) == 0 ||
-            access("/sys/class/drm/card0/device/stolen_fp", R_OK) == 0) {
+        if (wubu_drm_sysfs_ok("/device/stolen") == 0 ||
+            wubu_drm_sysfs_ok("/device/stolen_fp") == 0) {
             g_stolen = 1;
         }
     }

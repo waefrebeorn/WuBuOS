@@ -10,6 +10,7 @@
  *   - /sys/class/drm/card0/device/vendor: PCI vendor (0x5143)
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_adreno700.h"
 #include "wubu_hw_detect.h"
@@ -22,8 +23,8 @@ static int g_adreno700_freedreno = 0;
 void wubu_adreno700_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_adreno700_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_adreno700_freedreno = (access("/sys/class/drm/card0/device/vendor", R_OK) == 0) ? 1 : 0;
+    g_adreno700_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_adreno700_freedreno = (wubu_drm_sysfs_ok("/device/vendor") == 0) ? 1 : 0;
 #else
     g_adreno700_present = g_adreno700_freedreno = 0;
 #endif

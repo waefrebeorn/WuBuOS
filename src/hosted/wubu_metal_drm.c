@@ -14,6 +14,7 @@
  */
 
 #include "../egojar.h"
+#include "../kernel/wubu_drm_probe.h"   /* /dev/dri/card<N> owner */
 #include "../egojar_net.h"
 #include "wubu_metal_drm.h"
 #include <stdio.h>
@@ -227,7 +228,8 @@ static int drm_create_fb(int fd, int width, int height, uint32_t *fb_id, uint32_
 }
 
 int wubu_drm_init(int width, int height) {
-    int fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
+    char drmpath[64]; wubu_dri_path(drmpath, sizeof drmpath);
+    int fd = open(drmpath, O_RDWR | O_CLOEXEC);
     if (fd < 0) {
         perror("open /dev/dri/card0");
         return -1;
@@ -331,7 +333,8 @@ int wubu_drm_set_mode(int width, int height, int refresh_hz) {
 }
 
 int wubu_drm_get_modes(int *widths, int *heights, int max) {
-    int fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
+    char drmpath[64]; wubu_dri_path(drmpath, sizeof drmpath);
+    int fd = open(drmpath, O_RDWR | O_CLOEXEC);
     if (fd < 0) return 0;
 
     drmModeRes *res = drmModeGetResources(fd);

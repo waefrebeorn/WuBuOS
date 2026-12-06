@@ -10,6 +10,7 @@
  *   - /sys/class/drm/renderD128: render node presence
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "wubu_rendernode.h"
 #include "wubu_hw_detect.h"
 #include <stdio.h>
@@ -22,7 +23,7 @@ void wubu_rendernode_probe(void)
 {
 #ifdef WUBU_HOSTED
     g_rendernode_present = (access("/sys/class/drm/renderD128", R_OK) == 0) ? 1 : 0;
-    g_rendernode_ready = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
+    g_rendernode_ready = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
 #else
     g_rendernode_present = g_rendernode_ready = 0;
 #endif

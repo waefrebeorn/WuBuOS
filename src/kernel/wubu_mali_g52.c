@@ -10,6 +10,7 @@
  *   - /sys/class/drm/card0/device/vendor: PCI vendor (0x1000 for some ARM GPUs)
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_mali_g52.h"
 #include "wubu_hw_detect.h"
@@ -22,8 +23,8 @@ static int g_mali_g52_panfrost = 0;
 void wubu_mali_g52_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_mali_g52_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_mali_g52_panfrost = (access("/sys/class/drm/card0/device/vendor", R_OK) == 0) ? 1 : 0;
+    g_mali_g52_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_mali_g52_panfrost = (wubu_drm_sysfs_ok("/device/vendor") == 0) ? 1 : 0;
 #else
     g_mali_g52_present = g_mali_g52_panfrost = 0;
 #endif

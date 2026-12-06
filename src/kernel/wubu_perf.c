@@ -11,6 +11,7 @@
  *   - /sys/class/drm card device/mem_info_vram_mem_*: VRAM usage
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "wubu_perf.h"
 #include "wubu_hw_detect.h"
 #include <stdio.h>
@@ -25,7 +26,7 @@ void wubu_perf_probe(void)
 {
     /* Detect GPU perf via sysfs presence. */
 #ifdef WUBU_HOSTED
-    g_perf_present = (access("/sys/class/drm/card0/device/gt_boost_freq_mhz", R_OK) == 0);
+    g_perf_present = (wubu_drm_sysfs_ok("/device/gt_boost_freq_mhz") == 0);
 #else
     g_perf_present = 0;
 #endif

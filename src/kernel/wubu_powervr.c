@@ -11,6 +11,7 @@
  *   - /sys/class/drm/card0/device/vendor: PCI vendor (0x1013 for some)
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_powervr.h"
 #include "wubu_hw_detect.h"
@@ -23,8 +24,8 @@ static int g_powervr_rogue = 0;
 void wubu_powervr_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_powervr_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_powervr_rogue = (access("/sys/class/drm/card0/device/vendor", R_OK) == 0) ? 1 : 0;
+    g_powervr_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_powervr_rogue = (wubu_drm_sysfs_ok("/device/vendor") == 0) ? 1 : 0;
 #else
     g_powervr_present = g_powervr_rogue = 0;
 #endif

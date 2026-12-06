@@ -10,6 +10,7 @@
  *   - /sys/class/drm/card0/status: connector status
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_gpudc.h"
 #include "wubu_hw_detect.h"
@@ -22,8 +23,8 @@ static int g_gpudc_outputs = 0;
 void wubu_gpudc_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_gpudc_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_gpudc_outputs = (access("/sys/class/drm/card0/status", R_OK) == 0) ? 1 : 0;
+    g_gpudc_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_gpudc_outputs = (wubu_drm_sysfs_ok("/status") == 0) ? 1 : 0;
 #else
     g_gpudc_present = g_gpudc_outputs = 0;
 #endif

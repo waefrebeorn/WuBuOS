@@ -10,6 +10,7 @@
  *   - /sys/class/drm/card0/device/hardware_rev: GPU revision
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "wubu_gpushader.h"
 #include "wubu_hw_detect.h"
 #include <stdio.h>
@@ -22,8 +23,8 @@ void wubu_gpushader_probe(void)
 {
     /* Detect GPU shader model presence. */
 #ifdef WUBU_HOSTED
-    g_gpushader_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_gpushader_model = (access("/sys/class/drm/card0/device/hardware_rev", R_OK) == 0) ? 1 : 0;
+    g_gpushader_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_gpushader_model = (wubu_drm_sysfs_ok("/device/hardware_rev") == 0) ? 1 : 0;
 #else
     g_gpushader_present = g_gpushader_model = 0;
 #endif

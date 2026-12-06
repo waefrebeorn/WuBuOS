@@ -11,6 +11,7 @@
  *   - /sys/class/drm/card0/device/vendor: PCI vendor (0x10DE)
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_gt2xx.h"
 #include "wubu_hw_detect.h"
@@ -23,8 +24,8 @@ static int g_gt2xx_nouveau = 0;
 void wubu_gt2xx_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_gt2xx_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_gt2xx_nouveau = (access("/sys/class/drm/card0/device/vendor", R_OK) == 0) ? 1 : 0;
+    g_gt2xx_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_gt2xx_nouveau = (wubu_drm_sysfs_ok("/device/vendor") == 0) ? 1 : 0;
 #else
     g_gt2xx_present = g_gt2xx_nouveau = 0;
 #endif

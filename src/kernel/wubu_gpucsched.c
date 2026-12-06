@@ -10,6 +10,7 @@
  *   - /dev/dri renderD128: compute render node
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "wubu_gpucsched.h"
 #include "wubu_hw_detect.h"
 #include <stdio.h>
@@ -22,7 +23,7 @@ void wubu_gpucsched_probe(void)
 {
     /* Detect GPU compute queue + preemption capability. */
 #ifdef WUBU_HOSTED
-    g_gpucsched_queues = (access("/sys/class/drm/card0/device", R_OK) == 0) ? 1 : 0;
+    g_gpucsched_queues = (wubu_drm_sysfs_ok("/device") == 0) ? 1 : 0;
     g_gpucsched_preempt = (access("/dev/dri/renderD128", R_OK) == 0) ? 1 : 0;
 #else
     g_gpucsched_queues = g_gpucsched_preempt = 0;

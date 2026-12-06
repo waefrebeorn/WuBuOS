@@ -10,6 +10,7 @@
  *   - /sys/class/drm/card0/device/vendor: PCI vendor (0x1002)
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_navi10.h"
 #include "wubu_hw_detect.h"
@@ -22,8 +23,8 @@ static int g_navi10_amdgpu = 0;
 void wubu_navi10_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_navi10_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_navi10_amdgpu = (access("/sys/class/drm/card0/device/vendor", R_OK) == 0) ? 1 : 0;
+    g_navi10_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_navi10_amdgpu = (wubu_drm_sysfs_ok("/device/vendor") == 0) ? 1 : 0;
 #else
     g_navi10_present = g_navi10_amdgpu = 0;
 #endif

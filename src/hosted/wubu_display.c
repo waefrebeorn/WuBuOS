@@ -15,6 +15,7 @@
  */
 
 #include "../egojar.h"
+#include "../kernel/wubu_drm_probe.h"   /* /dev/dri/card<N> owner */
 #include "../egojar_net.h"
 #include "wubu_display.h"
 
@@ -26,8 +27,8 @@
 /* -- Backend Detection -------------------------------------------- */
 
 static int probe_drm_available(void) {
-    /* Check if /dev/dri/card0 exists and is accessible */
-    int fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
+    char drmpath[64]; wubu_dri_path(drmpath, sizeof drmpath);
+    int fd = open(drmpath, O_RDWR | O_CLOEXEC);
     if (fd >= 0) {
         close(fd);
         return 1;
@@ -56,7 +57,8 @@ static int probe_evdev_available(void) {
 #include <xf86drmMode.h>
 
 static int drm_init(WubuDisplay *d, int width, int height) {
-    d->drm_fd = open("/dev/dri/card0", O_RDWR | O_CLOEXEC);
+    char drmpath[64]; wubu_dri_path(drmpath, sizeof drmpath);
+    d->drm_fd = open(drmpath, O_RDWR | O_CLOEXEC);
     if (d->drm_fd < 0) {
         fprintf(stderr, "wubu_display: DRM open failed: %s\n", strerror(errno));
         return -1;

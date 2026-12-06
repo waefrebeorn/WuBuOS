@@ -17,6 +17,7 @@
  * C11, self-contained, no libm.
  */
 #include "../egojar.h"
+#include "../kernel/wubu_drm_probe.h"   /* /dev/dri/card<N> owner */
 #include "../egojar_net.h"
 #include "../kernel/wubu_drv.h"
 #include "../kernel/wubu_drv_nvme.h"
@@ -467,7 +468,8 @@ const char *wubu_hw_platform(void) { wubu_hw_detect(); return g_hw_platform; }
 const char *wubu_hw_gpu_path(void)
 {
     if (wubu_hw_is_wsl() && path_exists("/dev/dxg")) return "/dev/dxg";
-    if (path_exists("/dev/dri/card0")) return "/dev/dri/card0";
+    { static char drmpath[64]; wubu_dri_path(drmpath, sizeof drmpath);
+      if (path_exists(drmpath)) return drmpath; }
     if (path_exists("/dev/nvidia0"))   return "/dev/nvidia0";
     return 0;
 }

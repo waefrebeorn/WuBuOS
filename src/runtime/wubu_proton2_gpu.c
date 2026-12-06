@@ -5,6 +5,7 @@
  */
 
 #include "../egojar.h"
+#include "../kernel/wubu_drm_probe.h"   /* /dev/dri/card<N> owner */
 #include "wubu_proton2.h"
 #include <stdio.h>
 #include <string.h>
@@ -55,7 +56,7 @@ int wubu_gpu_detect(char *name, int name_len, char *pci, int pci_len) {
 
 int wubu_gpu_open(const char *pci) {
     (void)pci;
-    /* Open /dev/dri/card0 */
-    int fd = open("/dev/dri/card0", O_RDWR);
+    char drmpath[64]; wubu_dri_path(drmpath, sizeof drmpath);
+    int fd = open(drmpath, O_RDWR);
     return fd;
 }

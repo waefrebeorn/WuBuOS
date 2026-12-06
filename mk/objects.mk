@@ -210,6 +210,7 @@ KERNEL_OBJS = $(KERNEL)/WuBuKernel/src/wubu_driver_contract.o \
               $(KERNEL)/wubu_powervr.o \
               $(KERNEL)/wubu_xe3.o \
               $(KERNEL)/wubu_nvidia_fermi.o \
+              $(KERNEL)/wubu_drm_probe.o \
               $(KERNEL)/wubu_nvidia_kepler.o \
               $(KERNEL)/wubu_nvidia_maxwell.o \
               $(KERNEL)/wubu_nvidia_turing.o \

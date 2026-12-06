@@ -6,6 +6,7 @@
 
 #include "../../../../egojar.h"
 #include "../../../../egojar_net.h"
+#include "../../../../kernel/wubu_drm_probe.h"   /* /dev/dri/card<N> owner */
 #include "wubu_vsl_gpu.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -83,11 +84,12 @@ static const char *gpu_type_name(WubuGpuType type) {
 // ============================================================================
 
 WubuVslGpuDevice *wubu_vsl_gpu_open(const char *device_path) {
+    char cardpath[64]; wubu_dri_path(cardpath, sizeof cardpath);   /* /dev/dri/card<N> owner: wubu_drm_probe */
     const char *paths[] = {
         device_path,
         "/dev/dri/renderD128",
         "/dev/dri/renderD129",
-        "/dev/dri/card0",
+        cardpath,
         "/dev/dri/card1",
         "/dev/virtgpu",
         NULL

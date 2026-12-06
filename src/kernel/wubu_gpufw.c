@@ -10,6 +10,7 @@
  *   - /sys/class/drm/card0/device/uevent: driver version
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_gpufw.h"
 #include "wubu_hw_detect.h"
@@ -23,8 +24,8 @@ void wubu_gpufw_probe(void)
 {
     /* Detect GPU firmware presence + driver match. */
 #ifdef WUBU_HOSTED
-    g_gpufw_present = (access("/sys/class/drm/card0/device/rom", R_OK) == 0) ? 1 : 0;
-    g_gpufw_matched = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
+    g_gpufw_present = (wubu_drm_sysfs_ok("/device/rom") == 0) ? 1 : 0;
+    g_gpufw_matched = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
 #else
     g_gpufw_present = g_gpufw_matched = 0;
 #endif

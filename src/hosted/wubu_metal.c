@@ -7,6 +7,7 @@
  */
 
 #include "../egojar.h"
+#include "../kernel/wubu_drm_probe.h"   /* /dev/dri/card<N> owner */
 #include "wubu_metal.h"
 #include "wubu_metal_audio.h"
 #include "wubu_metal_drm.h"
@@ -86,7 +87,7 @@ static WubuBootEnv wubu_detect_env_impl(void) {
     }
 
     /* Check if we have /dev/dri (bare metal or hosted) */
-    if (access("/dev/dri/card0", R_OK) == 0) {
+    if (wubu_dri_ok()) {
         /* Check if running as init (PID 1) → bare metal */
         if (getpid() == 1 || getppid() == 1) {
             return WUBU_ENV_METAL;
@@ -101,7 +102,7 @@ static WubuBootEnv wubu_detect_env_impl(void) {
 
     /* Check for Wayland */
     if (getenv("WAYLAND_DISPLAY") || getenv("XDG_SESSION_TYPE")) {
-        if (access("/dev/dri/card0", R_OK) == 0) return WUBU_ENV_METAL;
+        if (wubu_dri_ok()) return WUBU_ENV_METAL;
         return WUBU_ENV_HOSTED;
     }
 

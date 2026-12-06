@@ -10,6 +10,7 @@
  *   - /sys/class/drm/card0/device/drm: DRM subsystem
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "wubu_vpuencode.h"
 #include "wubu_hw_detect.h"
 #include <stdio.h>
@@ -21,8 +22,8 @@ static int g_vpuencode_encoder = 0;
 void wubu_vpuencode_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_vpuencode_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_vpuencode_encoder = (access("/sys/class/drm/card0/device/drm", R_OK) == 0) ? 1 : 0;
+    g_vpuencode_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_vpuencode_encoder = (wubu_drm_sysfs_ok("/device/drm") == 0) ? 1 : 0;
 #else
     g_vpuencode_present = g_vpuencode_encoder = 0;
 #endif

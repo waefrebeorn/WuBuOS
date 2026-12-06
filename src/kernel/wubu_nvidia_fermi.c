@@ -10,6 +10,7 @@
  *   - /sys/class/drm/card0/device/vendor: PCI vendor (0x10DE)
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_nvidia_fermi.h"
 #include "wubu_hw_detect.h"
@@ -22,8 +23,8 @@ static int g_fermi_legacy = 0;
 void wubu_nvidia_fermi_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_fermi_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_fermi_legacy = (access("/sys/class/drm/card0/device/vendor", R_OK) == 0) ? 1 : 0;
+    g_fermi_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_fermi_legacy = (wubu_drm_sysfs_ok("/device/vendor") == 0) ? 1 : 0;
 #else
     g_fermi_present = g_fermi_legacy = 0;
 #endif

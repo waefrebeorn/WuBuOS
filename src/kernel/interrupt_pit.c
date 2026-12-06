@@ -8,6 +8,7 @@
 #include "tasking.h"
 #include "memory.h"
 #include "interrupt_io.h"
+#include "interrupt_pic.h"   /* PIC1_DATA owner (io.h copies deleted in the census wave) */
 #include <stdint.h>
 #include <string.h>
 

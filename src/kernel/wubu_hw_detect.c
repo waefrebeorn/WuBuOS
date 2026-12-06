@@ -27,6 +27,7 @@
  */
 #include "../egojar.h"
 #include "../egojar_net.h"
+#include "wubu_drm_probe.h"   /* /dev/dri/card<N> owner */
 #include "wubu_hw_detect.h"
 #include "wubu_pci.h"
 #include "wubu_audio.h"
@@ -305,7 +306,7 @@ void wubu_hw_detect(void)
              * Strix Point + RDNA2/3 APUs + GCN1/2. amdgpu KMD -> /dev/dri/card0. */
             else if (devs[i].vendor == 0x1002) {
                 if (!g_gpu_present) {
-                    strcpy(g_gpu_path, "/dev/dri/card0");
+                    wubu_dri_path(g_gpu_path, sizeof g_gpu_path);
                     g_gpu_present = 1;
                     g_gpu_vendor = 0x1002;
                     g_gpu_device = devs[i].device;
@@ -318,7 +319,7 @@ void wubu_hw_detect(void)
              * Meteor/Lunar Lake, Broadwell+. i915/xe KMD -> /dev/dri/card0. */
             else if (devs[i].vendor == 0x8086) {
                 if (!g_gpu_present) {
-                    strcpy(g_gpu_path, "/dev/dri/card0");
+                    wubu_dri_path(g_gpu_path, sizeof g_gpu_path);
                     g_gpu_present = 1;
                     g_gpu_vendor = 0x8086;
                     g_gpu_device = devs[i].device;

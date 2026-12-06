@@ -10,6 +10,7 @@
  *   - /sys/class/drm/card0/device/vendor: PCI vendor
  */
 #include "../egojar.h"
+#include "wubu_drm_probe.h"
 #include "../egojar_net.h"
 #include "wubu_intelgpu.h"
 #include "wubu_hw_detect.h"
@@ -22,8 +23,8 @@ static int g_intelgpu_gen = 0;
 void wubu_intelgpu_probe(void)
 {
 #ifdef WUBU_HOSTED
-    g_intelgpu_present = (access("/sys/class/drm/card0/device/uevent", R_OK) == 0) ? 1 : 0;
-    g_intelgpu_gen = (access("/sys/class/drm/card0/device/vendor", R_OK) == 0) ? 1 : 0;
+    g_intelgpu_present = (wubu_drm_sysfs_ok("/device/uevent") == 0) ? 1 : 0;
+    g_intelgpu_gen = (wubu_drm_sysfs_ok("/device/vendor") == 0) ? 1 : 0;
 #else
     g_intelgpu_present = g_intelgpu_gen = 0;
 #endif
