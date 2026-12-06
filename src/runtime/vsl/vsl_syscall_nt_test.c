@@ -299,7 +299,11 @@ int main(void) {
               "NtQueryInformationAtom after delete -> NOT_FOUND");
     }
 
-    /* 15. NtFlushWriteBuffer (86) -- real fsync on a temp file */
+    /* 15. NtFlushWriteBuffer (86) -- ReactOS: NtFlushWriteBuffer(VOID)
+     * calls KeFlushWriteBuffer() and always returns SUCCESS. It takes
+     * NO handle (file flushing is NtFlushBuffersFile, tbl 82). Assert
+     * the real contract: SUCCESS with a garbage fd arg and with no
+     * args at all -- an fd-fsyncing body could fail both. */
     {
         int fd = open("/tmp/wubu_nt_flush", O_WRONLY | O_CREAT | O_TRUNC, 0644);
         CHECK(fd >= 0, "temp file opened for flush test");
@@ -308,7 +312,12 @@ int main(void) {
         args[0] = (uint64_t)fd;
         memset(args + 1, 0, sizeof(uint64_t) * 5);
         int64_t r = vsl_nt_syscall_dispatch(&ctx, 86, args, 1);
-        CHECK(r == NT_STATUS_SUCCESS, "NtFlushWriteBuffer fsyncs the fd");
+        CHECK(r == NT_STATUS_SUCCESS, "NtFlushWriteBuffer succeeds (barrier)");
+        args[0] = (uint64_t)0xDEADBEEF;  /* garbage: must be IGNORED */
+        r = vsl_nt_syscall_dispatch(&ctx, 86, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS, "NtFlushWriteBuffer ignores handle arg");
+        r = vsl_nt_syscall_dispatch(&ctx, 86, args, 0);
+        CHECK(r == NT_STATUS_SUCCESS, "NtFlushWriteBuffer with zero args");
         close(fd); unlink("/tmp/wubu_nt_flush");
     }
 

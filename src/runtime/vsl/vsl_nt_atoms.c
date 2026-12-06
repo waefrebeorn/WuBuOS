@@ -131,15 +131,20 @@ int64_t vsl_nt_alert_thread(uint64_t a_uaddr, uint64_t b,
 }
 
 /* ----------------------------------------------------------------------
- * I/O cancel (NtCancelIoFile) -- closing the fd cancels in-flight IO
+ * I/O cancel (NtCancelIoFile) -- shutdown() unblocks pending socket IO
+ * ReactOS/MS semantics: cancels pending I/O issued by the CALLING
+ * thread on this handle; no specific access required. POSIX has no
+ * per-thread cancel; shutdown(fd, SHUT_RDWR) is the closest real
+ * lever (unblocks blocked recv/send on any thread of this process).
+ * On a non-socket fd there is nothing pending to cancel -> success.
+ * A genuinely invalid fd is INVALID_HANDLE (checked, not assumed).
  * -------------------------------------------------------------------- */
 int64_t vsl_nt_cancel_io_file(uint64_t a_handle, uint64_t b,
                                uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b; (void)c; (void)d; (void)e; (void)f;
     int fd = (int)a_handle;
-    if (fd < 0) return NT_STATUS_INVALID_HANDLE;
-    /* A real cancellation: shutdown the fd so blocked reads/writes unblock. */
-    shutdown(fd, SHUT_RDWR);
+    if (fd < 0 || fcntl(fd, F_GETFD) < 0) return NT_STATUS_INVALID_HANDLE;
+    shutdown(fd, SHUT_RDWR);  /* ENOTSOCK on files: nothing to cancel */
     return NT_STATUS_SUCCESS;
 }
 
@@ -238,21 +243,17 @@ int64_t vsl_nt_query_information_atom(uint64_t a_atom, uint64_t b_class,
     return NT_STATUS_OBJECT_NAME_NOT_FOUND;
 }
 
-/* NtFlushWriteBuffer (86): ensure write ordering on the given fd by fsyncing
- * it (real, observable work), then discard the buffer. */
-int64_t vsl_nt_flush_write_buffer(uint64_t a_handle, uint64_t b,
+/* NtFlushWriteBuffer (86): ReactOS semantics (ntoskrnl/io/file.c):
+ *   NtFlushWriteBuffer(VOID) { KeFlushWriteBuffer(); return SUCCESS; }
+ * It takes NO arguments -- it flushes the processor write buffer
+ * (a memory-ordering barrier), not a file. File flushing is
+ * NtFlushBuffersFile (tbl 82, vsl_nt_flush_buffers_file). The old
+ * body fsynced a caller-supplied fd and could fail with
+ * INVALID_HANDLE/UNSUCCESSFUL -- wrong on both counts. */
+int64_t vsl_nt_flush_write_buffer(uint64_t a, uint64_t b,
                                    uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)b; (void)c; (void)d; (void)e; (void)f;
-    int fd = (int)a_handle;
-    if (fd < 0) return NT_STATUS_INVALID_HANDLE;
-    /* fdatasync guarantees prior writes are durable before returning. */
-    if (fdatasync(fd) < 0 && fsync(fd) < 0) {
-        if (errno == EINVAL || errno == EROFS) {
-            /* Not a syncable fd (e.g. pipe) -- still a successful no-op. */
-            return NT_STATUS_SUCCESS;
-        }
-        return NT_STATUS_UNSUCCESSFUL;
-    }
+    (void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);  /* userspace KeFlushWriteBuffer */
     return NT_STATUS_SUCCESS;
 }
 
