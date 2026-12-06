@@ -163,6 +163,8 @@ bool wubu_compositor_seat_pointer_axis(WuBuCompositor *comp, uint32_t axis, doub
 bool wubu_compositor_seat_pointer_button(WuBuCompositor *comp, uint32_t button, int pressed);
 bool wubu_compositor_seat_get_keyboard_focus(WuBuCompositor *comp, int *surface_index);
 bool wubu_compositor_seat_get_pointer_focus(WuBuCompositor *comp, int *surface_index);
+/* Interactive grab state: mode 0 none, 1 move, 2 resize, 3 popup. */
+bool wubu_compositor_seat_get_grab(WuBuCompositor *comp, int *mode, int *surface_index);
 
 /* Focus / close state */
 WuBuWindow *wubu_compositor_get_focused(WuBuCompositor *comp);

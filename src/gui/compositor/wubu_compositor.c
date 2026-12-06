@@ -52,6 +52,15 @@ struct WuBuCompositor {
     uint32_t kb_pressed[128];
     int kb_pressed_n;
     int ptr_axis_source_sent;
+    double ptr_x, ptr_y;              /* last pointer position */
+    uint32_t last_press_serial;       /* serial of last button press */
+    struct wl_resource *last_press_surface;
+    /* Interactive grab stack (move/resize/popup-dismiss) */
+    int grab_mode;                    /* 0 none, 1 move, 2 resize, 3 popup */
+    struct wl_resource *grab_surface; /* wl_surface resource or NULL */
+    double grab_ptr_x, grab_ptr_y;
+    int32_t grab_geo_x, grab_geo_y, grab_geo_w, grab_geo_h;
+    uint32_t grab_edges;
 };
 
 struct WuBuWindow {
@@ -225,6 +234,14 @@ static void wl_subsurface_on_destroy(struct wl_listener *l, void *data) {
 static void wl_surface_on_destroy(struct wl_listener *l, void *data) {
     (void)data;
     WuBuWlSurface *s = wl_container_of(l, s, destroy_listener);
+    if (s->comp) {
+        if (s->comp->grab_surface == s->resource) {
+            s->comp->grab_mode = 0;
+            s->comp->grab_surface = NULL;
+        }
+        if (s->comp->last_press_surface == s->resource)
+            s->comp->last_press_surface = NULL;
+    }
     /* Destroy owned sub-surfaces first; each unlinks itself from the
      * (already detached) list harmlessly. */
     WuBuWlSurface *kids = s->sub_children;
@@ -902,6 +919,21 @@ static void wl_xdg_unmap(WuBuWlSurface *s) {
         wl_buffer_send_release(s->current_buffer);
         s->current_buffer = NULL;
     }
+    /* Popups parented to this surface are dismissed with it. */
+    if (s->comp) {
+        WuBuWlSurface *o;
+        wl_list_for_each(o, &s->comp->wl_surfaces, link) {
+            if (o->popup_parent == s && o->role == 2 && o->role_resource)
+                xdg_popup_send_popup_done(o->role_resource);
+        }
+        if (s->comp->grab_mode == 3 && s->comp->grab_surface) {
+            WuBuWlSurface *gs = wl_surface_from_resource(s->comp->grab_surface);
+            if (gs && gs->popup_parent == s) {
+                s->comp->grab_mode = 0;
+                s->comp->grab_surface = NULL;
+            }
+        }
+    }
     free(s->tl_title); s->tl_title = NULL;
     free(s->tl_app_id); s->tl_app_id = NULL;
     s->tl_maximized = 0;
@@ -1075,10 +1107,47 @@ static void wl_xdg_toplevel_show_window_menu_impl(struct wl_client *c, struct wl
                                                   int32_t x, int32_t y) {
     (void)c; (void)res; (void)seat; (void)serial; (void)x; (void)y;
 }
+static void wl_xdg_toplevel_move_impl(struct wl_client *c, struct wl_resource *res,
+                                      struct wl_resource *seat, uint32_t serial) {
+    (void)c; (void)seat;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    if (!s || !s->comp) return;
+    WuBuCompositor *comp = s->comp;
+    /* Invalid serial (not the latest press on this surface): the
+     * request is ignored, per protocol allowance. */
+    if (serial == 0 || serial != comp->last_press_serial ||
+        comp->last_press_surface != s->resource || comp->grab_mode != 0)
+        return;
+    comp->grab_mode = 1;
+    comp->grab_surface = s->resource;
+    comp->grab_ptr_x = comp->ptr_x;
+    comp->grab_ptr_y = comp->ptr_y;
+    comp->grab_geo_x = s->geo_x;
+    comp->grab_geo_y = s->geo_y;
+    comp->grab_geo_w = s->geo_w;
+    comp->grab_geo_h = s->geo_h;
+    comp->grab_edges = 0;
+}
 static void wl_xdg_toplevel_resize_impl(struct wl_client *c, struct wl_resource *res,
                                         struct wl_resource *seat, uint32_t serial,
                                         uint32_t edges) {
-    (void)c; (void)res; (void)seat; (void)serial; (void)edges;
+    (void)c; (void)seat;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    if (!s || !s->comp) return;
+    WuBuCompositor *comp = s->comp;
+    if (serial == 0 || serial != comp->last_press_serial ||
+        comp->last_press_surface != s->resource || comp->grab_mode != 0 ||
+        edges == 0 || edges > 15)
+        return;
+    comp->grab_mode = 2;
+    comp->grab_surface = s->resource;
+    comp->grab_ptr_x = comp->ptr_x;
+    comp->grab_ptr_y = comp->ptr_y;
+    comp->grab_geo_x = s->geo_x;
+    comp->grab_geo_y = s->geo_y;
+    comp->grab_geo_w = s->geo_w;
+    comp->grab_geo_h = s->geo_h;
+    comp->grab_edges = edges;
 }
 static void wl_xdg_toplevel_set_max_size_impl(struct wl_client *c, struct wl_resource *res,
                                               int32_t w, int32_t h) {
@@ -1137,7 +1206,7 @@ static const struct xdg_toplevel_interface wl_xdg_toplevel_impl = {
     .set_title = wl_xdg_toplevel_set_title_impl,
     .set_app_id = wl_xdg_toplevel_set_app_id_impl,
     .show_window_menu = wl_xdg_toplevel_show_window_menu_impl,
-    .move = wl_xdg_toplevel_noop_seat,
+    .move = wl_xdg_toplevel_move_impl,
     .resize = wl_xdg_toplevel_resize_impl,
     .set_max_size = wl_xdg_toplevel_set_max_size_impl,
     .set_min_size = wl_xdg_toplevel_set_min_size_impl,
@@ -1158,9 +1227,31 @@ static void wl_xdg_popup_destroy_impl(struct wl_client *c, struct wl_resource *r
     }
     wl_resource_destroy(res);
 }
+/* Dismiss an explicit popup grab: popup_done + grab cleared. */
+static void wl_xdg_popup_grab_dismiss(WuBuCompositor *comp) {
+    if (!comp || comp->grab_mode != 3 || !comp->grab_surface) return;
+    WuBuWlSurface *s = wl_surface_from_resource(comp->grab_surface);
+    comp->grab_mode = 0;
+    comp->grab_surface = NULL;
+    if (s && s->role_resource)
+        xdg_popup_send_popup_done(s->role_resource);
+}
+
 static void wl_xdg_popup_grab_impl(struct wl_client *c, struct wl_resource *res,
                                    struct wl_resource *seat, uint32_t serial) {
-    (void)c; (void)res; (void)seat; (void)serial;  /* inert: no seat/grab stack */
+    (void)c; (void)seat;
+    WuBuWlSurface *s = wl_resource_get_user_data(res);
+    if (!s || !s->comp) return;
+    WuBuCompositor *comp = s->comp;
+    if (serial == 0 || serial != comp->last_press_serial || comp->grab_mode != 0) {
+        /* Denied grab: popup dismissed immediately per protocol. */
+        xdg_popup_send_popup_done(res);
+        return;
+    }
+    comp->grab_mode = 3;
+    comp->grab_surface = s->resource;
+    comp->grab_ptr_x = comp->ptr_x;
+    comp->grab_ptr_y = comp->ptr_y;
 }
 static void wl_xdg_popup_reposition_impl(struct wl_client *c, struct wl_resource *res,
                                          struct wl_resource *positioner, uint32_t token) {
@@ -1615,6 +1706,8 @@ bool wubu_compositor_seat_keyboard_key(WuBuCompositor *comp, uint32_t keycode, i
     if (comp->kb_focus_surface)
         wl_keyboard_send_key(comp->seat_keyboard, wl_seat_next_serial(comp),
                              wl_seat_now_ms(), keycode, pressed ? 1 : 0);
+    if (pressed && keycode == 1 && comp->grab_mode == 3)
+        wl_xdg_popup_grab_dismiss(comp); /* Escape dismisses popup grab */
     return true;
 }
 
@@ -1637,6 +1730,8 @@ bool wubu_compositor_seat_pointer_enter(WuBuCompositor *comp, int surface_index,
         wl_pointer_send_leave(comp->seat_pointer, serial, comp->ptr_focus_surface);
     comp->ptr_focus_surface = s->resource;
     comp->ptr_axis_source_sent = 0;
+    comp->ptr_x = x;
+    comp->ptr_y = y;
     if (comp->seat_pointer)
         wl_pointer_send_enter(comp->seat_pointer, serial, s->resource,
                               wl_fixed_from_double(x), wl_fixed_from_double(y));
@@ -1657,13 +1752,51 @@ bool wubu_compositor_seat_pointer_motion(WuBuCompositor *comp, double x, double 
     if (!comp || !comp->seat_pointer || !comp->ptr_focus_surface) return false;
     wl_pointer_send_motion(comp->seat_pointer, wl_seat_now_ms(),
                            wl_fixed_from_double(x), wl_fixed_from_double(y));
+    comp->ptr_x = x;
+    comp->ptr_y = y;
+    /* Interactive grab application (move/resize follow pointer). */
+    if ((comp->grab_mode == 1 || comp->grab_mode == 2) && comp->grab_surface) {
+        WuBuWlSurface *s = wl_surface_from_resource(comp->grab_surface);
+        if (s) {
+            int32_t dx = (int32_t)lround(x - comp->grab_ptr_x);
+            int32_t dy = (int32_t)lround(y - comp->grab_ptr_y);
+            if (comp->grab_mode == 1) {
+                s->geo_x = comp->grab_geo_x + dx;
+                s->geo_y = comp->grab_geo_y + dy;
+            } else {
+                if (comp->grab_edges & 4) {
+                    s->geo_x = comp->grab_geo_x + dx;
+                    s->geo_w = comp->grab_geo_w - dx;
+                }
+                if (comp->grab_edges & 8) s->geo_w = comp->grab_geo_w + dx;
+                if (comp->grab_edges & 1) {
+                    s->geo_y = comp->grab_geo_y + dy;
+                    s->geo_h = comp->grab_geo_h - dy;
+                }
+                if (comp->grab_edges & 2) s->geo_h = comp->grab_geo_h + dy;
+                if (s->geo_w < 1) s->geo_w = 1;
+                if (s->geo_h < 1) s->geo_h = 1;
+                wl_xdg_send_configure(s);
+            }
+        }
+    }
     return true;
 }
 
 bool wubu_compositor_seat_pointer_button(WuBuCompositor *comp, uint32_t button, int pressed) {
     if (!comp || !comp->seat_pointer || !comp->ptr_focus_surface) return false;
-    wl_pointer_send_button(comp->seat_pointer, wl_seat_next_serial(comp),
+    uint32_t serial = wl_seat_next_serial(comp);
+    wl_pointer_send_button(comp->seat_pointer, serial,
                            wl_seat_now_ms(), button, pressed ? 1 : 0);
+    if (pressed) {
+        comp->last_press_serial = serial;
+        comp->last_press_surface = comp->ptr_focus_surface;
+        if (comp->grab_mode == 3 && comp->ptr_focus_surface != comp->grab_surface)
+            wl_xdg_popup_grab_dismiss(comp);
+    } else if (button == 272 && (comp->grab_mode == 1 || comp->grab_mode == 2)) {
+        comp->grab_mode = 0;
+        comp->grab_surface = NULL;
+    }
     return true;
 }
 
@@ -1678,6 +1811,15 @@ bool wubu_compositor_seat_pointer_axis(WuBuCompositor *comp, uint32_t axis, doub
     wl_pointer_send_axis(comp->seat_pointer, wl_seat_now_ms(), axis,
                          wl_fixed_from_double(value));
     if (version >= 5) wl_pointer_send_frame(comp->seat_pointer);
+    return true;
+}
+
+bool wubu_compositor_seat_get_grab(WuBuCompositor *comp, int *mode, int *surface_index) {
+    if (!comp || comp->grab_mode == 0 || !comp->grab_surface) return false;
+    int idx = wl_surface_index_of(comp, comp->grab_surface);
+    if (idx < 0) return false;
+    if (mode) *mode = comp->grab_mode;
+    if (surface_index) *surface_index = idx;
     return true;
 }
 
