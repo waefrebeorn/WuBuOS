@@ -1162,6 +1162,25 @@ int main(void) {
         r = vsl_nt_syscall_dispatch(&ctx, 107, args, 1);
         CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtLockProductActivationKeys honest");
 
+        /* NtSetInformationDebugObject (233): invalid handle rejected,
+         * valid handle honestly NOT_IMPLEMENTED. */
+        memset(args, 0, sizeof(args));
+        args[0] = 0;
+        r = vsl_nt_syscall_dispatch(&ctx, 233, args, 1);
+        CHECK(r == NT_STATUS_INVALID_HANDLE,
+              "NtSetInformationDebugObject validates handle");
+        memset(args, 0, sizeof(args));
+        int64_t evh = vsl_nt_syscall_dispatch(&ctx, 38, args, 1);
+        CHECK(evh != 0, "debug-info test event handle");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)evh;
+        r = vsl_nt_syscall_dispatch(&ctx, 233, args, 1);
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED,
+              "NtSetInformationDebugObject honest NOT_IMPLEMENTED");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)evh;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+
         /* CompressKey on a real registry key writes the marker file. */
         uint32_t key = 0;
         memset(args, 0, sizeof(args));

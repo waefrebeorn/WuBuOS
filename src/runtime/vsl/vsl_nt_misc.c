@@ -390,9 +390,14 @@ int64_t vsl_nt_wait_for_debug_event(uint64_t a, uint64_t b, uint64_t c, uint64_t
     if(waitpid((pid_t)data,&st,WNOHANG)==(pid_t)data){ if(d){memset((void*)(uintptr_t)d,0,16); *(uint32_t*)(uintptr_t)d=1;} return NT_STATUS_SUCCESS; }
     return NT_STATUS_TIMEOUT;
 }
-/* 233: NtSetInformationDebugObject (5) */
+/* 233: NtSetInformationDebugObject (5) -- HONEST: debug-object
+ * information classes (breakpoint counts etc.) are not modeled;
+ * validate the handle, then say so (was fake SUCCESS). */
 int64_t vsl_nt_set_information_debug_object(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)b;(void)c;(void)d;(void)e;(void)f;
+    uint64_t data=0;
+    if(vsl_nt_handle_to_data(g_nt_ctx,(uint32_t)a,&data)!=0) return NT_STATUS_INVALID_HANDLE;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 149/223: debug filter state masks -- REAL storage.
  * NtQueryDebugFilterState(ComponentId, Level) returns NTSTATUS
