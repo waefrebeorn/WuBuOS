@@ -12,7 +12,6 @@
 #include "wubu_sync.h"
 #include "wubu_memmap.h"
 
-#define PAGE 4096ull
 #ifdef MYSEED_METAL
 #define VMM_INVLPG(va) __asm__ volatile("invlpg (%0)" : : "r"(va) : "memory")
 #else

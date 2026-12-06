@@ -9,7 +9,6 @@
 #include "wubu_as.h"
 
 #define PML4_BASE 0x300000ull
-#define PAGE 4096ull
 
 typedef struct wubu_as {
     uint64_t *pml4;          /* the AS's top-level table (physical) */

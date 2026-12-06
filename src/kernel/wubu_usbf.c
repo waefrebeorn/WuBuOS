@@ -27,19 +27,12 @@
  */
 #include "wubu_usbf.h"
 #include "wubu_pci.h"
+#include "../../include/wubu_pci_ids.h"   /* PCI class/vendor/subclass owner */
 #include "wubu_hw_detect.h"
 #include <stdio.h>
 #include <string.h>
 
 /* ---- PCI classes: USB host controllers ---- */
-#define PCI_CLASS_SERIAL       0x0C
-#define PCI_SUBCLASS_USB       0x03   /* USB host controller */
-#define PCI_PROG_XHCI          0x30   /* xHCI (USB3) */
-#define PCI_PROG_UHCI          0x00
-#define PCI_PROG_OHCI          0x10
-#define PCI_PROG_EHCI          0x20
-#define PCI_PROG_USB4          0x40   /* USB4/Thunderbolt */
-#define PCI_SUBCLASS_SERIALBUS 0x06   /* serial bus controller (SMbus/USB4) */
 /* PCI vendor ids: include/wubu_pci_ids.h owns them (this file's copy was dead). */
 
 /* ---- USB class codes (bInterfaceClass) ---- */

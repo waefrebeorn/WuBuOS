@@ -147,9 +147,6 @@ static void (* const isr_entries[256])(void) = {
  * IDT Constants
  * ------------------------------------------------------------------ */
 
-#define IDT_GATE_INT      0x8E    /* 64-bit Interrupt Gate: P=1, DPL=0, Type=0xE */
-#define IDT_GATE_TRAP     0x8F    /* 64-bit Trap Gate: P=1, DPL=0, Type=0xF */
-#define IDT_GATE_TASK     0x85    /* 64-bit Task Gate (legacy, not used) */
 
 /* ------------------------------------------------------------------
  * Global State

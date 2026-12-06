@@ -11,7 +11,6 @@
 #include <string.h>
 
 #ifndef CACHE_DIR
-#define CACHE_DIR "/var/cache/wubu/layers"
 #endif
 
 int wubu_layer_cache_get(const char *digest, void *out_data, size_t *out_size) {

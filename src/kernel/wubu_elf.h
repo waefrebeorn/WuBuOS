@@ -7,6 +7,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#define ELFCLASS64 2   /* ELF64 ident class (loader + drv_install ask here) */
+#define EM_X86_64    62  /* e_machine for x86-64 */
 #define WUBU_ELF_MAX_SEG 8
 #define WUBU_ELF_MAX_NEED 16
 

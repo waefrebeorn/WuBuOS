@@ -39,8 +39,6 @@
 #include "../runtime/styx.h"   /* STX_QTDIR / STX_QTFILE */
 #include "hosted_fs_persist.h"
 
-#define FS_PERSIST_MAGIC   "WUBFS01"
-#define FS_PERSIST_HDR     12          /* magic[8] + uint32 count */
 #define REC_FIXED          13          /* uint64 path + uint8 qtype + uint32 dlen */
 #define NAME_SZ            256
 

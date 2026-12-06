@@ -14,6 +14,8 @@
 #include "interrupt_io.h"   /* inb/outb: self-contained header */
 
 #define COM1_PORT 0x3F8
+#define COM1_DATA (COM1_PORT + 0)
+#define COM1_IER  (COM1_PORT + 1)
 #define COM1_LSR  (COM1_PORT + 5)
 
 static inline uint8_t serial_rx_ready(void) {

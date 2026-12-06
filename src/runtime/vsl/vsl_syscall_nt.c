@@ -54,8 +54,6 @@ vsl_nt_bridge_ctx_t *g_nt_ctx = NULL;
 char g_nt_reg_root[512] = {0};
 
 /* Atom table (batch 1) */
-#define NT_ATOM_MAX   1024
-#define NT_ATOM_NAME  256
 
 nt_atom_entry_t g_nt_atoms[NT_ATOM_MAX];
 uint32_t        g_nt_atom_next = 0x0001;

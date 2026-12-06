@@ -37,7 +37,6 @@
 #include <string.h>
 
 /* ---- PCI classes: RAID/HBA ---- */
-#define PCI_CLASS_STORAGE   0x01
 
 /* ---- Global state ---- */
 static int  g_raid = 0;

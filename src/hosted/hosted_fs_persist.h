@@ -53,4 +53,7 @@ const char *fs_persist_path(void);
 /* Size of the image in bytes, or -1 if it cannot be determined. */
 long fs_persist_size(void);
 
+#define FS_PERSIST_MAGIC "WUBFS01"   /* store image magic + header size, one owner */
+#define FS_PERSIST_HDR   12          /* magic[8] + uint32 count */
+
 #endif /* WUBU_HOSTED_FS_PERSIST_H */

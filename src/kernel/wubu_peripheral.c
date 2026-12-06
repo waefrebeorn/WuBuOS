@@ -22,20 +22,12 @@
 #include "../egojar.h"
 #include "wubu_peripheral.h"
 #include "wubu_pci.h"
+#include "../../include/wubu_pci_ids.h"   /* PCI class/vendor/subclass owner */
 #include "wubu_hw_detect.h"
 #include <stdio.h>
 #include <string.h>
 
 /* ---- PCI classes for peripheral controllers ---- */
-#define PCI_CLASS_COMM      0x07   /* simple comm (serial) */
-#define PCI_SUBCLASS_8250   0x00   /* 16550/8250 serial */
-#define PCI_SUBCLASS_PARALLEL 0x01 /* parallel port */
-#define PCI_SUBCLASS_MULTIPORT 0x02
-#define PCI_SUBCLASS_MODEM  0x03
-#define PCI_CLASS_SERIAL    0x0C   /* serial bus */
-#define PCI_SUBCLASS_GPIO   0x01   /* GPIO controller */
-#define PCI_SUBCLASS_SMBUS  0x05   /* SMBus (hwmon access) */
-#define PCI_CLASS_MEM       0x05
 
 /* ---- Global state ---- */
 static int g_serial = 0;

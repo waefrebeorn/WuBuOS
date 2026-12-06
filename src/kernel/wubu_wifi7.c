@@ -27,18 +27,12 @@
 #include "../egojar.h"
 #include "wubu_wifi7.h"
 #include "wubu_pci.h"
+#include "../../include/wubu_pci_ids.h"   /* PCI class/vendor/subclass owner */
 #include "wubu_hw_detect.h"
 #include <stdio.h>
 #include <string.h>
 
 /* ---- PCI class: network (Wi-Fi) ---- */
-#define PCI_CLASS_NETWORK 0x02
-#define PCI_SUBCLASS_WIFI 0x80
-#define PCI_VENDOR_INTEL    0x8086
-#define PCI_VENDOR_QUALCOMM 0x17CB
-#define PCI_VENDOR_MEDIATEK 0x14C3
-#define PCI_VENDOR_REALTEK  0x10EC
-#define PCI_VENDOR_BROADCOM 0x14E4
 
 /* ---- Wi-Fi 7 device IDs ---- */
 #define INTEL_BE200  0x2725

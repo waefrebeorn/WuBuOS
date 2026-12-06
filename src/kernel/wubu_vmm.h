@@ -22,6 +22,7 @@
 /* Physical range the allocator owns: 16MB .. 1GB (above kernel/heap/vbe). */
 #define WUBU_VMM_PHYS_BASE   0x01000000ull
 #define WUBU_VMM_PHYS_END    0x40000000ull
+#define PAGE 4096ull   /* the one page-size owner for wubu_as/swap/vmm */
 #define WUBU_VMM_BITMAP_BITS ((WUBU_VMM_PHYS_END - WUBU_VMM_PHYS_BASE) / 4096)
 
 void wubu_vmm_init(void);

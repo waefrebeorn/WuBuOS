@@ -35,13 +35,12 @@
 #include "../egojar_net.h"
 #include "wubu_bus.h"
 #include "wubu_pci.h"
+#include "../../include/wubu_pci_ids.h"   /* PCI class/vendor/subclass owner */
 #include "wubu_hw_detect.h"
 #include <stdio.h>
 #include <string.h>
 
 /* ---- PCI class: serial bus ---- */
-#define PCI_CLASS_SERIAL   0x0C
-#define PCI_SUBCLASS_I2C   0x05   /* SMBus / I2C controller */
 /* PCI vendor ids: include/wubu_pci_ids.h owns them (this file's copy was dead). */
 
 /* ---- Global state ---- */

@@ -50,5 +50,29 @@
 #define PCI_SUBCLASS_RAID     0x04
 #define PCI_SUBCLASS_SAS      0x07
 #define PCI_SUBCLASS_SCSI     0x00
+#define PCI_CLASS_NETWORK     0x02
+#define PCI_CLASS_STORAGE     0x01
+#define PCI_CLASS_SERIAL      0x0C   /* serial bus */
+#define PCI_CLASS_COMM        0x07   /* simple comm (serial) */
+#define PCI_CLASS_MEM         0x05
+#define PCI_SUBCLASS_ETHERNET 0x00
+#define PCI_SUBCLASS_WIFI     0x80   /* 0x0280 = WLAN */
+#define PCI_SUBCLASS_IDE      0x01
+#define PCI_SUBCLASS_SATA     0x06
+#define PCI_SUBCLASS_NVME     0x08
+#define PCI_SUBCLASS_8250     0x00   /* 16550/8250 serial */
+#define PCI_SUBCLASS_PARALLEL 0x01
+#define PCI_SUBCLASS_MULTIPORT 0x02
+#define PCI_SUBCLASS_MODEM    0x03
+#define PCI_SUBCLASS_GPIO     0x01   /* GPIO controller (peripheral.c matching) */
+#define PCI_SUBCLASS_SMBUS    0x05   /* SMBus (hwmon access) */
+#define PCI_SUBCLASS_I2C      0x05   /* SMBus / I2C controller */
+#define PCI_SUBCLASS_USB      0x03   /* USB host controller */
+#define PCI_SUBCLASS_SERIALBUS 0x06  /* serial bus controller (SMbus/USB4) */
+#define PCI_PROG_XHCI         0x30
+#define PCI_PROG_UHCI         0x00
+#define PCI_PROG_OHCI         0x10
+#define PCI_PROG_EHCI         0x20
+#define PCI_PROG_USB4         0x40   /* USB4/Thunderbolt */
 
 #endif /* WUBU_PCI_IDS_H */

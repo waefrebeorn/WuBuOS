@@ -26,8 +26,8 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdio.h>
+#include "jit_branch_profile.h"   /* JBP_MAX_BRANCHES owner */
 
-#define JBP_MAX_BRANCHES 256
 
 typedef struct {
     int64_t taken[256];     /* increments when the branch is taken */

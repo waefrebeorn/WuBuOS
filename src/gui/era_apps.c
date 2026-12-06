@@ -40,13 +40,6 @@
  * ambiguity. NT and XNU share the 0xFF high-byte in the LIVE syscall router,
  * but for INVENTORY we keep them distinct so the desktop shows each era
  * separately. */
-#define ERA_PERSONA_NATIVE   0x00   /* Linux ELF / VSL Linux table */
-#define ERA_PERSONA_CPM      0xC0   /* CP/M 2.2 BDOS */
-#define ERA_PERSONA_MACCLASS 0xB0  /* Classic Mac OS 68K A-line */
-#define ERA_PERSONA_NT       0xFF   /* ReactOS NT / Win32 PE */
-#define ERA_PERSONA_XNU      0xE0   /* macOS XNU (Mach-O via darling) */
-#define ERA_PERSONA_DOS      0xD0   /* in-process 8086 shim (separate emu) */
-#define ERA_PERSONA_HOLYC    0xF0   /* HolyC / TempleOS JIT */
 
 /* Resolve the demos/era path relative to the repo, so the binary works
  * regardless of CWD. Falls back to the bare name if REPO_ROOT is unset. */

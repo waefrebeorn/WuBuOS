@@ -13,7 +13,6 @@
 #include <string.h>
 
 #define ZLEN 64
-#define MAX_COMPS 4
 
 
 /* ---------------------------------------------------------------- decode */

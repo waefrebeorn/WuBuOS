@@ -26,16 +26,12 @@
  */
 #include "wubu_storage.h"
 #include "wubu_pci.h"
+#include "../../include/wubu_pci_ids.h"   /* PCI class/vendor/subclass owner */
 #include "wubu_hw_detect.h"
 #include <stdio.h>
 #include <string.h>
 
 /* ---- PCI storage classes ---- */
-#define PCI_CLASS_STORAGE     0x01
-#define PCI_SUBCLASS_IDE      0x01
-#define PCI_SUBCLASS_RAID     0x04
-#define PCI_SUBCLASS_SATA     0x06
-#define PCI_SUBCLASS_NVME     0x08
 
 /* ---- Global state ---- */
 static int  g_nvme        = 0;   /* NVMe controller present */

@@ -28,9 +28,6 @@
 #include <string.h>
 
 /* ---- PCI classes ---- */
-#define PCI_CLASS_NETWORK       0x02
-#define PCI_SUBCLASS_ETHERNET   0x00
-#define PCI_SUBCLASS_WIFI       0x80   /* 0x0280 = WLAN */
 
 /* ---- Wi-Fi vendor IDs ---- */
 

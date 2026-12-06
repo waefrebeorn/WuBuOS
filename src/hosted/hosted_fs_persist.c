@@ -30,8 +30,6 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-#define FS_PERSIST_MAGIC "WUBFS01"
-#define FS_PERSIST_HDR   12
 
 static const char *kStoreEnv = "WUBU_FS_STORE";
 

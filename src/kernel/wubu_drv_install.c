@@ -19,6 +19,7 @@
 #include "../egojar.h"
 #include "../egojar_net.h"
 #include "wubu_drv_install.h"
+#include "wubu_elf.h"   /* ELFCLASS64/EM_X86_64 owner */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,11 +28,9 @@
 /* ------------------------------------------------------------------ */
 /* ELF64 constants (kept local so the loader has no <elf.h> dep).      */
 /* ------------------------------------------------------------------ */
-#define ELFCLASS64 2
 #define ELFDATA2LSB 1
 #define EV_CURRENT 1
 #define ET_REL 1
-#define EM_X86_64 62
 
 #define PT_NULL 0
 

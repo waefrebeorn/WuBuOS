@@ -271,4 +271,6 @@ int wubu_os_name_register(WubuOS os, const char *name);
 /* Cleanup */
 void wubu_build_context_free(WubuBuildContext *ctx);
 
+#define CACHE_DIR "/var/cache/wubu/layers"   /* layer cache dir, one owner (builder + cache) */
+
 #endif /* WUBU_IMAGE_H */

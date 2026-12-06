@@ -9,6 +9,7 @@
  */
 
 #include "klog.h"
+#include "wubu_serial.h"   /* COM1_PORT/DATA/LSR owner */
 
 #include <stdint.h>
 #include <stddef.h>

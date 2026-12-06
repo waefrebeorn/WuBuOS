@@ -13,7 +13,6 @@
 #include "wubu_vmm.h"
 #include "ahci.h"   /* the typed ahci accessors (the swap drives the sim disk) */
 
-#define PAGE 4096ull
 
 static ahci_hba_t g_hba;
 static int g_hba_ready = 0;

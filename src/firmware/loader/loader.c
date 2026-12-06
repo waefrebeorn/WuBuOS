@@ -24,6 +24,7 @@
  * C11, freestanding, EFI Microsoft x64 ABI (EFIAPI / ms_abi).
  */
 #include "../efi.h"
+#include "../../kernel/wubu_elf.h"   /* ELFCLASS64/EM_X86_64 owner */
 #include "../fw_agi_attest.h"
 #include "sha256.h"
 #include <stdint.h>
@@ -99,8 +100,6 @@ typedef struct {
 } Elf64_Phdr;
 
 #define PT_LOAD   1
-#define ELFCLASS64 2
-#define EM_X86_64 62
 #define KERNEL_PHYS_BASE   0x100000ULL
 #define KERNEL_HIGH_BASE   0xffffffff80000000ULL
 #define KERNEL_ENTRY       0x100020ULL   /* _start after the 32-byte mb1 hdr */
