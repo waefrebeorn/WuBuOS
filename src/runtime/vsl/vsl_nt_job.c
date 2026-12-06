@@ -35,8 +35,12 @@ int64_t vsl_nt_are_mapped_files_same(uint64_t a_file1, uint64_t b_file2,
     struct stat s1, s2;
     if (stat(p1, &s1) < 0 || stat(p2, &s2) < 0)
         return NT_STATUS_OBJECT_NAME_NOT_FOUND;
-    /* Return 1 if same inode+device (i.e. same file); 0 otherwise. */
-    return (s1.st_ino == s2.st_ino && s1.st_dev == s2.st_dev) ? 1 : 0;
+    /* Return STATUS_SUCCESS if same inode+device (i.e. same file);
+     * STATUS_NOT_SAME_DEVICE otherwise -- the real NT contract
+     * (Wine NtAreMappedFilesTheSame). The old 1/0 boolean inverted
+     * NTSTATUS semantics (0 == success) for every real caller. */
+    return (s1.st_ino == s2.st_ino && s1.st_dev == s2.st_dev)
+         ? NT_STATUS_SUCCESS : NT_STATUS_NOT_SAME_DEVICE;
 }
 
 /* NtCreateJobObject (42): stand up a real, isolated process group owned by a

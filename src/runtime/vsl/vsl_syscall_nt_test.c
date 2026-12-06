@@ -216,7 +216,20 @@ int main(void) {
         args[1] = (uint64_t)(uintptr_t)lnk;
         memset(args + 2, 0, sizeof(uint64_t) * 4);
         int64_t r = vsl_nt_syscall_dispatch(&ctx, 21, args, 2);
-        CHECK(r == 1, "NtAreMappedFilesTheSame: hardlinks are the same inode");
+        CHECK(r == NT_STATUS_SUCCESS,
+              "NtAreMappedFilesTheSame: hardlinks -> STATUS_SUCCESS");
+
+        /* A different file (same device, different inode) must NOT
+         * report success: real NT returns STATUS_NOT_SAME_DEVICE. */
+        const char *other = "/tmp/wubu_nt_same_c";
+        FILE *fc = fopen(other, "w"); if (fc) { fputc('y', fc); fclose(fc); }
+        args[0] = (uint64_t)(uintptr_t)tmp;
+        args[1] = (uint64_t)(uintptr_t)other;
+        memset(args + 2, 0, sizeof(uint64_t) * 4);
+        r = vsl_nt_syscall_dispatch(&ctx, 21, args, 2);
+        CHECK(r == NT_STATUS_NOT_SAME_DEVICE,
+              "NtAreMappedFilesTheSame: different file -> NOT_SAME_DEVICE");
+        unlink(other);
 
         args[0] = (uint64_t)(uintptr_t)tmp;
         args[1] = (uint64_t)(uintptr_t)"/tmp/wubu_nt_nonexistent_xyz";

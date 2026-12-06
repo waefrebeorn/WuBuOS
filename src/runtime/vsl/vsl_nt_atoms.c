@@ -82,8 +82,17 @@ int64_t vsl_nt_allocate_uuids(uint64_t a_count, uint64_t b_buf,
     void *buf = (void *)b_buf;
     if (!buf || count == 0) return NT_STATUS_INVALID_PARAMETER;
     size_t need = (size_t)count * 16;
-    ssize_t r = getrandom(buf, need, 0);
-    if (r < 0) return NT_STATUS_UNSUCCESSFUL;
+    /* getrandom(2): requests >256 bytes may return short counts or
+     * EINTR -- loop until filled (man getrandom NOTES). */
+    size_t off = 0;
+    while (off < need) {
+        ssize_t r = getrandom((uint8_t *)buf + off, need - off, 0);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            return NT_STATUS_UNSUCCESSFUL;
+        }
+        off += (size_t)r;
+    }
     /* Set UUID version (4) and variant bits per RFC 4122. */
     uint8_t *p = (uint8_t *)buf;
     for (uint32_t i = 0; i < count; i++) {
