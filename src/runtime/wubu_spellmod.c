@@ -12,9 +12,6 @@
 #include <stdlib.h>   /* calloc, free */
 #include <string.h>
 
-#define WUSPELL_HDR_SIZE 128
-#define WUSPELL_STR_SIZE 64
-#define WUSPELL_EXPORT_SIZE 72     /* name[64] + offset(4) + size(4) */
 
 struct wubu_spellmod {
     const uint8_t *data;

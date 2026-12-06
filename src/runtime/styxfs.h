@@ -31,7 +31,7 @@
 
 #define STYXFS_MAX_MOUNTS    16
 #define STYXFS_MAX_OPEN_FILES 128
-#define STYXFS_MAX_PATH      4096
+/* STYXFS_MAX_PATH lives in styx.h (included above): the server TU cannot include this header. */
 #define STYXFS_DIR_BUF_SIZE  (16 * 1024)
 
 /* -- Mount Entry --------------------------------------------------- */

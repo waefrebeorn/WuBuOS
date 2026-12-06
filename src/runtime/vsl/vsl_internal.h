@@ -23,23 +23,7 @@
 #include "vsl/vsl_memory.h"
 #include "vsl/vsl_driver.h"
 
-/* -- VSL Configuration ------------------------------------------- */
-
-#define VSL_VERSION_MAJOR   1
-#define VSL_VERSION_MINOR   0
-
-/* Memory regions */
-#define VSL_KERNEL_BASE     0x01000000  /* 16MB: VSL Linux kernel */
-#define VSL_KERNEL_SIZE     0x01000000
-#define VSL_USER_BASE       0x02000000ULL  /* ~1.75GB: VSL user space */
-#define VSL_USER_SIZE       0x7E000000ULL
-#define VSL_SHARED_BASE     0xFF000000  /* 1MB: WuBuOS <-> VSL shared */
-#define VSL_SHARED_SIZE     0x00100000
-
-/* Maximum VSL resources */
-#define VSL_MAX_PROCS       256
-#define VSL_MAX_FDS         1024
-#define VSL_MAX_MMAPS       512
+#include "../wubu_vsl.h"   /* VSL_* config block: public header is the one owner */
 
 /* Bounded coalesced free ranges in the mmap bump arena.  Only the upper
  * [VSL_MMAP_FLOOR, mmap_base) region is ever recycled; ELF-image, brk and

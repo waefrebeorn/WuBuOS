@@ -21,7 +21,6 @@ typedef unsigned __int128 u128;
 
 /* Compile-time-fixed ladder length.  Also declared in the public header; the
  * identical definition here lets the source gate read this module alone. */
-#define WUBU_ED25519_FIXED_LADDER_BITS 256u
 
 /* value in [0, q), four little-endian 64-bit limbs mod q = 2^255 - 19 */
 typedef struct { uint64_t l[4]; } fe;

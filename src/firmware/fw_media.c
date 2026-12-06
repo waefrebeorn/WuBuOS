@@ -11,7 +11,6 @@
 #include "fw.h"
 #include "fw_block.h"
 
-#define SECTOR 512
 #define MAX_VOLUMES 8
 
 struct fw_volume {
@@ -33,7 +32,7 @@ struct fw_volume {
     char        label[12];     /* volume label (11+null)        */
     /* one-sector FAT cache */
     uint64_t    fat_cached_lba;
-    uint8_t     fat_cache[SECTOR * 2];   /* 2 sectors: FAT12 straddle */
+    uint8_t     fat_cache[FW_SECTOR_SIZE * 2];   /* 2 sectors: FAT12 straddle */
     uint8_t     valid;
 };
 
@@ -62,7 +61,7 @@ static uint32_t rd32(const uint8_t *p) {
 }
 
 static int fat_mount(struct fw_volume *v) {
-    uint8_t bs[SECTOR];
+    uint8_t bs[FW_SECTOR_SIZE];
     if (vol_read(v, 0, 1, bs) != 0) return -1;
     if (rd16(bs + 510) != 0xAA55) return -1;
 
@@ -76,7 +75,7 @@ static int fat_mount(struct fw_volume *v) {
     uint32_t total32 = rd32(bs + 32);
     uint32_t fat32sz = rd32(bs + 36);
 
-    if (v->bytes_per_sec != SECTOR) return -1;
+    if (v->bytes_per_sec != FW_SECTOR_SIZE) return -1;
     if (v->sec_per_clus == 0 || (v->sec_per_clus & (v->sec_per_clus - 1))) return -1;
     if (v->num_fats == 0 || v->num_fats > 4) return -1;
     if (v->reserved_sec == 0) return -1;
@@ -85,7 +84,7 @@ static int fat_mount(struct fw_volume *v) {
     v->total_sec = total16 ? total16 : total32;
     if (v->fat_size == 0 || v->total_sec == 0) return -1;
 
-    uint32_t root_sec = ((v->root_entries * 32) + (SECTOR - 1)) / SECTOR;
+    uint32_t root_sec = ((v->root_entries * 32) + (FW_SECTOR_SIZE - 1)) / FW_SECTOR_SIZE;
     v->first_data_sec = v->reserved_sec + v->num_fats * v->fat_size + root_sec;
     if (v->first_data_sec >= v->total_sec) return -1;
     v->cluster_count = (v->total_sec - v->first_data_sec) / v->sec_per_clus;
@@ -110,15 +109,15 @@ static uint32_t fat_next(struct fw_volume *v, uint32_t clus) {
     default: bit_off = (uint64_t)clus * 32; break;
     }
     uint64_t byte_off = bit_off / 8;
-    uint64_t sec = v->reserved_sec + byte_off / SECTOR;
+    uint64_t sec = v->reserved_sec + byte_off / FW_SECTOR_SIZE;
     if (v->fat_cached_lba != sec) {
         if (vol_read(v, sec, 2, v->fat_cache) != 0) {
             if (vol_read(v, sec, 1, v->fat_cache) != 0) return 0x0FFFFFFF;
-            fw_memset(v->fat_cache + SECTOR, 0, SECTOR);
+            fw_memset(v->fat_cache + FW_SECTOR_SIZE, 0, FW_SECTOR_SIZE);
         }
         v->fat_cached_lba = sec;
     }
-    uint32_t off = (uint32_t)(byte_off % SECTOR);
+    uint32_t off = (uint32_t)(byte_off % FW_SECTOR_SIZE);
     const uint8_t *p = v->fat_cache + off;
 
     switch (v->fat_bits) {
@@ -171,14 +170,14 @@ static int name_eq(const char *a, const char *b) {
 /* Search one directory (cluster chain, or FAT12/16 fixed root when
  * dir_cluster == 0) for `want`. Matches 8.3 and LFN. */
 static int dir_find(struct fw_volume *v, uint32_t dir_cluster, const char *want, fat_entry *out) {
-    uint8_t sec[SECTOR];
+    uint8_t sec[FW_SECTOR_SIZE];
     char lfn[260];
     int  lfn_len = 0;
     lfn[0] = 0;
 
     uint32_t clus = dir_cluster;
     int fixed_root = (dir_cluster == 0 && v->fat_bits != 32);
-    uint32_t root_sec_count = ((v->root_entries * 32) + SECTOR - 1) / SECTOR;
+    uint32_t root_sec_count = ((v->root_entries * 32) + FW_SECTOR_SIZE - 1) / FW_SECTOR_SIZE;
     uint64_t fixed_lba = v->reserved_sec + v->num_fats * v->fat_size;
 
     for (;;) {
@@ -187,7 +186,7 @@ static int dir_find(struct fw_volume *v, uint32_t dir_cluster, const char *want,
             uint64_t lba = fixed_root ? (fixed_lba + s) : (clus_lba(v, clus) + s);
             if (vol_read(v, lba, 1, sec) != 0) return -1;
 
-            for (int e = 0; e < SECTOR / 32; e++) {
+            for (int e = 0; e < FW_SECTOR_SIZE / 32; e++) {
                 const uint8_t *de = sec + e * 32;
                 if (de[0] == 0x00) return 0;              /* end of dir */
                 if (de[0] == 0xE5) { lfn_len = 0; lfn[0] = 0; continue; }
@@ -293,18 +292,18 @@ int fw_vol_read_file(fw_volume *v, const char *path, void **out, uint64_t *size)
 
     uint32_t clus = e.cluster;
     uint64_t done = 0;
-    uint32_t csize = v->sec_per_clus * SECTOR;
-    uint8_t  tmp[SECTOR];
+    uint32_t csize = v->sec_per_clus * FW_SECTOR_SIZE;
+    uint8_t  tmp[FW_SECTOR_SIZE];
 
     while (done < bytes && clus >= 2 && clus < 0x0FFFFFF8) {
         uint64_t lba = clus_lba(v, clus);
         uint64_t left = bytes - done;
         uint32_t want = (left >= csize) ? csize : (uint32_t)left;
-        uint32_t whole = want / SECTOR;
+        uint32_t whole = want / FW_SECTOR_SIZE;
 
         if (whole && vol_read(v, lba, whole, buf + done) != 0) { fw_free_pages(buf, pages); return -1; }
-        done += (uint64_t)whole * SECTOR;
-        uint32_t rem = want - whole * SECTOR;
+        done += (uint64_t)whole * FW_SECTOR_SIZE;
+        uint32_t rem = want - whole * FW_SECTOR_SIZE;
         if (rem) {
             if (vol_read(v, lba + whole, 1, tmp) != 0) { fw_free_pages(buf, pages); return -1; }
             fw_memcpy(buf + done, tmp, rem);
@@ -336,18 +335,18 @@ static void add_volume(int blk, uint64_t start, uint64_t count) {
 }
 
 static void scan_gpt(int blk) {
-    uint8_t hdr[SECTOR];
+    uint8_t hdr[FW_SECTOR_SIZE];
     if (fw_block_read(blk, 1, 1, hdr) != 0) return;
     if (fw_memcmp(hdr, "EFI PART", 8) != 0) return;
 
     uint64_t part_lba = *(const uint64_t *)(hdr + 72);
     uint32_t nparts   = *(const uint32_t *)(hdr + 80);
     uint32_t psize    = *(const uint32_t *)(hdr + 84);
-    if (psize < 128 || psize > SECTOR) return;
+    if (psize < 128 || psize > FW_SECTOR_SIZE) return;
     if (nparts > 128) nparts = 128;
 
-    uint8_t sec[SECTOR];
-    uint32_t per_sec = SECTOR / psize;
+    uint8_t sec[FW_SECTOR_SIZE];
+    uint32_t per_sec = FW_SECTOR_SIZE / psize;
     for (uint32_t i = 0; i < nparts; i++) {
         if (i % per_sec == 0) {
             if (fw_block_read(blk, part_lba + i / per_sec, 1, sec) != 0) return;
@@ -364,7 +363,7 @@ static void scan_gpt(int blk) {
 }
 
 static void scan_mbr(int blk) {
-    uint8_t mbr[SECTOR];
+    uint8_t mbr[FW_SECTOR_SIZE];
     if (fw_block_read(blk, 0, 1, mbr) != 0) return;
     if (rd16(mbr + 510) != 0xAA55) return;
 
@@ -389,7 +388,7 @@ int fw_media_init(void) {
      * contribute volumes through the same path. */
     int n = fw_block_count();
     for (int i = 0; i < n; i++) {
-        uint8_t mbr[SECTOR];
+        uint8_t mbr[FW_SECTOR_SIZE];
         if (fw_block_read(i, 0, 1, mbr) != 0) continue;
         int protective = 0;
         if (rd16(mbr + 510) == 0xAA55) {
@@ -434,9 +433,9 @@ void fw_volume_reset(int vol) {
 
 /* Read one directory entry from the current scan position. */
 static int read_dir_entry(struct fw_volume *v, uint32_t *clus, uint32_t *idx, fw_dirent *out) {
-    static uint8_t sec[SECTOR];
+    static uint8_t sec[FW_SECTOR_SIZE];
     for (;;) {
-        uint32_t sec_in_clus = (*idx) / (SECTOR / 32);
+        uint32_t sec_in_clus = (*idx) / (FW_SECTOR_SIZE / 32);
         uint32_t lba;
         if (v->fat_bits == 32) {
             if (*clus < 2) return 0;
@@ -444,10 +443,10 @@ static int read_dir_entry(struct fw_volume *v, uint32_t *clus, uint32_t *idx, fw
         } else {
             uint32_t root_sec = v->reserved_sec + v->num_fats * v->fat_size;
             if (*idx * 32 >= v->root_entries * 32) return 0;
-            lba = root_sec + (*idx) / (SECTOR / 32);
+            lba = root_sec + (*idx) / (FW_SECTOR_SIZE / 32);
         }
         if (vol_read(v, lba, 1, sec) != 0) return 0;
-        uint32_t e = (*idx) % (SECTOR / 32);
+        uint32_t e = (*idx) % (FW_SECTOR_SIZE / 32);
         uint8_t *de = sec + e * 32;
         (*idx)++;
         if (de[0] == 0) return 0;                 /* end of dir */
@@ -508,7 +507,7 @@ uint32_t fw_openfile_pread(fw_openfile *f, uint64_t off, uint32_t count, void *b
     for (uint32_t i = 0; i < skip && clus >= 2; i++) clus = fat_next(v, clus);
     uint32_t done = 0;
     uint32_t in_off = (uint32_t)(off % per);
-    static uint8_t sec[SECTOR];
+    static uint8_t sec[FW_SECTOR_SIZE];
     while (done < count && clus >= 2) {
         uint64_t lba = clus_lba(v, clus) + in_off / v->bytes_per_sec;
         uint32_t sec_off = in_off % v->bytes_per_sec;

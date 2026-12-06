@@ -11,10 +11,6 @@
 
 #include <stdint.h>
 /* --- 8259 PIC registers --- */
-#define PIC1_CMD        0x20
-#define PIC1_DATA       0x21
-#define PIC2_CMD        0xA0
-#define PIC2_DATA       0xA1
 
 /* PIT IRQ handler (defined in interrupt.c, registered by PIT init) */
 void pit_handler(uint8_t irq, void *ctx);

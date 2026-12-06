@@ -5,6 +5,8 @@
 #ifndef WUBUFW_BLOCK_H
 #define WUBUFW_BLOCK_H
 
+#define FW_SECTOR_SIZE 512   /* the one sector-size owner for firmware media + image tools */
+
 #include <stdint.h>
 
 typedef struct {

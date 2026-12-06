@@ -7,8 +7,8 @@
  * The kernel singleton wraps the boot's own tables (PML4 at 0x300000).
  */
 #include "wubu_as.h"
+#include "wubu_vmm.h"   /* PML4_BASE owner */
 
-#define PML4_BASE 0x300000ull
 
 typedef struct wubu_as {
     uint64_t *pml4;          /* the AS's top-level table (physical) */

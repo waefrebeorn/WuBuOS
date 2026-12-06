@@ -12,8 +12,8 @@
  *
  * Freestanding: fixed tables, no malloc.
  */
-#ifndef WUBU_THEME_H
-#define WUBU_THEME_H
+#ifndef WUBU_KERNEL_THEME_H   /* was WUBU_THEME_H: collided with gui/wubu_theme.h */
+#define WUBU_KERNEL_THEME_H
 
 #include <stdint.h>
 #include <stdbool.h>

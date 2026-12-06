@@ -21,10 +21,7 @@
  * The probe asserts the guest output AND the engine's exact byte accounting
  * (released bytes/ranges, live budget after release, no fault).
  */
-#define SYS_WRITE 1
-#define SYS_MMAP  9
-#define SYS_MUNMAP 11
-#define SYS_EXIT  60
+#include "guest_abi.h"   /* syscall + mmap flag values: guest_abi.h owns them */
 
 static long sys1(long n, long a) {
     long r;
@@ -50,10 +47,6 @@ static long sys6(long n, long a, long b, long c, long d, long e, long f) {
     return r;
 }
 
-#define PROT_RW         0x03u
-#define MAP_PRIVATE_F   0x02u
-#define MAP_ANON_F      0x20u
-#define MAP_FIXED_F     0x10u
 #define SZ4             0x4000u
 #define SZ1             0x1000u
 

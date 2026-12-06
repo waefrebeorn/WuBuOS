@@ -246,7 +246,6 @@ void wubu_vmm_free_pages(uint64_t phys, uint32_t n)
 /* ---- page-table mapping (walks the CR3 tables) ---------------------- */
 
 /* the crt0 top-level tables (identity slot at PML4[0]) */
-#define PML4_BASE 0x300000ull
 
 /* The LIVE top-level table. On metal that is whatever CR3 holds right now:
  * a loader/harness may install its own PML4 (the WEMU kernel gate builds

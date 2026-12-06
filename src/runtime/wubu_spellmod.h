@@ -30,6 +30,10 @@
 #ifndef WUBU_SPELLMOD_H
 #define WUBU_SPELLMOD_H
 
+#define WUSPELL_HDR_SIZE 128
+#define WUSPELL_STR_SIZE 64
+#define WUSPELL_EXPORT_SIZE 72     /* name[64] + offset(4) + size(4) */
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

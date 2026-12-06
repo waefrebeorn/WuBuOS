@@ -17,6 +17,8 @@
 #ifndef WUBU_STYX_H
 #define WUBU_STYX_H
 
+#define STYXFS_MAX_PATH 4096   /* path buffer cap: styxfs.h + styxfs_server.c ask here (their headers cannot be co-included) */
+
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>

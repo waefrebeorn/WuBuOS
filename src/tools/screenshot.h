@@ -5,8 +5,8 @@
  * and provide an in-OS snipping tool widget.
  */
 
-#ifndef WUBU_SCREENSHOT_H
-#define WUBU_SCREENSHOT_H
+#ifndef WUBU_TOOLS_SCREENSHOT_H   /* was WUBU_SCREENSHOT_H: collided with gui/wubu_screenshot.h */
+#define WUBU_TOOLS_SCREENSHOT_H
 
 #include <stdint.h>
 #include <stdbool.h>

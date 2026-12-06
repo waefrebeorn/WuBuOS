@@ -17,6 +17,7 @@
 #define WUBU_NETWORK_H
 
 #include <stdint.h>
+#include "wubu_image.h"   /* WUBU_MAX_PATH owner */
 #include <stdbool.h>
 #include <time.h>
 
@@ -33,7 +34,6 @@
 #define WUBU_MAX_PLUGINS         16
 #define WUBU_IFACE_NAME_LEN      16
 #define WUBU_NETWORK_ID_LEN      64
-#define WUBU_MAX_PATH            4096
 
 /* -- Network Modes ------------------------------------------------ */
 

@@ -15,6 +15,7 @@
 #define WUBU_SNAPSHOT_H
 
 #include "../egojar.h"
+#include "wubu_image.h"   /* WUBU_MAX_PATH owner */
 #include <stdint.h>
 #include <stdbool.h>
 #include <time.h>
@@ -26,7 +27,6 @@
 #define WUBU_MAX_TAGS            256
 #define WUBU_MAX_RETENTION_RULES 32
 #define WUBU_SNAPSHOT_ID_LEN     64      /* SHA256 hex */
-#define WUBU_MAX_PATH            4096
 #define WUBU_MAX_LABEL           128
 #define WUBU_MAX_DESCRIPTION     1024
 

@@ -12,7 +12,7 @@
  */
 
 #include "../egojar.h"
-#include "styx.h"
+#include "styx.h"   /* STYXFS_MAX_PATH owner (styxfs.h's types collide with this file's server types) */
 #include "../kernel/wubu_kvfs.h"
 
 #include <stdlib.h>
@@ -25,7 +25,6 @@
 
 /* -- StyxFS Server State ------------------------------------------ */
 
-#define STYXFS_MAX_PATH 4096
 #define STYXFS_HOST_MAX_OPEN_FILES 256
 
 typedef struct {

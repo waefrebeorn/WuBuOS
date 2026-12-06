@@ -10,7 +10,7 @@
 #include "fw.h"
 
 #define MZ_MAGIC   0x5A4D
-#define PE_MAGIC   0x00004550
+#include "../../include/wubu_pe_fmt.h"   /* PE_MAGIC owner */
 #define PE32PLUS   0x20B
 #define MACH_AMD64 0x8664
 

@@ -13,8 +13,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include "../fw_block.h"   /* FW_SECTOR_SIZE owner */
 
-#define SECTOR       512
 /* 512B clusters: FAT32 is only legal at >= 65525 clusters, so small ESP
  * images must use 1 sector per cluster to stay out of FAT16 territory. */
 #define SEC_PER_CLUS 1
@@ -31,7 +31,7 @@ static uint32_t first_data_sec;     /* relative to partition */
 static uint32_t root_cluster = 2;
 static uint32_t next_free_cluster = 3;
 
-static uint8_t *sec_ptr(uint64_t lba) { return disk + lba * SECTOR; }
+static uint8_t *sec_ptr(uint64_t lba) { return disk + lba * FW_SECTOR_SIZE; }
 static uint8_t *psec(uint64_t rel)    { return sec_ptr(part_start + rel); }
 
 static void put16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
@@ -59,7 +59,7 @@ static uint32_t crc32_buf(const void *data, size_t n) {
 /* ---- FAT table access ---- */
 static void fat_set(uint32_t clus, uint32_t val) {
     for (int f = 0; f < NUM_FATS; f++) {
-        uint64_t off = (uint64_t)RESERVED * SECTOR + (uint64_t)f * fat_size * SECTOR + clus * 4ull;
+        uint64_t off = (uint64_t)RESERVED * FW_SECTOR_SIZE + (uint64_t)f * fat_size * FW_SECTOR_SIZE + clus * 4ull;
         put32(psec(0) + off, val & 0x0FFFFFFF);
     }
 }
@@ -100,7 +100,7 @@ static uint32_t dir_mkdir(uint32_t dir, const char *name) {
     uint8_t n83[11];
     make83(name, n83);
     uint8_t *d = clus_ptr(dir);
-    int slots = SEC_PER_CLUS * SECTOR / 32;
+    int slots = SEC_PER_CLUS * FW_SECTOR_SIZE / 32;
 
     for (int i = 0; i < slots; i++) {
         uint8_t *e = d + i * 32;
@@ -113,7 +113,7 @@ static uint32_t dir_mkdir(uint32_t dir, const char *name) {
             put32(e + 28, 0);
 
             uint8_t *nd = clus_ptr(nc);
-            memset(nd, 0, SEC_PER_CLUS * SECTOR);
+            memset(nd, 0, SEC_PER_CLUS * FW_SECTOR_SIZE);
             memset(nd, ' ', 11); nd[0] = '.';  nd[11] = 0x10;
             put16(nd + 20, (uint16_t)(nc >> 16));
             put16(nd + 26, (uint16_t)(nc & 0xFFFF));
@@ -135,9 +135,9 @@ static void dir_addfile(uint32_t dir, const char *name, const uint8_t *data, uin
     uint8_t n83[11];
     make83(name, n83);
     uint8_t *d = clus_ptr(dir);
-    int slots = SEC_PER_CLUS * SECTOR / 32;
+    int slots = SEC_PER_CLUS * FW_SECTOR_SIZE / 32;
 
-    uint32_t clus_bytes = SEC_PER_CLUS * SECTOR;
+    uint32_t clus_bytes = SEC_PER_CLUS * FW_SECTOR_SIZE;
     uint32_t nclus = size ? (size + clus_bytes - 1) / clus_bytes : 1;
     uint32_t first = 0, prev = 0;
     for (uint32_t i = 0; i < nclus; i++) {
@@ -197,13 +197,13 @@ static void add_path(const char *src, const char *dest) {
 /* ---- format ---- */
 static void format_fat32(void) {
     uint32_t clusters_est = (uint32_t)(part_sectors / SEC_PER_CLUS);
-    fat_size = ((clusters_est * 4u) + SECTOR - 1) / SECTOR + 8;
+    fat_size = ((clusters_est * 4u) + FW_SECTOR_SIZE - 1) / FW_SECTOR_SIZE + 8;
     first_data_sec = RESERVED + NUM_FATS * fat_size;
 
     uint8_t *bs = psec(0);
     bs[0] = 0xEB; bs[1] = 0x58; bs[2] = 0x90;
     memcpy(bs + 3, "WUBUFW  ", 8);
-    put16(bs + 11, SECTOR);
+    put16(bs + 11, FW_SECTOR_SIZE);
     bs[13] = SEC_PER_CLUS;
     put16(bs + 14, RESERVED);
     bs[16] = NUM_FATS;
@@ -228,7 +228,7 @@ static void format_fat32(void) {
     memcpy(bs + 82, "FAT32   ", 8);
     put16(bs + 510, 0xAA55);
 
-    memcpy(psec(6), bs, SECTOR);           /* backup boot sector */
+    memcpy(psec(6), bs, FW_SECTOR_SIZE);           /* backup boot sector */
 
     uint8_t *fsi = psec(1);
     put32(fsi + 0, 0x41615252);
@@ -240,7 +240,7 @@ static void format_fat32(void) {
     fat_set(0, 0x0FFFFFF8);
     fat_set(1, 0x0FFFFFFF);
     fat_set(root_cluster, 0x0FFFFFFF);
-    memset(clus_ptr(root_cluster), 0, SEC_PER_CLUS * SECTOR);
+    memset(clus_ptr(root_cluster), 0, SEC_PER_CLUS * FW_SECTOR_SIZE);
 }
 
 /* ---- GPT ---- */
@@ -266,7 +266,7 @@ static void write_gpt(void) {
 
     uint64_t pent_lba = 2;
     uint32_t nents = 128, entsz = 128;
-    uint32_t pent_sectors = (nents * entsz) / SECTOR;
+    uint32_t pent_sectors = (nents * entsz) / FW_SECTOR_SIZE;
 
     uint8_t *ent = sec_ptr(pent_lba);
     memcpy(ent, esp_type, 16);
@@ -317,8 +317,8 @@ int main(int argc, char **argv) {
     uint64_t mb = strtoull(argv[2], NULL, 10);
     if (mb < 8) mb = 8;
 
-    disk_sectors = mb * 1024 * 1024 / SECTOR;
-    disk = calloc(1, (size_t)(disk_sectors * SECTOR));
+    disk_sectors = mb * 1024 * 1024 / FW_SECTOR_SIZE;
+    disk = calloc(1, (size_t)(disk_sectors * FW_SECTOR_SIZE));
     if (!disk) { fprintf(stderr, "oom\n"); return 1; }
 
     part_start   = 2048;
@@ -330,7 +330,7 @@ int main(int argc, char **argv) {
 
     FILE *f = fopen(out, "wb");
     if (!f) { perror(out); return 1; }
-    fwrite(disk, 1, (size_t)(disk_sectors * SECTOR), f);
+    fwrite(disk, 1, (size_t)(disk_sectors * FW_SECTOR_SIZE), f);
     fclose(f);
 
     printf("mkesp: %s  %llu MB  ESP lba=%llu sectors=%llu  FATsz=%u  data@%u\n",

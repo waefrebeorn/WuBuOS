@@ -10,9 +10,7 @@
  */
 #include <stdint.h>
 
-#define SYS_WRITE       1L
-#define SYS_EXIT        60L
-#define SYS_ARCH_PRCTL  158L
+#include "guest_abi.h"   /* syscall + mmap flag values: guest_abi.h owns them */
 #define ARCH_SET_FS     0x1002UL
 #define ARCH_GET_FS     0x1003UL
 

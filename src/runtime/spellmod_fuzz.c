@@ -33,9 +33,6 @@
 #include "../tools/fuzz_rng.h"
 #include "wubu_spellmod.h"
 
-#define WUSPELL_HDR_SIZE    128
-#define WUSPELL_STR_SIZE    64
-#define WUSPELL_EXPORT_SIZE 72     /* name[64] + offset(4) + size(4) */
 
 static fuzz_rng g_rng;
 

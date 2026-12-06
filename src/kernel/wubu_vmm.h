@@ -23,6 +23,7 @@
 #define WUBU_VMM_PHYS_BASE   0x01000000ull
 #define WUBU_VMM_PHYS_END    0x40000000ull
 #define PAGE 4096ull   /* the one page-size owner for wubu_as/swap/vmm */
+#define PML4_BASE 0x300000ull   /* kernel PML4 physical base (vmm + as ask here) */
 #define WUBU_VMM_BITMAP_BITS ((WUBU_VMM_PHYS_END - WUBU_VMM_PHYS_BASE) / 4096)
 
 void wubu_vmm_init(void);

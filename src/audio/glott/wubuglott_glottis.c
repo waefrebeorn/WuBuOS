@@ -3,10 +3,10 @@
  * See wubuglott_glottis.h for the model. Slermed from chimera-vocal-synth.
  */
 #include "wubuglott_glottis.h"
+#include "wubuglott_physics.h"   /* WG_CM_H2O owner */
 #include "wubuglott_math.h"
 
 /* 1 cmH2O in dyn/cm^2 (physics.rs: CM_H2O). */
-#define WG_CM_H2O 980.665
 
 /* Normalised area pulse (0..1) at cycle phase ph. */
 double wg_glottis_shape(double ph, double oq, double skew, double sharp)

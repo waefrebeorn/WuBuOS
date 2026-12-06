@@ -21,7 +21,7 @@
  * All C11, no external deps.
  */
 
-#ifndef WUBU_PROTON_H
+#ifndef WUBU_PROTON_H   /* SHARED with gui/wubu_proton.h on purpose for now: both headers define ProtonVersion/DxvkConfigUI, and gui/wubu_proton_dxvk.c includes both -- the shared guard makes the second inclusion a no-op. Renaming this guard alone breaks that TU (redeclaration). Merging the two proton headers is the real fix; tracked in docs/HARDCODING-CENSUS (brain) / census triage. */
 #define WUBU_PROTON_H
 
 #include <stdint.h>
@@ -30,7 +30,7 @@
 
 /* -- PE Format Constants ------------------------------------- */
 
-#define PE_MAGIC       0x00004550  /* "PE\0\0" */
+#include "../../include/wubu_pe_fmt.h"   /* PE_MAGIC owner */
 #define PE_MACHINE_AMD64 0x8664
 #define PE_MACHINE_I386  0x014C
 #define PE_OPT_MAGIC_PE32   0x010B

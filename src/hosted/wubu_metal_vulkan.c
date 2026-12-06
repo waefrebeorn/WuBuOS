@@ -97,8 +97,6 @@ typedef struct { uint32_t width, height; } VkExtent2D;
 typedef struct _XDisplay Display;
 typedef unsigned long Window;
 
-#define VK_ERROR_EXTENSION_NOT_PRESENT -86
-#define VK_ERROR_INITIALIZATION_FAILED -3
 
 VkResult wubu_vk_create_xlib_surface(VkInstance instance, Display *dpy, Window window, VkSurfaceKHR *surface) {
     (void)instance; (void)dpy; (void)window; (void)surface;

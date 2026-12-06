@@ -1,8 +1,8 @@
 /*
  * wubu_session.h -- the session manager (SteamOS desktop-space steal).
  */
-#ifndef WUBU_SESSION_H
-#define WUBU_SESSION_H
+#ifndef WUBU_RT_SESSION_H   /* was WUBU_SESSION_H: collided with gui/wubu_session.h */
+#define WUBU_RT_SESSION_H
 
 #include <stdint.h>
 #include <stddef.h>

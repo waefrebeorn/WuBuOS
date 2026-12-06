@@ -9,10 +9,7 @@
  * 0.  No host backing is requested, so no guest pointer is dereferenced:
  * this gate measures the registry, not host pages.
  */
-#define SYS_WRITE  1
-#define SYS_MMAP   9
-#define SYS_MUNMAP 11
-#define SYS_EXIT   60
+#include "guest_abi.h"   /* syscall + mmap flag values: guest_abi.h owns them */
 
 static long sys1(long n, long a) {
     long r;
@@ -38,9 +35,6 @@ static long sys6(long n, long a, long b, long c, long d, long e, long f) {
     return r;
 }
 
-#define PROT_RW        0x03u
-#define MAP_PRIVATE_F  0x02u
-#define MAP_ANON_F     0x20u
 
 static long anon_map(long sz) {
     return sys6(SYS_MMAP, 0, sz, PROT_RW,
