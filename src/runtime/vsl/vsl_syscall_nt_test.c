@@ -28,6 +28,8 @@ extern int vsl_nt_w11_cached_signing_level(uint64_t, int *);
 
 #include "vsl_nt_bridge.h"
 
+static void vsl_nt_test_noop_handler(int s) { (void)s; }
+
 static int g_pass = 0, g_fail = 0;
 #define CHECK(cond, msg) do { \
     if (cond) { g_pass++; printf("  ✅ %s\n", msg); } \
@@ -420,14 +422,57 @@ int main(void) {
               "unregistered syscall 999 -> NOT_IMPLEMENTED (stub intact)");
     }
 
-    /* 17. NtDelayExecution (37) -- real nanosleep */
+    /* 17. NtDelayExecution (37) -- 100-ns units, sign semantics,
+     * alertable EINTR -> STATUS_USER_APC, non-alertable resumes. */
     {
-        /* 10 ms relative delay (negative = relative in NT encoding). */
-        args[0] = 0;                       /* Alertable */
-        args[1] = (uint64_t)(-10 * 1000 * 1000LL);
+        struct sigaction sa;
+        memset(&sa, 0, sizeof(sa));
+        /* Empty handler WITHOUT SA_RESTART so nanosleep is EINTR-able. */
+        sigemptyset(&sa.sa_mask);
+        sa.sa_flags = 0;
+        sa.sa_handler = vsl_nt_test_noop_handler;
+        CHECK(sigaction(SIGUSR1, &sa, NULL) == 0, "SIGUSR1 handler installed");
+
+        /* 10 ms relative: -100000 in 100-ns units. */
+        args[0] = 0;
+        args[1] = (uint64_t)(-100000LL);
         memset(args + 2, 0, sizeof(uint64_t) * 4);
         int64_t r = vsl_nt_syscall_dispatch(&ctx, 62, args, 2);
-        CHECK(r == NT_STATUS_SUCCESS, "NtDelayExecution sleeps without error");
+        CHECK(r == NT_STATUS_SUCCESS, "NtDelayExecution 10ms relative succeeds");
+
+        /* Absolute FILETIME in the past (tiny positive) returns at once. */
+        args[0] = 0; args[1] = 1;
+        memset(args + 2, 0, sizeof(uint64_t) * 4);
+        r = vsl_nt_syscall_dispatch(&ctx, 62, args, 2);
+        CHECK(r == NT_STATUS_SUCCESS, "NtDelayExecution past absolute returns now");
+
+        /* Alertable 5s delay interrupted by signal -> STATUS_USER_APC. */
+        pid_t kid = fork();
+        if (kid == 0) { usleep(100000); kill(getppid(), SIGUSR1); _exit(0); }
+        args[0] = 1; args[1] = (uint64_t)(-50000000LL);  /* -5s */
+        memset(args + 2, 0, sizeof(uint64_t) * 4);
+        struct timespec t0, t1;
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        r = vsl_nt_syscall_dispatch(&ctx, 62, args, 2);
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        double el = (t1.tv_sec - t0.tv_sec) + (t1.tv_nsec - t0.tv_nsec) / 1e9;
+        waitpid(kid, NULL, 0);
+        CHECK(r == NT_STATUS_USER_APC, "alertable delay EINTR -> STATUS_USER_APC");
+        CHECK(el < 2.0, "alertable delay returned promptly on interrupt");
+
+        /* Non-alertable 400ms delay signalled at 100ms: resumes, SUCCESS,
+         * and actually waited ~the full interval. */
+        kid = fork();
+        if (kid == 0) { usleep(100000); kill(getppid(), SIGUSR1); _exit(0); }
+        args[0] = 0; args[1] = (uint64_t)(-4000000LL);  /* -400ms */
+        memset(args + 2, 0, sizeof(uint64_t) * 4);
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        r = vsl_nt_syscall_dispatch(&ctx, 62, args, 2);
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        el = (t1.tv_sec - t0.tv_sec) + (t1.tv_nsec - t0.tv_nsec) / 1e9;
+        waitpid(kid, NULL, 0);
+        CHECK(r == NT_STATUS_SUCCESS, "non-alertable delay resumes -> SUCCESS");
+        CHECK(el >= 0.35, "non-alertable delay waited the remaining time");
     }
 
     /* 18. NtCreateEvent / NtSetEvent / NtResetEvent (39/229/209) */

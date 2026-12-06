@@ -6,16 +6,53 @@
  * Real VSL/Linux work; part of the E1 NT-bridge decomposition of vsl_syscall_nt.c.
  * C11, no nested functions. See vsl_nt_internal.h for the shared surface. */
 
-int64_t vsl_nt_delay_execution(uint64_t a_alertable, uint64_t b_ns,
+/* NtDelayExecution (37): real NT contract (ReactOS wait.c):
+ *   NtDelayExecution(BOOLEAN Alertable, PLARGE_INTEGER DelayInterval)
+ * Interval units are 100 ns; NEGATIVE = relative delay, POSITIVE =
+ * absolute FILETIME (100-ns since 1601, already past -> return now).
+ * Alertable waits interrupted (here: EINTR stands in for APC
+ * delivery) return STATUS_USER_APC (0xC0); non-alertable waits
+ * resume for the remaining time, as KeDelayExecutionThread does.
+ * Bridge shape passes the interval BY VALUE (transliteration ABI).
+ * NOTE: units changed from raw ns to 100-ns 2026-12-06 to match NT. */
+int64_t vsl_nt_delay_execution(uint64_t a_alertable, uint64_t b_interval,
                                 uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a_alertable; (void)c; (void)d; (void)e; (void)f;
-    int64_t ns = (int64_t)b_ns;
+    (void)c; (void)d; (void)e; (void)f;
+    int alertable = a_alertable != 0;
+    int64_t iv = (int64_t)b_interval;  /* 100-ns units */
     struct timespec ts;
-    if (ns < 0) ns = -ns;            /* relative delay magnitude */
-    ts.tv_sec  = (time_t)(ns / 1000000000LL);
-    ts.tv_nsec = (long)(ns % 1000000000LL);
-    if (nanosleep(&ts, NULL) < 0) return NT_STATUS_UNSUCCESSFUL;
-    return NT_STATUS_SUCCESS;
+    if (iv == 0) return NT_STATUS_SUCCESS;  /* absolute 1601: long past */
+    if (iv > 0) {
+        /* Absolute FILETIME -> CLOCK_REALTIME abstime sleep. */
+        const int64_t EPOCH_DIFF = 11644473600LL;  /* 1601->1970 seconds */
+        struct timespec target, now;
+        int64_t unix_100ns = iv - EPOCH_DIFF * 10000000LL;
+        if (unix_100ns <= 0) return NT_STATUS_SUCCESS;  /* in the past */
+        target.tv_sec  = (time_t)(unix_100ns / 10000000LL);
+        target.tv_nsec = (long)((unix_100ns % 10000000LL) * 100);
+        for (;;) {
+            if (clock_nanosleep(CLOCK_REALTIME, TIMER_ABSTIME,
+                                &target, NULL) == 0)
+                return NT_STATUS_SUCCESS;
+            if (errno != EINTR) return NT_STATUS_UNSUCCESSFUL;
+            if (alertable) return NT_STATUS_USER_APC;
+            if (clock_gettime(CLOCK_REALTIME, &now) == 0 &&
+                (now.tv_sec > target.tv_sec ||
+                 (now.tv_sec == target.tv_sec && now.tv_nsec >= target.tv_nsec)))
+                return NT_STATUS_SUCCESS;
+        }
+    }
+    /* Relative: magnitude in 100-ns -> timespec, EINTR-aware loop. */
+    uint64_t mag100 = (uint64_t)(-(iv + 1)) + 1;  /* INT64_MIN-safe */
+    ts.tv_sec  = (time_t)(mag100 / 10000000ULL);
+    ts.tv_nsec = (long)((mag100 % 10000000ULL) * 100);
+    for (;;) {
+        struct timespec rem;
+        if (nanosleep(&ts, &rem) == 0) return NT_STATUS_SUCCESS;
+        if (errno != EINTR) return NT_STATUS_UNSUCCESSFUL;
+        if (alertable) return NT_STATUS_USER_APC;
+        ts = rem;  /* non-alertable: resume remaining (Ke semantics) */
+    }
 }
 
 /* NtCreateEvent (39): allocate an eventfd. a = initial state (0 unsignaled).
