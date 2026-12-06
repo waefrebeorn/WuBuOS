@@ -1493,6 +1493,63 @@ int main(void) {
         vsl_nt_syscall_dispatch(&ctx, 28, args, 1);  /* close */
     }
 
+    /* 29k. Write-watch pair (93/212): bridge tracks no dirty pages
+     * for any region, so well-formed calls answer INVALID_ADDRESS;
+     * validation precedences pinned, entries sentinel untouched
+     * (old body wrote through the RegionSize value). */
+    {
+        memset(args, 0, sizeof(args));
+        uint32_t evh = (uint32_t)vsl_nt_syscall_dispatch(&ctx, 38, args, 1);
+        CHECK(evh != 0, "write-watch event created");
+        uint64_t entries = 777;
+        uint64_t addrs[4] = {0, 0, 0, 0};
+
+        memset(args, 0, sizeof(args));
+        args[0] = evh; args[1] = 0; args[2] = 0x10000; args[3] = 4096;
+        args[4] = (uint64_t)(uintptr_t)addrs;
+        args[5] = (uint64_t)(uintptr_t)&entries;
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 93, args, 6);
+        CHECK(r == NT_STATUS_INVALID_ADDRESS && entries == 777,
+              "NtGetWriteWatch untracked region -> INVALID_ADDRESS, entries untouched");
+
+        args[1] = 2;  /* unknown flag bit */
+        r = vsl_nt_syscall_dispatch(&ctx, 93, args, 6);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtGetWriteWatch bad flags rejected");
+
+        args[1] = 0; args[2] = 0;
+        r = vsl_nt_syscall_dispatch(&ctx, 93, args, 6);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtGetWriteWatch NULL base rejected");
+
+        args[2] = 0x10000; args[5] = 0;
+        r = vsl_nt_syscall_dispatch(&ctx, 93, args, 6);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtGetWriteWatch NULL entries rejected");
+
+        args[0] = 0xDEAD; args[5] = (uint64_t)(uintptr_t)&entries;
+        r = vsl_nt_syscall_dispatch(&ctx, 93, args, 6);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "NtGetWriteWatch bad proc rejected");
+
+        args[0] = (uint64_t)-1;  /* current-process pseudo-handle */
+        r = vsl_nt_syscall_dispatch(&ctx, 93, args, 6);
+        CHECK(r == NT_STATUS_INVALID_ADDRESS, "NtGetWriteWatch pseudo-proc accepted then untracked");
+
+        memset(args, 0, sizeof(args));
+        args[0] = evh; args[1] = 0x10000; args[2] = 4096;
+        r = vsl_nt_syscall_dispatch(&ctx, 212, args, 3);
+        CHECK(r == NT_STATUS_INVALID_ADDRESS, "NtResetWriteWatch untracked region -> INVALID_ADDRESS");
+        memset(args, 0, sizeof(args));
+        args[0] = 0xDEAD; args[1] = 0x10000; args[2] = 4096;
+        r = vsl_nt_syscall_dispatch(&ctx, 212, args, 3);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "NtResetWriteWatch bad proc rejected");
+        memset(args, 0, sizeof(args));
+        args[0] = evh; args[1] = 0x10000; args[2] = 0;
+        r = vsl_nt_syscall_dispatch(&ctx, 212, args, 3);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtResetWriteWatch zero size rejected");
+
+        memset(args, 0, sizeof(args));
+        args[0] = evh;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);  /* close */
+    }
+
     /* 30. NtDuplicateObject (72) -- clone a handle */
     {
         uint32_t ev = 0;

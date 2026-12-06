@@ -896,15 +896,40 @@ int64_t vsl_nt_register_thread_terminate_port(uint64_t a, uint64_t b, uint64_t c
         return NT_STATUS_INVALID_HANDLE;
     return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 93: NtGetWriteWatch (7) -- tracked write-watch (we return no pages) */
+/* 93/212: NtGetWriteWatch / NtResetWriteWatch.
+ * NT contract (phnt ntmmapi.h): GetWriteWatch(ProcessHandle, Flags,
+ * BaseAddress, RegionSize, UserAddressArray, EntriesInOut,
+ * Granularity) returns written-page addresses for a region allocated
+ * MEM_WRITE_WATCH; WRITE_WATCH_FLAG_RESET (1) also resets tracking.
+ * ResetWriteWatch(ProcessHandle, BaseAddress, RegionSize) clears
+ * tracking state. Bridge arg layout (6-arg truncation): Get uses
+ * a=proc, b=flags, c=base, d=size, e=array, f=EntriesInOut*
+ * (Granularity is the 7th NT arg, unreachable here). This bridge's
+ * VirtualAlloc discards AllocationType and tracks dirty pages for
+ * NO region (vsl_nt_vmem.c), so every well-formed call targets an
+ * untracked region and the NT-correct answer is
+ * STATUS_INVALID_ADDRESS -- not a fabricated empty page list.
+ * Was: Get wrote *d through the RegionSize VALUE as a pointer
+ * (crash) and both returned SUCCESS discarding everything. */
+static int nt_write_watch_proc_valid(uint64_t proc) {
+    if (proc == (uint64_t)-1) return 1;  /* current-process pseudo-handle */
+    uint64_t data = 0;
+    return vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)proc, &data) == 0;
+}
 int64_t vsl_nt_get_write_watch(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)e;(void)f;
-    if(d) *(uint32_t*)d = 0; /* no dirty pages */
-    return NT_STATUS_SUCCESS;
+    (void)e;
+    if (!nt_write_watch_proc_valid(a)) return NT_STATUS_INVALID_HANDLE;
+    if (b & ~1u) return NT_STATUS_INVALID_PARAMETER;  /* only WRITE_WATCH_FLAG_RESET */
+    if (!c || !d) return NT_STATUS_INVALID_PARAMETER;
+    if (!f) return NT_STATUS_INVALID_PARAMETER;
+    return NT_STATUS_INVALID_ADDRESS;
 }
 /* 212: NtResetWriteWatch (2) */
 int64_t vsl_nt_reset_write_watch(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)d;(void)e;(void)f;
+    if (!nt_write_watch_proc_valid(a)) return NT_STATUS_INVALID_HANDLE;
+    if (!b || !c) return NT_STATUS_INVALID_PARAMETER;
+    return NT_STATUS_INVALID_ADDRESS;
 }
 /* 112: NtMapUserPhysicalPages (3) -- mmap-based */
 int64_t vsl_nt_map_user_physical_pages(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
