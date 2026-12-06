@@ -125,8 +125,11 @@ int64_t vsl_nt_open_file(uint64_t a_handle_out, uint64_t b_path,
     return (int64_t)h;
 }
 
-/* NtReadFile (193): read count bytes from the file handle (a) at offset (d)
- * into buffer (b). Returns bytes read, or negative NT status on error. */
+/* NtReadFile (193): read count bytes from the file handle (a) into
+ * buffer (b). Bridge ABI mirrors the real contract's two forms:
+ * d_offset == (uint64_t)-1 -> sequential read() at the file position
+ * (real NT: NULL ByteOffset); otherwise positional pread() (real NT:
+ * explicit ByteOffset, position unchanged). Returns bytes read. */
 int64_t vsl_nt_read_file(uint64_t a_handle, uint64_t b_buf,
                           uint64_t c_count, uint64_t d_offset, uint64_t e, uint64_t f) {
     (void)e; (void)f;
@@ -134,23 +137,46 @@ int64_t vsl_nt_read_file(uint64_t a_handle, uint64_t b_buf,
     if (vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a_handle, &fd) != 0 || fd < 0)
         return NT_STATUS_INVALID_HANDLE;
     void *buf = (void *)b_buf;
-    ssize_t n = pread(fd, buf, (size_t)c_count, (off_t)d_offset);
+    if (!buf && c_count) return NT_STATUS_INVALID_PARAMETER;
+    ssize_t n;
+    if (d_offset == (uint64_t)-1) {
+        do { n = read(fd, buf, (size_t)c_count); } while (n < 0 && errno == EINTR);
+    } else {
+        do { n = pread(fd, buf, (size_t)c_count, (off_t)d_offset); }
+        while (n < 0 && errno == EINTR);
+    }
     if (n < 0) return vsl_errno_to_nt_status(errno);
-    return (int64_t)n;
+    return (int64_t)n;  /* 0 at EOF (real NT: END_OF_FILE with Information=0) */
 }
 
-/* NtWriteFile (285): write count bytes to the file handle (a) at offset (d)
- * from buffer (b). Returns bytes written, or negative NT status on error. */
+/* NtWriteFile (285): as read, plus a completion loop -- pwrite/write
+ * may accept partial counts (pipes, full disks); NT completes the
+ * full transfer or errors. Returns bytes written. */
 int64_t vsl_nt_write_file(uint64_t a_handle, uint64_t b_buf,
                            uint64_t c_count, uint64_t d_offset, uint64_t e, uint64_t f) {
     (void)e; (void)f;
     int fd;
     if (vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a_handle, &fd) != 0 || fd < 0)
         return NT_STATUS_INVALID_HANDLE;
-    const void *buf = (const void *)b_buf;
-    ssize_t n = pwrite(fd, buf, (size_t)c_count, (off_t)d_offset);
-    if (n < 0) return vsl_errno_to_nt_status(errno);
-    return (int64_t)n;
+    const uint8_t *buf = (const uint8_t *)(uintptr_t)b_buf;
+    if (!buf && c_count) return NT_STATUS_INVALID_PARAMETER;
+    size_t done = 0;
+    while (done < (size_t)c_count) {
+        ssize_t n;
+        if (d_offset == (uint64_t)-1) {
+            n = write(fd, buf + done, (size_t)c_count - done);
+        } else {
+            n = pwrite(fd, buf + done, (size_t)c_count - done,
+                       (off_t)d_offset + (off_t)done);
+        }
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return done ? (int64_t)done : vsl_errno_to_nt_status(errno);
+        }
+        if (n == 0) break;  /* no progress possible */
+        done += (size_t)n;
+    }
+    return (int64_t)done;
 }
 
 /* NtClose (28): close the underlying fd and free the NT handle slot. */

@@ -728,33 +728,84 @@ int64_t vsl_nt_query_quota_information_file(uint64_t a, uint64_t b, uint64_t c, 
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
     return NT_STATUS_NO_MORE_FILES;
 }
-/* 246: NtSetQuotaInformationFile (4) */
+/* 246: NtSetQuotaInformationFile (4) -- HONEST: no quota subsystem in
+ * this bridge; was fake SUCCESS doing nothing. */
 int64_t vsl_nt_set_quota_information_file(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 193: NtReadFileScatter (9) -- scatter read via readv */
+/* 193: NtReadFileScatter (9) -- REAL scatter via preadv.
+ * Real contract (MSDN/NtInternals): SegmentArray is FILE_SEGMENT_ELEMENT[]
+ * (union { PVOID Buffer; }) -- one page-sized buffer per element,
+ * NULL-terminated; Length = total bytes; each element receives one
+ * page. Bridge ABI: a=handle, b=segment array, c=total length,
+ * d=offset ((uint64_t)-1 = sequential). The old body read into a
+ * stack buffer and DISCARDED the data. */
 int64_t vsl_nt_read_file_scatter(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)b;(void)c;(void)d;(void)e;(void)f;
+    (void)e;(void)f;
     int vsl_fd;
-    if(vsl_nt_handle_to_vsl_fd(g_nt_ctx,(uint32_t)a,&vsl_fd)!=0) return NT_STATUS_INVALID_HANDLE;
-    /* Simplified: just read a page */
-    char buf[4096]; ssize_t n = read(vsl_fd, buf, sizeof(buf));
-    if(n < 0) return vsl_errno_to_nt_status(errno);
-    return (int64_t)n;
+    if(vsl_nt_handle_to_vsl_fd(g_nt_ctx,(uint32_t)a,&vsl_fd)!=0 || vsl_fd < 0)
+        return NT_STATUS_INVALID_HANDLE;
+    void **segs = (void **)(uintptr_t)b;
+    uint64_t total = c;
+    if (!segs || total == 0) return NT_STATUS_INVALID_PARAMETER;
+    long ps = sysconf(_SC_PAGESIZE);
+    size_t page = ps > 0 ? (size_t)ps : 4096;
+    uint64_t done = 0;
+    int seg = 0;
+    while (done < total) {
+        if (!segs[seg]) return NT_STATUS_INVALID_PARAMETER;  /* short segment array */
+        size_t want = (size_t)(total - done);
+        if (want > page) want = page;
+        struct iovec iov = { .iov_base = segs[seg], .iov_len = want };
+        ssize_t n = preadv(vsl_fd, &iov, 1, (off_t)d);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return done ? (int64_t)done : vsl_errno_to_nt_status(errno);
+        }
+        if (n == 0) break;  /* EOF */
+        done += (uint64_t)n;
+        seg++;
+        if (d != (uint64_t)-1) d += (uint64_t)n;
+    }
+    return (int64_t)done;
 }
-/* 286: NtWriteFileGather (9) -- gather write via writev */
+/* 286: NtWriteFileGather (9) -- REAL gather via pwritev (mirror of
+ * scatter). The old body wrote ZEROS from a stack buffer -- silent
+ * data corruption for any caller. */
 int64_t vsl_nt_write_file_gather(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)b;(void)c;(void)d;(void)e;(void)f;
+    (void)e;(void)f;
     int vsl_fd;
-    if(vsl_nt_handle_to_vsl_fd(g_nt_ctx,(uint32_t)a,&vsl_fd)!=0) return NT_STATUS_INVALID_HANDLE;
-    char buf[4096] = {0}; ssize_t n = write(vsl_fd, buf, sizeof(buf));
-    if(n < 0) return vsl_errno_to_nt_status(errno);
-    return (int64_t)n;
+    if(vsl_nt_handle_to_vsl_fd(g_nt_ctx,(uint32_t)a,&vsl_fd)!=0 || vsl_fd < 0)
+        return NT_STATUS_INVALID_HANDLE;
+    void **segs = (void **)(uintptr_t)b;
+    uint64_t total = c;
+    if (!segs || total == 0) return NT_STATUS_INVALID_PARAMETER;
+    long ps = sysconf(_SC_PAGESIZE);
+    size_t page = ps > 0 ? (size_t)ps : 4096;
+    uint64_t done = 0;
+    int seg = 0;
+    while (done < total) {
+        if (!segs[seg]) return NT_STATUS_INVALID_PARAMETER;
+        size_t want = (size_t)(total - done);
+        if (want > page) want = page;
+        struct iovec iov = { .iov_base = segs[seg], .iov_len = want };
+        ssize_t n = pwritev(vsl_fd, &iov, 1, (off_t)d);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return done ? (int64_t)done : vsl_errno_to_nt_status(errno);
+        }
+        if (n == 0) break;
+        done += (uint64_t)n;
+        seg++;
+        if (d != (uint64_t)-1) d += (uint64_t)n;
+    }
+    return (int64_t)done;
 }
-/* 161: NtQueryInformationPort (5) */
+/* 161: NtQueryInformationPort (5) -- HONEST: LPC port objects are not
+ * modeled in this bridge; was fake SUCCESS writing no output. */
 int64_t vsl_nt_query_information_port(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
-    return NT_STATUS_SUCCESS;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 204: NtReplyWaitReceivePort (4) */
 int64_t vsl_nt_reply_wait_receive_port(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {

@@ -896,6 +896,68 @@ int main(void) {
         vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
     }
 
+    /* 29c. Read/Write sequential form + Scatter/Gather reality.
+     * Sequential (offset -1) advances the file position; positional
+     * does not. Scatter must DELIVER bytes into caller segments
+     * (old body discarded them); Gather must write CALLER bytes
+     * (old body wrote zeros). */
+    {
+        const char *path = "/tmp/wubu_nt_scat";
+        unlink(path);
+        memset(args, 0, sizeof(args));
+        args[0] = 0;
+        args[1] = (uint64_t)(uintptr_t)path;
+        int64_t h = vsl_nt_syscall_dispatch(&ctx, 123, args, 2);
+        CHECK(h != 0, "scatter-test file opened");
+
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)h;
+        args[1] = (uint64_t)(uintptr_t)"ABCD";
+        args[2] = 4;
+        args[3] = (uint64_t)-1;  /* sequential */
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 285, args, 4);
+        CHECK(r == 4, "sequential write #1");
+        args[1] = (uint64_t)(uintptr_t)"EFGH";
+        r = vsl_nt_syscall_dispatch(&ctx, 285, args, 4);
+        CHECK(r == 4, "sequential write #2 (position advanced)");
+
+        char rb[16] = {0};
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)h;
+        args[1] = (uint64_t)(uintptr_t)rb;
+        args[2] = 2;
+        args[3] = 2;  /* positional at 2 */
+        r = vsl_nt_syscall_dispatch(&ctx, 192, args, 4);
+        CHECK(r == 2 && memcmp(rb, "CD", 2) == 0, "positional read at offset 2");
+
+        /* Gather: page-wise distribution (real NT scatter/gather):
+         * seg1 receives a full page, seg2 the 4-byte tail. */
+        static char seg1[4096], seg2[4096];
+        memset(seg1, 'x', sizeof(seg1));
+        memcpy(seg1, "gather-", 7);
+        memcpy(seg2, "data", 4);
+        void *segs[3] = { seg1, seg2, NULL };
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)h;
+        args[1] = (uint64_t)(uintptr_t)segs;
+        args[2] = 4096 + 4;  /* total: one full page + tail */
+        args[3] = 0;
+        r = vsl_nt_syscall_dispatch(&ctx, 286, args, 4);  /* gather */
+        CHECK(r == 4100, "gather writes caller bytes (4100)");
+
+        memset(seg1, 0, sizeof(seg1));
+        memset(seg2, 0, sizeof(seg2));
+        r = vsl_nt_syscall_dispatch(&ctx, 193, args, 4);  /* scatter back */
+        CHECK(r == 4100, "scatter reads into caller segments (4100)");
+        CHECK(memcmp(seg1, "gather-", 7) == 0 && memcmp(seg2, "data", 4) == 0,
+              "scatter delivered bytes to the right segments");
+
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)h;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        unlink(path);
+    }
+
     /* 30. NtDuplicateObject (72) -- clone a handle */
     {
         uint32_t ev = 0;
