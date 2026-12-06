@@ -958,6 +958,53 @@ int main(void) {
         unlink(path);
     }
 
+    /* 29d. Locale storage round-trip (150/225/151/226/165):
+     * setters previously discarded values while queries returned a
+     * hardcoded 0x0409 -- set-then-query lied. Now real stored state. */
+    {
+        uint32_t lcid = 0;
+        uint16_t lang = 0, inst = 0;
+        memset(args, 0, sizeof(args));
+        args[1] = (uint64_t)(uintptr_t)&lcid;
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 150, args, 2);
+        CHECK(r == NT_STATUS_SUCCESS && lcid == 0x0409, "default locale starts en-US");
+
+        memset(args, 0, sizeof(args));
+        args[0] = 1;                 /* UserProfile */
+        args[1] = 0x040C;            /* fr-FR LCID */
+        r = vsl_nt_syscall_dispatch(&ctx, 225, args, 2);
+        CHECK(r == NT_STATUS_SUCCESS, "NtSetDefaultLocale stores");
+        memset(args, 0, sizeof(args));
+        args[1] = (uint64_t)(uintptr_t)&lcid;
+        r = vsl_nt_syscall_dispatch(&ctx, 150, args, 2);
+        CHECK(r == NT_STATUS_SUCCESS && lcid == 0x040C,
+              "NtQueryDefaultLocale returns the set LCID");
+
+        memset(args, 0, sizeof(args));
+        args[0] = 0x0809;            /* en-GB LANGID */
+        r = vsl_nt_syscall_dispatch(&ctx, 226, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS, "NtSetDefaultUILanguage stores");
+        memset(args, 0, sizeof(args));
+        args[1] = (uint64_t)(uintptr_t)&lang;
+        r = vsl_nt_syscall_dispatch(&ctx, 151, args, 2);
+        CHECK(r == NT_STATUS_SUCCESS && lang == 0x0809,
+              "NtQueryDefaultUILanguage returns the set LANGID");
+
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&inst;
+        r = vsl_nt_syscall_dispatch(&ctx, 165, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS && inst == 0x0409,
+              "install UI language reports en-US");
+
+        /* Restore defaults for later checks in this process. */
+        memset(args, 0, sizeof(args));
+        args[1] = 0x0409;
+        vsl_nt_syscall_dispatch(&ctx, 225, args, 2);
+        memset(args, 0, sizeof(args));
+        args[0] = 0x0409;
+        vsl_nt_syscall_dispatch(&ctx, 226, args, 1);
+    }
+
     /* 30. NtDuplicateObject (72) -- clone a handle */
     {
         uint32_t ev = 0;

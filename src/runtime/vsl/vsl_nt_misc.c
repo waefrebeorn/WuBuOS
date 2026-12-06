@@ -330,28 +330,39 @@ int64_t vsl_nt_set_debug_filter_state(uint64_t a, uint64_t b, uint64_t c, uint64
 int64_t vsl_nt_system_debug_control(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_NOT_IMPLEMENTED;
 }
+/* Stored locale state (ReactOS NtQuery/SetDefaultLocale persist to
+ * the registry; the bridge keeps the same observable contract in
+ * memory: set-then-query round-trips). Defaults: en-US 0x0409. */
+static uint32_t g_nt_default_lcid = 0x0409;
+static uint16_t g_nt_default_ui_lang = 0x0409;
+static uint16_t g_nt_install_ui_lang = 0x0409;
+
 /* 150: NtQueryDefaultLocale (2) */
 int64_t vsl_nt_query_default_locale(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)a;(void)c;(void)d;(void)e;(void)f;
-    if(b) *(uint32_t*)b=0x0409; return NT_STATUS_SUCCESS;
+    if(b) *(uint32_t*)b=g_nt_default_lcid; return NT_STATUS_SUCCESS;
 }
-/* 225: NtSetDefaultLocale (2) */
+/* 225: NtSetDefaultLocale (2): a=UserProfile, b=LCID value */
 int64_t vsl_nt_set_default_locale(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)c;(void)d;(void)e;(void)f;
+    g_nt_default_lcid = (uint32_t)b;
+    return NT_STATUS_SUCCESS;
 }
 /* 151: NtQueryDefaultUILanguage (2) */
 int64_t vsl_nt_query_default_ui_language(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)a;(void)c;(void)d;(void)e;(void)f;
-    if(b) *(uint16_t*)b=0x0409; return NT_STATUS_SUCCESS;
+    if(b) *(uint16_t*)b=g_nt_default_ui_lang; return NT_STATUS_SUCCESS;
 }
-/* 226: NtSetDefaultUILanguage (2) */
+/* 226: NtSetDefaultUILanguage (2): a=LANGID value */
 int64_t vsl_nt_set_default_ui_language(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)b;(void)c;(void)d;(void)e;(void)f;
+    g_nt_default_ui_lang = (uint16_t)a;
+    return NT_STATUS_SUCCESS;
 }
 /* 165: NtQueryInstallUILanguage (1) */
 int64_t vsl_nt_query_install_ui_language(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
-    if(a) *(uint16_t*)a=0x0409; return NT_STATUS_SUCCESS;
+    if(a) *(uint16_t*)a=g_nt_install_ui_lang; return NT_STATUS_SUCCESS;
 }
 /* 180: NtQuerySystemEnvironmentValue (3) */
 int64_t vsl_nt_query_system_environment_value(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
@@ -385,13 +396,16 @@ int64_t vsl_nt_set_system_environment_value(uint64_t a, uint64_t b, uint64_t c, 
 int64_t vsl_nt_set_system_environment_value_ex(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)c;(void)d;(void)e;(void)f; return vsl_nt_set_system_environment_value(a,b,0,0,0,0);
 }
-/* 77: NtEnumerateSystemEnvironmentValuesEx (3) */
+/* 77: NtEnumerateSystemEnvironmentValuesEx (3) -- HONEST: buffer
+ * format belongs to firmware-variable enumeration this bridge does
+ * not model; was fake SUCCESS writing nothing. */
 int64_t vsl_nt_enumerate_system_environment_values_ex(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 250: NtSetSystemInformation (4) */
+/* 250: NtSetSystemInformation (4) -- HONEST: information classes are
+ * not modeled; was fake SUCCESS. */
 int64_t vsl_nt_set_system_information(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 252: NtSetSystemTime (2) -- settimeofday */
 int64_t vsl_nt_set_system_time(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
