@@ -258,12 +258,59 @@ int main(void) {
         CHECK(r == NT_STATUS_SUCCESS, "NtOpenJobObject resolves the handle");
         CHECK(job_open == job, "NtOpenJobObject returns the same job id");
 
+        /* NtIsProcessInJob (99): real ReactOS contract returns
+         * STATUS_PROCESS_IN_JOB (0x123) / NOT_IN_JOB (0x124).
+         * The test process is in no job; the job's sentinel child
+         * (found via /proc: our child leading its own pgid) is. */
         args[0] = (uint64_t)getpid();
         args[1] = job;
         memset(args + 2, 0, sizeof(uint64_t) * 4);
         r = vsl_nt_syscall_dispatch(&ctx, 99, args, 2);
-        CHECK(r == 0 || r == NT_STATUS_INVALID_PARAMETER,
-              "NtIsProcessInJob returns boolean (0/1) without crashing");
+        CHECK(r == NT_STATUS_PROCESS_NOT_IN_JOB,
+              "NtIsProcessInJob: caller not in job -> NOT_IN_JOB (0x124)");
+
+        args[1] = 0;  /* NULL job = any job */
+        r = vsl_nt_syscall_dispatch(&ctx, 99, args, 2);
+        CHECK(r == NT_STATUS_PROCESS_NOT_IN_JOB,
+              "NtIsProcessInJob: any-job query -> NOT_IN_JOB");
+
+        {
+            pid_t sentinel = -1;
+            DIR *pd = opendir("/proc");
+            if (pd) {
+                struct dirent *de;
+                char path[64], buf[512];
+                while ((de = readdir(pd)) != NULL) {
+                    if (de->d_name[0] < '0' || de->d_name[0] > '9') continue;
+                    snprintf(path, sizeof(path), "/proc/%s/stat", de->d_name);
+                    FILE *pf = fopen(path, "r");
+                    if (!pf) continue;
+                    size_t n = fread(buf, 1, sizeof(buf) - 1, pf);
+                    fclose(pf);
+                    buf[n] = '\0';
+                    char *rp = strrchr(buf, ')');
+                    if (!rp) continue;
+                    char state; int ppid = 0, pgrp = 0;
+                    if (sscanf(rp + 1, " %c %d %d", &state, &ppid, &pgrp) != 3) continue;
+                    int cpid = atoi(de->d_name);
+                    if (ppid == (int)getpid() && pgrp == cpid) { sentinel = cpid; break; }
+                }
+                closedir(pd);
+            }
+            CHECK(sentinel > 0, "job sentinel child located via /proc");
+            if (sentinel > 0) {
+                args[0] = (uint64_t)sentinel;
+                args[1] = job;
+                memset(args + 2, 0, sizeof(uint64_t) * 4);
+                r = vsl_nt_syscall_dispatch(&ctx, 99, args, 2);
+                CHECK(r == NT_STATUS_PROCESS_IN_JOB,
+                      "NtIsProcessInJob: sentinel -> PROCESS_IN_JOB (0x123)");
+                args[1] = 0;
+                r = vsl_nt_syscall_dispatch(&ctx, 99, args, 2);
+                CHECK(r == NT_STATUS_PROCESS_IN_JOB,
+                      "NtIsProcessInJob: sentinel any-job -> IN_JOB");
+            }
+        }
 
         args[0] = job;
         memset(args + 1, 0, sizeof(uint64_t) * 5);

@@ -18,6 +18,8 @@
  * NT Status Codes (subset - maps to VSL errno)
  * ======================================================================== */
 #define NT_STATUS_SUCCESS                0x00000000
+#define NT_STATUS_PROCESS_IN_JOB         0x00000123  /* NtIsProcessInJob: in job */
+#define NT_STATUS_PROCESS_NOT_IN_JOB     0x00000124  /* NtIsProcessInJob: not in job */
 #define NT_STATUS_BUFFER_TOO_SMALL       0xC0000023
 #define NT_STATUS_INFO_LENGTH_MISMATCH   0xC0000004
 #define NT_STATUS_ACCESS_DENIED          0xC0000022

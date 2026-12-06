@@ -122,7 +122,11 @@ int64_t vsl_nt_terminate_job_object(uint64_t a_job_id, uint64_t b_status,
     return NT_STATUS_OBJECT_NAME_NOT_FOUND;
 }
 
-/* NtIsProcessInJob (99): true if the process's pgid matches a registered job. */
+/* NtIsProcessInJob (99): ReactOS contract (ntoskrnl/ps/job.c) --
+ * returns STATUS_PROCESS_IN_JOB (0x123) or STATUS_PROCESS_NOT_IN_JOB
+ * (0x124), both NT_SUCCESS-range codes (the Win32 IsProcessInJob
+ * wrapper compares against 0x123). JobHandle 0/NULL asks "in ANY
+ * job". Unknown job_id -> OBJECT_NAME_NOT_FOUND. */
 int64_t vsl_nt_is_process_in_job(uint64_t a_process, uint64_t b_job_id,
                                   uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)c; (void)d; (void)e; (void)f;
@@ -131,11 +135,18 @@ int64_t vsl_nt_is_process_in_job(uint64_t a_process, uint64_t b_job_id,
     if (proc <= 0) return NT_STATUS_INVALID_PARAMETER;
     pid_t pgid = getpgid(proc);
     if (pgid < 0) return NT_STATUS_INVALID_PARAMETER;
+    if (job_id == 0) {  /* any job */
+        for (int i = 0; i < NT_JOB_MAX; i++)
+            if (g_nt_jobs[i].used && g_nt_jobs[i].pgid == pgid)
+                return NT_STATUS_PROCESS_IN_JOB;
+        return NT_STATUS_PROCESS_NOT_IN_JOB;
+    }
     for (int i = 0; i < NT_JOB_MAX; i++) {
         if (g_nt_jobs[i].used && g_nt_jobs[i].job_id == job_id)
-            return (g_nt_jobs[i].pgid == pgid) ? 1 : 0;
+            return (g_nt_jobs[i].pgid == pgid)
+                 ? NT_STATUS_PROCESS_IN_JOB : NT_STATUS_PROCESS_NOT_IN_JOB;
     }
-    return 0;
+    return NT_STATUS_OBJECT_NAME_NOT_FOUND;
 }
 
 /* Find a job slot by id (shared helper). Returns index or -1. */
