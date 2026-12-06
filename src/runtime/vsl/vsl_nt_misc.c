@@ -708,39 +708,72 @@ int64_t vsl_nt_create_profile(uint64_t a, uint64_t b, uint64_t c, uint64_t d, ui
     *(uint32_t*)a = h;
     return NT_STATUS_SUCCESS;
 }
+/* Profile state machine (ReactOS ex/profile.c): a started profile
+ * cannot be started again (STATUS_PROFILING_NOT_STOPPED), a stopped
+ * one cannot be stopped (STATUS_PROFILING_NOT_STARTED). Sampling
+ * itself has no kernel timer here; the OBSERVABLE state contract is
+ * real and enforced. Interval profile stores per-source values
+ * (100-ns units; default 10ms = 100000). Was: validate-then-SUCCESS
+ * no-ops in every state, query always wrote a flat 10. */
+static uint32_t g_nt_started_profiles[64];
+static int g_nt_started_profiles_n = 0;
+static uint32_t g_nt_profile_interval[4] = { 100000, 100000, 100000, 100000 };
+static int nt_profile_handle_valid(uint32_t h) {
+    for (int i = 0; i < 4096; i++)
+        if (g_nt_ctx->handle_table[i].valid &&
+            g_nt_ctx->handle_table[i].nt_handle == h &&
+            g_nt_ctx->handle_table[i].type == NT_OBJECT_TYPE_PROFILE)
+            return 1;
+    return 0;
+}
+static int nt_profile_is_started(uint32_t h) {
+    for (int i = 0; i < g_nt_started_profiles_n; i++)
+        if (g_nt_started_profiles[i] == h) return 1;
+    return 0;
+}
 /* 261: NtStartProfile (1) */
 int64_t vsl_nt_start_profile(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
-    int vsl_fd;
-    if(vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a, &vsl_fd) != 0)
-        return NT_STATUS_INVALID_HANDLE;
+    if (!nt_profile_handle_valid((uint32_t)a)) return NT_STATUS_INVALID_HANDLE;
+    if (nt_profile_is_started((uint32_t)a)) return NT_STATUS_PROFILING_NOT_STOPPED;
+    if (g_nt_started_profiles_n >= 64) return NT_STATUS_NO_MEMORY;
+    g_nt_started_profiles[g_nt_started_profiles_n++] = (uint32_t)a;
     return NT_STATUS_SUCCESS;
 }
 /* 262: NtStopProfile (1) */
 int64_t vsl_nt_stop_profile(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
-    int vsl_fd;
-    if(vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a, &vsl_fd) != 0)
-        return NT_STATUS_INVALID_HANDLE;
-    return NT_STATUS_SUCCESS;
+    if (!nt_profile_handle_valid((uint32_t)a)) return NT_STATUS_INVALID_HANDLE;
+    for (int i = 0; i < g_nt_started_profiles_n; i++) {
+        if (g_nt_started_profiles[i] == (uint32_t)a) {
+            g_nt_started_profiles[i] = g_nt_started_profiles[--g_nt_started_profiles_n];
+            return NT_STATUS_SUCCESS;
+        }
+    }
+    return NT_STATUS_PROFILING_NOT_STARTED;
 }
-/* 166: NtQueryIntervalProfile (2) */
+/* 166: NtQueryIntervalProfile (2): a=source, b=out* (100-ns units) */
 int64_t vsl_nt_query_interval_profile(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)c;(void)d;(void)e;(void)f;
-    if(b) *(uint32_t*)b = 10; /* 10ms default */
+    (void)c;(void)d;(void)e;(void)f;
+    if (a >= 4) return NT_STATUS_INVALID_PARAMETER;
+    if (b) *(uint32_t*)b = g_nt_profile_interval[a];
     return NT_STATUS_SUCCESS;
 }
-/* 241: NtSetIntervalProfile (2) */
+/* 241: NtSetIntervalProfile (2): a=interval, b=source */
 int64_t vsl_nt_set_interval_profile(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)c;(void)d;(void)e;(void)f;
+    if (b >= 4) return NT_STATUS_INVALID_PARAMETER_2;
+    g_nt_profile_interval[b] = (uint32_t)a;
+    return NT_STATUS_SUCCESS;
 }
 /* 269: NtTestAlert (0) -- check APC queue (always empty in our model) */
 int64_t vsl_nt_test_alert(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
 }
-/* 270: NtTraceEvent (4) */
+/* 270: NtTraceEvent (4) -- HONEST: no ETW provider machinery in
+ * this bridge (was fake SUCCESS discarding the event). */
 int64_t vsl_nt_trace_event(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 271: NtTranslateFilePath (4) -- translate NT path to DOS path */
 int64_t vsl_nt_translate_file_path(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {

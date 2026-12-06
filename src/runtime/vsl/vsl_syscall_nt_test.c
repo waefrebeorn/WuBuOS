@@ -1204,6 +1204,69 @@ int main(void) {
         vsl_nt_syscall_dispatch(&ctx, 28, args, 1);  /* close */
     }
 
+    /* 29h. Profile state machine (52/261/262) + interval storage
+     * (241/166) + TraceEvent honesty (270). ReactOS ex/profile.c:
+     * double-start -> PROFILING_NOT_STOPPED, stop-when-stopped ->
+     * PROFILING_NOT_STARTED. */
+    {
+        uint32_t prof = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&prof;
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 52, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS && prof != 0, "NtCreateProfile returns handle");
+
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)prof;
+        r = vsl_nt_syscall_dispatch(&ctx, 262, args, 1);
+        CHECK(r == NT_STATUS_PROFILING_NOT_STARTED,
+              "NtStopProfile before start -> NOT_STARTED");
+        r = vsl_nt_syscall_dispatch(&ctx, 261, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS, "NtStartProfile starts");
+        r = vsl_nt_syscall_dispatch(&ctx, 261, args, 1);
+        CHECK(r == NT_STATUS_PROFILING_NOT_STOPPED,
+              "NtStartProfile double-start -> NOT_STOPPED");
+        r = vsl_nt_syscall_dispatch(&ctx, 262, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS, "NtStopProfile stops");
+        r = vsl_nt_syscall_dispatch(&ctx, 262, args, 1);
+        CHECK(r == NT_STATUS_PROFILING_NOT_STARTED,
+              "NtStopProfile double-stop -> NOT_STARTED");
+
+        memset(args, 0, sizeof(args));
+        args[0] = 0xDEAD;
+        r = vsl_nt_syscall_dispatch(&ctx, 261, args, 1);
+        CHECK(r == NT_STATUS_INVALID_HANDLE,
+              "NtStartProfile bad handle -> INVALID_HANDLE");
+
+        uint32_t iv = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = 50000; args[1] = 1;  /* interval, source 1 */
+        r = vsl_nt_syscall_dispatch(&ctx, 241, args, 2);
+        CHECK(r == NT_STATUS_SUCCESS, "NtSetIntervalProfile stores");
+        memset(args, 0, sizeof(args));
+        args[0] = 1; args[1] = (uint64_t)(uintptr_t)&iv;
+        r = vsl_nt_syscall_dispatch(&ctx, 166, args, 2);
+        CHECK(r == NT_STATUS_SUCCESS && iv == 50000,
+              "NtQueryIntervalProfile returns stored interval");
+        memset(args, 0, sizeof(args));
+        args[0] = 9; args[1] = (uint64_t)(uintptr_t)&iv;
+        r = vsl_nt_syscall_dispatch(&ctx, 166, args, 2);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER,
+              "NtQueryIntervalProfile bad source -> INVALID_PARAMETER");
+        memset(args, 0, sizeof(args));
+        args[0] = 1000; args[1] = 9;
+        r = vsl_nt_syscall_dispatch(&ctx, 241, args, 2);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER_2,
+              "NtSetIntervalProfile bad source -> INVALID_PARAMETER_2");
+
+        memset(args, 0, sizeof(args));
+        r = vsl_nt_syscall_dispatch(&ctx, 270, args, 1);
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtTraceEvent honest");
+
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)prof;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);  /* close */
+    }
+
     /* 30. NtDuplicateObject (72) -- clone a handle */
     {
         uint32_t ev = 0;
