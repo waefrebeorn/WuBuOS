@@ -380,7 +380,7 @@ int64_t vsl_nt_remove_process_debug(uint64_t a, uint64_t b, uint64_t c, uint64_t
     (void)b;(void)c;(void)d;(void)e;(void)f;
     uint64_t data=0;
     if(vsl_nt_handle_to_data(g_nt_ctx,(uint32_t)a,&data)!=0) return NT_STATUS_INVALID_HANDLE;
-    ptrace(PTRACE_DETACH,(pid_t)data,NULL,NULL);
+    if(ptrace(PTRACE_DETACH,(pid_t)data,NULL,NULL)!=0) return vsl_errno_to_nt_status(errno);
     return NT_STATUS_SUCCESS;
 }
 /* 280: NtWaitForDebugEvent (4) */
@@ -388,8 +388,33 @@ int64_t vsl_nt_wait_for_debug_event(uint64_t a, uint64_t b, uint64_t c, uint64_t
     (void)b;(void)c;(void)e;(void)f;
     uint64_t data=0;
     if(vsl_nt_handle_to_data(g_nt_ctx,(uint32_t)a,&data)!=0) return NT_STATUS_INVALID_HANDLE;
+    if(!d) return NT_STATUS_INVALID_PARAMETER;
+    /* Poll-once bridge semantics (documented): report only events
+     * the host actually produced -- child exit (EXIT_PROCESS=5) and
+     * SIGTRAP stops (EXCEPTION=1, STATUS_BREAKPOINT). Other stops
+     * (attach SIGSTOP etc.) are consumed by waitpid without
+     * fabricating a DEBUG_EVENT. Was: any waitpid hit memset 16
+     * bytes + code 1, including plain terminations. */
     int st;
-    if(waitpid((pid_t)data,&st,WNOHANG)==(pid_t)data){ if(d){memset((void*)(uintptr_t)d,0,16); *(uint32_t*)(uintptr_t)d=1;} return NT_STATUS_SUCCESS; }
+    pid_t w = waitpid((pid_t)data,&st,WNOHANG|WUNTRACED);
+    if(w != (pid_t)data) return NT_STATUS_TIMEOUT;
+    if (WIFEXITED(st) || WIFSIGNALED(st)) {
+        uint8_t *ev = (uint8_t*)(uintptr_t)d;
+        memset(ev,0,168);  /* sizeof(DEBUG_EVENT) on x64 */
+        *(uint32_t*)(ev+0) = 5;  /* EXIT_PROCESS_DEBUG_EVENT */
+        *(uint32_t*)(ev+4) = (uint32_t)data;
+        *(uint32_t*)(ev+16) = WIFEXITED(st) ? (uint32_t)WEXITSTATUS(st)
+                                            : (uint32_t)WTERMSIG(st);
+        return NT_STATUS_SUCCESS;
+    }
+    if(WIFSTOPPED(st) && WSTOPSIG(st) == SIGTRAP) {
+        uint8_t *ev = (uint8_t*)(uintptr_t)d;
+        memset(ev,0,168);
+        *(uint32_t*)(ev+0) = 1;  /* EXCEPTION_DEBUG_EVENT */
+        *(uint32_t*)(ev+4) = (uint32_t)data;
+        *(uint32_t*)(ev+12) = 0x80000003;  /* ExceptionCode: STATUS_BREAKPOINT */
+        return NT_STATUS_SUCCESS;
+    }
     return NT_STATUS_TIMEOUT;
 }
 /* 233: NtSetInformationDebugObject (5) -- HONEST: debug-object

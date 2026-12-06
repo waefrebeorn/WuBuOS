@@ -1744,6 +1744,87 @@ int main(void) {
         close((int)plo);
     }
 
+    /* 29o. Debug object lifecycle against a real child: attach,
+     * poll-once event semantics (no fabricated exceptions), continue,
+     * detach errors surface, exit event reported with code 5. */
+    {
+        uint32_t dbg = 0, proc = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&dbg;
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 36, args, 1);  /* NtCreateDebugObject */
+        CHECK(r == NT_STATUS_SUCCESS && dbg != 0, "NtCreateDebugObject creates handle");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&proc;
+        r = vsl_nt_syscall_dispatch(&ctx, 50, args, 1);  /* NtCreateProcess */
+        CHECK(r == NT_STATUS_SUCCESS && proc != 0, "debug-test process created");
+        uint64_t cpid64 = 0;
+        vsl_nt_handle_to_data(&ctx, proc, &cpid64);
+        pid_t cpid = (pid_t)cpid64;
+        CHECK(cpid > 0, "debug-test child pid present");
+
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)dbg; args[1] = (uint64_t)proc;
+        r = vsl_nt_syscall_dispatch(&ctx, 60, args, 2);  /* NtDebugActiveProcess */
+        CHECK(r == NT_STATUS_SUCCESS, "NtDebugActiveProcess attaches (ptrace)");
+
+        uint8_t evbuf[256];
+        memset(evbuf, 0xEE, sizeof(evbuf));
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)dbg; args[3] = (uint64_t)(uintptr_t)evbuf;
+        r = vsl_nt_syscall_dispatch(&ctx, 280, args, 4);  /* NtWaitForDebugEvent */
+        CHECK(r == NT_STATUS_TIMEOUT && evbuf[0] == 0xEE,
+              "NtWaitForDebugEvent fabricates nothing for attach stop");
+
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)dbg;
+        r = vsl_nt_syscall_dispatch(&ctx, 200, args, 2);  /* NtRemoveProcessDebug */
+        CHECK(r == NT_STATUS_SUCCESS, "NtRemoveProcessDebug detaches stopped child");
+
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)dbg; args[1] = (uint64_t)proc;
+        r = vsl_nt_syscall_dispatch(&ctx, 60, args, 2);  /* re-attach */
+        CHECK(r == NT_STATUS_SUCCESS, "NtDebugActiveProcess re-attaches");
+
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)dbg;
+        r = vsl_nt_syscall_dispatch(&ctx, 61, args, 3);  /* NtDebugContinue */
+        CHECK(r == NT_STATUS_SUCCESS, "NtDebugContinue resumes child");
+
+        if (cpid > 0) kill(cpid, SIGKILL);
+        memset(evbuf, 0xEE, sizeof(evbuf));
+        r = NT_STATUS_TIMEOUT;
+        for (int i = 0; i < 40 && r != NT_STATUS_SUCCESS; i++) {
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)dbg; args[3] = (uint64_t)(uintptr_t)evbuf;
+            r = vsl_nt_syscall_dispatch(&ctx, 280, args, 4);
+            if (r != NT_STATUS_SUCCESS) {
+                struct timespec ts50 = {0, 50 * 1000 * 1000};
+                nanosleep(&ts50, NULL);
+            }
+        }
+        CHECK(r == NT_STATUS_SUCCESS &&
+              *(uint32_t *)(evbuf + 0) == 5 &&
+              *(uint32_t *)(evbuf + 4) == (uint32_t)cpid,
+              "NtWaitForDebugEvent reports EXIT_PROCESS_DEBUG_EVENT");
+
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)dbg;
+        r = vsl_nt_syscall_dispatch(&ctx, 200, args, 2);
+        CHECK(r != NT_STATUS_SUCCESS, "NtRemoveProcessDebug on dead child surfaces error");
+
+        memset(args, 0, sizeof(args));
+        args[0] = 0xDEAD; args[3] = (uint64_t)(uintptr_t)evbuf;
+        r = vsl_nt_syscall_dispatch(&ctx, 280, args, 4);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "NtWaitForDebugEvent bad handle rejected");
+
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)dbg;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)proc;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+    }
+
     /* 30. NtDuplicateObject (72) -- clone a handle */
     {
         uint32_t ev = 0;
