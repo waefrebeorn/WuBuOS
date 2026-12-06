@@ -81,14 +81,15 @@
 - **~370 parity-marathon REAL_GAPs** (ReactOS NT 297 + SteamOS ~30 + Ubuntu/Arch ~20 + TempleOS ~15 + ZealOS ~8).
 - **Baseline stub class is CLOSED**: `find_real_gaps.py src` → 0 empty bodies, 0 const-only-no-syscall gaps.
 
-## Open Frontier (sprint board top)
-- `system()` ×10: `wubu_image_ops.c`(5), `wubu_netlink.c`, `wubu_demo_record.c`(2), `wubu_codec.c`, `jit.c`.
-- Stub no-ops: `wubu_gamelib_clear_start_menu`, `vsl_gpu_vulkan` memtype, `wubucontainer` register_handler, `term` container session.
-- NT syscall bridge: fully dispatched — 505 `tbl[]` registrations across 22 `vsl_nt_*.c` modules (ReactOS proper: 296 per upstream `sysfuncs.lst`; rest are WuBu extensions). Gate `test_vsl_nt`: 278/278 (2026-12-06).
+## Open Frontier (sprint board top) — rewritten 2026-12-06 after re-verification
+- `system()` ×10 (`wubu_image_ops`, `wubu_netlink`, `wubu_demo_record`, `wubu_codec`, `jit`): ✅ CLOSED — grep-verified zero live calls in those files (2026-12-06); the last production shell-outs (`wubu_drv_install`, `image2doc`) closed the same day.
+- "Stub no-ops" (`wubu_gamelib_clear_start_menu`, `vsl_gpu_vulkan` memtype, `wubucontainer` register_handler, `term` container session): ✅ ALL REAL on inspection — count-zeroing clear, real memory-type scan loop, real handler registry + regression test, real PTY/container spawn+render.
+- NT syscall bridge: fully dispatched — 505 `tbl[]` registrations across 22 `vsl_nt_*.c` modules (ReactOS proper: 296 per upstream `sysfuncs.lst`; rest are WuBu extensions). Gate `test_vsl_nt`: 278/278 (2026-12-06). Remaining: per-handler depth vs ReactOS semantics.
 - Parity integration: Arch daemon → Desktop autostart; holyd REPL → Desktop terminal.
 - SteamOS parity (EPIC E2): unscheduled.
+- Coverage debt: 979 of 4,443 product modules are exercised by a test recipe (`docs/owned-surface.md`).
 
 ## Next Session Direction
-- **Primary**: close the 10 `system()` calls (fork+exec) + 3-5 stub no-ops with tests.
-- **Parallel**: ReactOS NT transliterate next batch of syscalls; wire daemons as Desktop backends.
+- **Primary**: parity epics (E2 SteamOS CEF/gamescope/Networking/Cloud; E3 NetworkManager/Polkit/D-Bus/PipeWire/CUPS/AppArmor) and NT per-handler depth checks against ReactOS semantics.
+- **Parallel**: wire vendored modules into test recipes (owned-surface debt above); keep every gate green before push.
 - Every gap = "rewriting from scratch in C". Defensive guards / ABI void-casts = NOT gaps.
