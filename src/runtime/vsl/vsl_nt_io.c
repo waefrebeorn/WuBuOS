@@ -805,16 +805,36 @@ int64_t vsl_nt_open_io_completion(uint64_t a_out, uint64_t b_ioh,
     return NT_STATUS_SUCCESS;
 }
 
+/* NtQueryIoCompletion (167): real layout a=handle, b=class,
+ * c=buffer, d=length, e=ReturnLength*. Only class 0
+ * (IoCompletionBasicInformation { LONG Depth; }) exists. Depth is
+ * the IOCP eventfd's queued-completion counter, peeked without
+ * consuming (read + write-back, the bridge's reset pattern).
+ * Was: validate handle then SUCCESS writing nothing. */
 int64_t vsl_nt_query_io_completion(uint64_t a_ioh, uint64_t b_class,
                                     uint64_t c_info, uint64_t d_len,
-                                    uint64_t e, uint64_t f) {
-    (void)b_class; (void)c_info; (void)d_len; (void)e; (void)f;
-    uint64_t fd = 0;
-    if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)a_ioh, &fd) != 0)
+                                    uint64_t e_retlen, uint64_t f) {
+    (void)f;
+    uint64_t fd64 = 0;
+    if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)a_ioh, &fd64) != 0)
         return NT_STATUS_INVALID_HANDLE;
-    /* Outstanding completion count is tracked by the eventfd counter; the
-     * caller's buffer is left zeroed (honest: no live completions). */
-    (void)fd;
+    if ((uint32_t)b_class != 0) return NT_STATUS_INVALID_PARAMETER;
+    if (!c_info || d_len < 4) return NT_STATUS_BUFFER_TOO_SMALL;
+    int efd = (int)(intptr_t)fd64;
+    long depth = 0;
+    struct pollfd pfd = { .fd = efd, .events = POLLIN };
+    if (efd >= 0 && poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN)) {
+        uint64_t v = 0;
+        if (read(efd, &v, sizeof(v)) == (ssize_t)sizeof(v)) {
+            depth = (long)v;
+            uint64_t back = v;
+            ssize_t w = write(efd, &back, sizeof(back));
+            (void)w;
+        }
+    }
+    int32_t d32 = (int32_t)depth;
+    memcpy((void *)(uintptr_t)c_info, &d32, 4);
+    if (e_retlen) *(uint32_t *)(uintptr_t)e_retlen = 4;
     return NT_STATUS_SUCCESS;
 }
 

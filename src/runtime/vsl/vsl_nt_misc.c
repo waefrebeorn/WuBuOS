@@ -7,6 +7,7 @@
 #include "../../egojar.h"
 #include <linux/futex.h>
 #include <pthread.h>   /* used in this TU, so declared here */
+#include <sys/xattr.h>   /* setxattr/getxattr/listxattr for NtSetEaFile storage */
 #include "../../egojar_net.h"
 #include "vsl_nt_internal.h"
 #include "wubu_ntsync.h"
@@ -777,7 +778,13 @@ int64_t vsl_nt_trace_event(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint6
 }
 /* 271: NtTranslateFilePath (4) -- translate NT path to DOS path */
 int64_t vsl_nt_translate_file_path(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)b;(void)d;(void)e;(void)f;
+    /* ReactOS ntoskrnl/io/efi.c NtTranslateFilePath is itself
+     * UNIMPLEMENTED -> STATUS_NOT_IMPLEMENTED. Validate the two
+     * FILE_PATH pointers, then match upstream honestly. Was:
+     * discard everything behind SUCCESS. */
+    if (!a || !c) return NT_STATUS_INVALID_PARAMETER;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 90: NtGetContextThread (2) -- get thread context (we zero-fill) */
 int64_t vsl_nt_get_context_thread(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
@@ -787,9 +794,14 @@ int64_t vsl_nt_get_context_thread(uint64_t a, uint64_t b, uint64_t c, uint64_t d
     memset((void*)(uintptr_t)b, 0, 1232);
     return NT_STATUS_SUCCESS;
 }
-/* 222: NtSetContextThread (2) -- set thread context (no-op in userspace) */
+/* 222: NtSetContextThread (2) -- bridge threads are pthreads; their
+ * registers cannot be loaded from a guest CONTEXT here. Validate
+ * the context pointer, then honest NOT_IMPLEMENTED (same posture
+ * as NtRaiseException above). Was: discard + SUCCESS. */
 int64_t vsl_nt_set_context_thread(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)c;(void)d;(void)e;(void)f;
+    if (!b) return NT_STATUS_INVALID_PARAMETER;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 190: NtRaiseException (3)
  *
@@ -803,13 +815,21 @@ int64_t vsl_nt_raise_exception(uint64_t a, uint64_t b, uint64_t c, uint64_t d, u
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
     return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 191: NtRaiseHardError (6) -- log and succeed */
+/* 191: NtRaiseHardError (6) -- no hard-error subsystem (no default
+ * port consumer) exists here; honest NOT_IMPLEMENTED. Was: discard
+ * + fake SUCCESS ("log and succeed" logged nothing). */
 int64_t vsl_nt_raise_hard_error(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 224: NtSetDefaultHardErrorPort (1) */
+/* 224: NtSetDefaultHardErrorPort (1) -- validate the handle, then
+ * honest NOT_IMPLEMENTED (RaiseHardError has no consumer). */
 int64_t vsl_nt_set_default_hard_error_port(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)b;(void)c;(void)d;(void)e;(void)f;
+    uint64_t data = 0;
+    if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)a, &data) != 0)
+        return NT_STATUS_INVALID_HANDLE;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 230: NtSetEventBoostPriority (1) -- set event + boost (same as SetEvent) */
 int64_t vsl_nt_set_event_boost_priority(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
@@ -867,9 +887,14 @@ int64_t vsl_nt_queue_apc_thread(uint64_t a, uint64_t b, uint64_t c, uint64_t d, 
     pthread_kill(tid, SIGUSR1);
     return NT_STATUS_SUCCESS;
 }
-/* 196: NtRegisterThreadTerminatePort (1) */
+/* 196: NtRegisterThreadTerminatePort (1) -- validate, then honest
+ * NOT_IMPLEMENTED (no thread-terminate LPC delivery modeled). */
 int64_t vsl_nt_register_thread_terminate_port(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)b;(void)c;(void)d;(void)e;(void)f;
+    uint64_t data = 0;
+    if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)a, &data) != 0)
+        return NT_STATUS_INVALID_HANDLE;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 93: NtGetWriteWatch (7) -- tracked write-watch (we return no pages) */
 int64_t vsl_nt_get_write_watch(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
@@ -899,9 +924,12 @@ int64_t vsl_nt_map_user_physical_pages_scatter(uint64_t a, uint64_t b, uint64_t 
     if(p == MAP_FAILED) return vsl_errno_to_nt_status(errno);
     return (int64_t)(uintptr_t)p;
 }
-/* 243: NtSetLdtEntries (4) -- no-op (LDT not used on x64) */
+/* 243: NtSetLdtEntries (4) -- x86 LDT descriptors; this bridge is
+ * x86-64/pthread and has no LDT to program. Honest NOT_IMPLEMENTED.
+ * Was: discard + SUCCESS. */
 int64_t vsl_nt_set_ldt_entries(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 231: NtSetHighEventPair (1) */
 int64_t vsl_nt_set_high_event_pair(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
@@ -942,13 +970,120 @@ int64_t vsl_nt_wait_low_event_pair(uint64_t a, uint64_t b, uint64_t c, uint64_t 
     return NT_STATUS_SUCCESS;
 }
 /* 155: NtQueryEaFile (5) -- extended attributes query */
+/* Extended attributes: NT EAs persist as Linux user xattrs named
+ * "user.nt.ea.<NAME>" on the file itself, so they survive across
+ * handles and processes. FILE_FULL_EA_INFORMATION entry layout:
+ * { u32 NextEntryOffset; u8 Flags; u8 EaNameLength; u16 EaValueLength;
+ *   char EaName[EaNameLength+1]; u8 EaValue[EaValueLength]; } (4-aligned).
+ * Bridge arg mapping for NtQueryEaFile: a=handle, b=iosb*, c=buffer,
+ * d=length, e=ReturnSingleEntry, f=EaIndex* (NULL = start at 0). */
+#define NT_EA_PREFIX "user.nt.ea."
+#define NT_EA_PREFIX_LEN 11
+static uint32_t nt_ea_align4(uint32_t n) { return (n + 3) & ~3u; }
+static void nt_ea_wr16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
+static void nt_ea_wr32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
+static uint16_t nt_ea_rd16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
+static uint32_t nt_ea_rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+
 int64_t vsl_nt_query_ea_file(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
-    return NT_STATUS_NO_MORE_FILES; /* no EAs in our model */
+    if (!a || !c) return NT_STATUS_INVALID_PARAMETER;
+    int fd;
+    if (vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a, &fd) != 0)
+        return NT_STATUS_INVALID_HANDLE;
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
+    char *list = malloc(8192);
+    if (!list) return NT_STATUS_NO_MEMORY;
+    ssize_t ll = listxattr(path, list, 8192);
+    if (ll < 0) { int s = errno; free(list); return vsl_errno_to_nt_status(s); }
+    char names[64][256];
+    int count = 0;
+    for (ssize_t off = 0; off < ll && count < 64; ) {
+        const char *nm = list + off;
+        size_t nl = strlen(nm);
+        if (nl > NT_EA_PREFIX_LEN && strncmp(nm, NT_EA_PREFIX, NT_EA_PREFIX_LEN) == 0 &&
+            nl - NT_EA_PREFIX_LEN < sizeof(names[0])) {
+            memcpy(names[count], nm + NT_EA_PREFIX_LEN, nl - NT_EA_PREFIX_LEN + 1);
+            count++;
+        }
+        off += (ssize_t)nl + 1;
+    }
+    free(list);
+    for (int i = 0; i < count; i++)
+        for (int j = i + 1; j < count; j++)
+            if (strcmp(names[j], names[i]) < 0) {
+                char tmp[256]; memcpy(tmp, names[i], sizeof(tmp));
+                memcpy(names[i], names[j], sizeof(tmp)); memcpy(names[j], tmp, sizeof(tmp));
+            }
+    uint32_t idx = f ? *(uint32_t *)(uintptr_t)f : 0;
+    if ((int)idx >= count) return NT_STATUS_NO_MORE_FILES;
+    uint8_t *buf = (uint8_t *)(uintptr_t)c;
+    uint64_t written = 0;
+    uint64_t last_off = 0;
+    for (int i = (int)idx; i < count; i++) {
+        char xname[288];
+        snprintf(xname, sizeof(xname), "%s%s", NT_EA_PREFIX, names[i]);
+        ssize_t vlen = getxattr(path, xname, NULL, 0);
+        if (vlen < 0) continue;
+        uint32_t nlen = (uint32_t)strlen(names[i]);
+        uint32_t esize = nt_ea_align4(8 + nlen + 1 + (uint32_t)vlen);
+        if (written + esize > d) {
+            if (!written) return NT_STATUS_BUFFER_TOO_SMALL;
+            break;
+        }
+        uint8_t *ent = buf + written;
+        memset(ent, 0, esize);
+        nt_ea_wr32(ent, esize);  /* Next (patched to 0 for last below) */
+        ent[4] = 0;              /* Flags */
+        ent[5] = (uint8_t)nlen;
+        nt_ea_wr16(ent + 6, (uint16_t)vlen);
+        memcpy(ent + 8, names[i], nlen + 1);
+        if (getxattr(path, xname, ent + 8 + nlen + 1, (size_t)vlen) < 0) continue;
+        last_off = written;
+        written += esize;
+        if (e) break;  /* ReturnSingleEntry */
+    }
+    if (written) nt_ea_wr32(buf + last_off, 0);
+    if (b) ((uint64_t *)(uintptr_t)b)[1] = written;
+    return NT_STATUS_SUCCESS;
 }
-/* 228: NtSetEaFile (4) -- set extended attributes via setxattr */
+/* 228: NtSetEaFile (4) -- persist each EA entry as a user xattr;
+ * zero-length value deletes the attribute (NT semantics). */
 int64_t vsl_nt_set_ea_file(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)b;(void)e;(void)f;
+    if (!a || !c || !d) return NT_STATUS_INVALID_PARAMETER;
+    int fd;
+    if (vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a, &fd) != 0)
+        return NT_STATUS_INVALID_HANDLE;
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/self/fd/%d", fd);
+    const uint8_t *buf = (const uint8_t *)(uintptr_t)c;
+    uint64_t len = d, off = 0;
+    while (off + 8 <= len) {
+        const uint8_t *ent = buf + off;
+        uint32_t next = nt_ea_rd32(ent);
+        uint32_t nlen = ent[5];
+        uint32_t vlen = nt_ea_rd16(ent + 6);
+        if (off + 8 + nlen + 1 + vlen > len) return NT_STATUS_INVALID_PARAMETER;
+        char xname[288];
+        if (NT_EA_PREFIX_LEN + nlen + 1 > sizeof(xname)) return NT_STATUS_INVALID_PARAMETER;
+        memcpy(xname, NT_EA_PREFIX, NT_EA_PREFIX_LEN);
+        memcpy(xname + NT_EA_PREFIX_LEN, ent + 8, nlen);
+        xname[NT_EA_PREFIX_LEN + nlen] = 0;
+        const void *val = ent + 8 + nlen + 1;
+        int rc;
+        if (vlen == 0) {
+            rc = removexattr(path, xname);
+            if (rc != 0 && errno == ENODATA) rc = 0;
+        } else {
+            rc = setxattr(path, xname, val, vlen, 0);
+        }
+        if (rc != 0) return vsl_errno_to_nt_status(errno);
+        if (!next) break;
+        if (next < 8) return NT_STATUS_INVALID_PARAMETER;
+        off += next;
+    }
+    return NT_STATUS_SUCCESS;
 }
 /* 175: NtQueryQuotaInformationFile (5) */
 int64_t vsl_nt_query_quota_information_file(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
@@ -1047,35 +1182,55 @@ int64_t vsl_nt_reply_wait_reply_port(uint64_t a, uint64_t b, uint64_t c, uint64_
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_TIMEOUT;
 }
 /* 208: NtRequestPort (2) */
+/* Legacy LPC ports: no message machinery modeled (ALPC ports at
+ * 301+ are the real surface). All four validate then answer
+ * honestly. Was: SUCCESS / bare 0 discards. */
 int64_t vsl_nt_request_port(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)b;(void)c;(void)d;(void)e;(void)f;
+    if (!a) return NT_STATUS_INVALID_PARAMETER;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 194: NtReadRequestData (6) */
 int64_t vsl_nt_read_request_data(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return 0;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 287: NtWriteRequestData (6) */
 int64_t vsl_nt_write_request_data(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return 0;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 219: NtSecureConnectPort (8) */
 int64_t vsl_nt_secure_connect_port(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 117: NtNotifyChangeDirectoryFile (2) -- inotify-based */
+/* 117: NtNotifyChangeDirectoryFile -- validate, then honest
+ * NOT_IMPLEMENTED: async change notification (inotify + pending
+ * completion) is not modeled; the old body claimed "inotify-based"
+ * while only validating the handle behind SUCCESS. */
 int64_t vsl_nt_notify_change_directory_file(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
     int vsl_fd;
     if(vsl_nt_handle_to_vsl_fd(g_nt_ctx,(uint32_t)a,&vsl_fd)!=0) return NT_STATUS_INVALID_HANDLE;
-    return NT_STATUS_SUCCESS;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 118: NtNotifyChangeKey (2) */
+/* 118: NtNotifyChangeKey (2) -- validate key handle, then honest
+ * NOT_IMPLEMENTED (no registry change-watch delivery modeled). */
 int64_t vsl_nt_notify_change_key(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)b;(void)c;(void)d;(void)e;(void)f;
+    uint64_t data = 0;
+    if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)a, &data) != 0)
+        return NT_STATUS_INVALID_HANDLE;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 119: NtNotifyChangeMultipleKeys (2) */
 int64_t vsl_nt_notify_change_multiple_keys(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)b;(void)c;(void)d;(void)e;(void)f;
+    uint64_t data = 0;
+    if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)a, &data) != 0)
+        return NT_STATUS_INVALID_HANDLE;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 290: NtCreateKeyedEvent (4) -- real keyed event, backed by wubu_ntsync.
  * SteamOS's ntsync take: an exact key matches one release to one waiter on that

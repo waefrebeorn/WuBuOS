@@ -1373,6 +1373,126 @@ int main(void) {
         args[0] = sem_empty; vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
     }
 
+    /* 29j. Discard-sweep honesty batch: QueryIoCompletion Depth
+     * contract + validate-then-NOT_IMPLEMENTED handlers that used
+     * to discard everything behind fake SUCCESS. */
+    {
+        uint32_t iocp = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&iocp;
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 41, args, 1);  /* NtCreateIoCompletion */
+        CHECK(r == NT_STATUS_SUCCESS && iocp != 0, "NtCreateIoCompletion for query test");
+        int32_t depth = -1;
+        uint32_t retlen = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = iocp; args[1] = 0;
+        args[2] = (uint64_t)(uintptr_t)&depth;
+        args[3] = 4;
+        args[4] = (uint64_t)(uintptr_t)&retlen;
+        r = vsl_nt_syscall_dispatch(&ctx, 167, args, 5);
+        CHECK(r == NT_STATUS_SUCCESS && depth == 0 && retlen == 4,
+              "NtQueryIoCompletion basic info Depth=0 ReturnLength=4");
+        memset(args, 0, sizeof(args));
+        args[0] = iocp; args[1] = 1;
+        args[2] = (uint64_t)(uintptr_t)&depth;
+        args[3] = 4;
+        r = vsl_nt_syscall_dispatch(&ctx, 167, args, 4);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtQueryIoCompletion bad class rejected");
+        memset(args, 0, sizeof(args));
+        args[0] = iocp; args[1] = 0;
+        args[2] = (uint64_t)(uintptr_t)&depth;
+        args[3] = 2;
+        r = vsl_nt_syscall_dispatch(&ctx, 167, args, 4);
+        CHECK(r == NT_STATUS_BUFFER_TOO_SMALL, "NtQueryIoCompletion short buffer rejected");
+        memset(args, 0, sizeof(args));
+        args[0] = 0xDEAD; args[1] = 0;
+        args[2] = (uint64_t)(uintptr_t)&depth;
+        args[3] = 4;
+        r = vsl_nt_syscall_dispatch(&ctx, 167, args, 4);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "NtQueryIoCompletion bad handle rejected");
+        memset(args, 0, sizeof(args));
+        args[0] = iocp;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+
+        /* One valid event handle reused for validation checks.
+         * (Bridge NtCreateEvent returns the handle as its value.) */
+        memset(args, 0, sizeof(args));
+        uint32_t evh = (uint32_t)vsl_nt_syscall_dispatch(&ctx, 38, args, 1);
+        CHECK(evh != 0, "honesty-batch event created");
+
+        uint32_t word = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&word;
+        args[2] = (uint64_t)(uintptr_t)&word;
+        r = vsl_nt_syscall_dispatch(&ctx, 271, args, 3);  /* NtTranslateFilePath */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtTranslateFilePath honest (ReactOS-parity)");
+        memset(args, 0, sizeof(args));
+        r = vsl_nt_syscall_dispatch(&ctx, 271, args, 1);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtTranslateFilePath NULL paths rejected");
+
+        memset(args, 0, sizeof(args));
+        args[1] = (uint64_t)(uintptr_t)&word;
+        r = vsl_nt_syscall_dispatch(&ctx, 222, args, 2);  /* NtSetContextThread */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtSetContextThread honest");
+
+        memset(args, 0, sizeof(args));
+        r = vsl_nt_syscall_dispatch(&ctx, 191, args, 1);  /* NtRaiseHardError */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtRaiseHardError honest");
+
+        memset(args, 0, sizeof(args));
+        args[0] = evh;
+        r = vsl_nt_syscall_dispatch(&ctx, 224, args, 1);  /* NtSetDefaultHardErrorPort */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtSetDefaultHardErrorPort honest");
+        memset(args, 0, sizeof(args));
+        args[0] = 0xDEAD;
+        r = vsl_nt_syscall_dispatch(&ctx, 224, args, 1);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "NtSetDefaultHardErrorPort bad handle rejected");
+
+        memset(args, 0, sizeof(args));
+        args[0] = evh;
+        r = vsl_nt_syscall_dispatch(&ctx, 196, args, 1);  /* NtRegisterThreadTerminatePort */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtRegisterThreadTerminatePort honest");
+
+        memset(args, 0, sizeof(args));
+        r = vsl_nt_syscall_dispatch(&ctx, 243, args, 1);  /* NtSetLdtEntries */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtSetLdtEntries honest");
+
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&word;
+        r = vsl_nt_syscall_dispatch(&ctx, 208, args, 1);  /* NtRequestPort */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtRequestPort honest");
+        memset(args, 0, sizeof(args));
+        r = vsl_nt_syscall_dispatch(&ctx, 219, args, 1);  /* NtSecureConnectPort */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtSecureConnectPort honest");
+        memset(args, 0, sizeof(args));
+        r = vsl_nt_syscall_dispatch(&ctx, 194, args, 1);  /* NtReadRequestData */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtReadRequestData honest");
+        memset(args, 0, sizeof(args));
+        r = vsl_nt_syscall_dispatch(&ctx, 287, args, 1);  /* NtWriteRequestData */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtWriteRequestData honest");
+
+        memset(args, 0, sizeof(args));
+        args[0] = evh;
+        r = vsl_nt_syscall_dispatch(&ctx, 117, args, 1);  /* NtNotifyChangeDirectoryFile */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtNotifyChangeDirectoryFile honest");
+        memset(args, 0, sizeof(args));
+        args[0] = evh;
+        r = vsl_nt_syscall_dispatch(&ctx, 118, args, 1);  /* NtNotifyChangeKey */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtNotifyChangeKey honest");
+        memset(args, 0, sizeof(args));
+        args[0] = 0xDEAD;
+        r = vsl_nt_syscall_dispatch(&ctx, 118, args, 1);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "NtNotifyChangeKey bad handle rejected");
+        memset(args, 0, sizeof(args));
+        args[0] = evh;
+        r = vsl_nt_syscall_dispatch(&ctx, 119, args, 1);  /* NtNotifyChangeMultipleKeys */
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtNotifyChangeMultipleKeys honest");
+
+        memset(args, 0, sizeof(args));
+        args[0] = evh;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);  /* close */
+    }
+
     /* 30. NtDuplicateObject (72) -- clone a handle */
     {
         uint32_t ev = 0;
@@ -1645,6 +1765,71 @@ int main(void) {
         memset(args, 0, sizeof(args));
         r = vsl_nt_syscall_dispatch(&ctx, 279, args, 1);
         CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtVdmControl honest NOT_IMPLEMENTED");
+
+        /* NtSetEaFile (228) / NtQueryEaFile (155): EA "FOO"="barbaz"
+         * persists as a user xattr; delete via zero-length value. */
+        {
+            uint8_t eabuf[64];
+            memset(eabuf, 0, sizeof(eabuf));
+            eabuf[5] = 3;                    /* EaNameLength */
+            uint16_t vl6 = 6;
+            memcpy(eabuf + 6, &vl6, 2);      /* EaValueLength */
+            memcpy(eabuf + 8, "FOO", 4);     /* name + NUL */
+            memcpy(eabuf + 12, "barbaz", 6);
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)fh;
+            args[2] = (uint64_t)(uintptr_t)eabuf;
+            args[3] = 18;
+            r = vsl_nt_syscall_dispatch(&ctx, 228, args, 4);
+            CHECK(r == NT_STATUS_SUCCESS, "NtSetEaFile stores EA via xattr");
+
+            uint8_t qbuf[128];
+            uint32_t ea_idx = 0;
+            memset(qbuf, 0, sizeof(qbuf));
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)fh;
+            args[1] = (uint64_t)(uintptr_t)iosb;
+            args[2] = (uint64_t)(uintptr_t)qbuf;
+            args[3] = sizeof(qbuf);
+            args[4] = 1;  /* ReturnSingleEntry */
+            args[5] = (uint64_t)(uintptr_t)&ea_idx;
+            r = vsl_nt_syscall_dispatch(&ctx, 155, args, 6);
+            CHECK(r == NT_STATUS_SUCCESS, "NtQueryEaFile returns stored EA");
+            CHECK(qbuf[5] == 3 && memcmp(qbuf + 8, "FOO", 4) == 0,
+                  "NtQueryEaFile EA name round-trips");
+            CHECK(memcmp(qbuf + 12, "barbaz", 6) == 0,
+                  "NtQueryEaFile EA value round-trips");
+
+            ea_idx = 1;
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)fh;
+            args[2] = (uint64_t)(uintptr_t)qbuf;
+            args[3] = sizeof(qbuf);
+            args[4] = 1;
+            args[5] = (uint64_t)(uintptr_t)&ea_idx;
+            r = vsl_nt_syscall_dispatch(&ctx, 155, args, 6);
+            CHECK(r == NT_STATUS_NO_MORE_FILES, "NtQueryEaFile past-end -> NO_MORE_FILES");
+
+            /* Delete: zero-length value. */
+            memset(eabuf, 0, sizeof(eabuf));
+            eabuf[5] = 3;
+            memcpy(eabuf + 8, "FOO", 4);
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)fh;
+            args[2] = (uint64_t)(uintptr_t)eabuf;
+            args[3] = 12;
+            r = vsl_nt_syscall_dispatch(&ctx, 228, args, 4);
+            CHECK(r == NT_STATUS_SUCCESS, "NtSetEaFile zero-length deletes EA");
+            ea_idx = 0;
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)fh;
+            args[2] = (uint64_t)(uintptr_t)qbuf;
+            args[3] = sizeof(qbuf);
+            args[4] = 1;
+            args[5] = (uint64_t)(uintptr_t)&ea_idx;
+            r = vsl_nt_syscall_dispatch(&ctx, 155, args, 6);
+            CHECK(r == NT_STATUS_NO_MORE_FILES, "NtQueryEaFile after delete -> NO_MORE_FILES");
+        }
 
         /* NtClose (28) the file handle. */
         memset(args, 0, sizeof(args));
