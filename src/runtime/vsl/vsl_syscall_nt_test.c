@@ -1134,6 +1134,57 @@ int main(void) {
               "NtPowerInformation unknown class -> INVALID_PARAMETER");
     }
 
+    /* 29g. Fake-success sweep round 3 (139/20/23/35/107/110) +
+     * NtCompressKey real marker (33). */
+    {
+        uint32_t buf4 = 0xDEADBEEF;
+        memset(args, 0, sizeof(args));
+        args[0] = 99;  /* invalid PnP class (>= MaxPlugPlayControl 23) */
+        args[1] = (uint64_t)(uintptr_t)&buf4;
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 139, args, 2);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER,
+              "NtPlugPlayControl invalid class -> INVALID_PARAMETER");
+        CHECK(buf4 == 0xDEADBEEF, "invalid PnP control left buffer untouched");
+        memset(args, 0, sizeof(args));
+        args[0] = 0;  /* EnumerateDevice: valid class, no device tree */
+        args[1] = (uint64_t)(uintptr_t)&buf4;
+        r = vsl_nt_syscall_dispatch(&ctx, 139, args, 2);
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED,
+              "NtPlugPlayControl valid class honest NOT_IMPLEMENTED");
+
+        memset(args, 0, sizeof(args));
+        r = vsl_nt_syscall_dispatch(&ctx, 20, args, 1);
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtApphelpCacheControl honest");
+        r = vsl_nt_syscall_dispatch(&ctx, 23, args, 1);
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtCallbackReturn honest");
+        r = vsl_nt_syscall_dispatch(&ctx, 35, args, 1);
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtContinue honest");
+        r = vsl_nt_syscall_dispatch(&ctx, 107, args, 1);
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtLockProductActivationKeys honest");
+
+        /* CompressKey on a real registry key writes the marker file. */
+        uint32_t key = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)"\\Registry\\Machine\\Software\\WuBuCompress";
+        args[4] = (uint64_t)(uintptr_t)&key;
+        r = vsl_nt_syscall_dispatch(&ctx, 44, args, 5);
+        CHECK(r == NT_STATUS_SUCCESS && key != 0, "compress-test key created");
+        uint64_t kdata = 0;
+        vsl_nt_handle_to_data(&ctx, key, &kdata);
+        CHECK(kdata != 0, "compress-test key carries a backing path");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)key;
+        r = vsl_nt_syscall_dispatch(&ctx, 33, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS, "NtCompressKey marks the key");
+        char marker[768];
+        snprintf(marker, sizeof(marker), "%s/.compressed",
+                 (const char *)(uintptr_t)kdata);
+        CHECK(access(marker, F_OK) == 0, ".compressed marker file exists");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)key;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);  /* close */
+    }
+
     /* 30. NtDuplicateObject (72) -- clone a handle */
     {
         uint32_t ev = 0;

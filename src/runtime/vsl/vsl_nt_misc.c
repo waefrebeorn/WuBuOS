@@ -303,23 +303,32 @@ int64_t vsl_nt_lock_registry_key(uint64_t a, uint64_t b, uint64_t c, uint64_t d,
     if(fd<0) return vsl_errno_to_nt_status(errno);
     close(fd); return NT_STATUS_SUCCESS;
 }
-/* 107: NtLockProductActivationKeys (2) */
+/* 107: NtLockProductActivationKeys (2) -- HONEST: no product-
+ * activation subsystem in this bridge (was fake SUCCESS). */
 int64_t vsl_nt_lock_product_activation_keys(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 33: NtCompressKey (1) */
+/* 33: NtCompressKey (1): mark the key compressed -- bridge keys are
+ * directories, so persistence is a .compressed marker file inside
+ * the key dir (observable state, was: validate-then-SUCCESS no-op). */
 int64_t vsl_nt_compress_key(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
     uint64_t data=0;
-    if(vsl_nt_handle_to_data(g_nt_ctx,(uint32_t)a,&data)!=0) return NT_STATUS_INVALID_HANDLE;
+    if(vsl_nt_handle_to_data(g_nt_ctx,(uint32_t)a,&data)!=0 || !data) return NT_STATUS_INVALID_HANDLE;
+    char p[640];
+    snprintf(p,sizeof(p),"%s/.compressed",(const char*)(uintptr_t)data);
+    int fd=open(p,O_WRONLY|O_CREAT|O_TRUNC,0644);
+    if(fd<0) return vsl_errno_to_nt_status(errno);
+    close(fd);
     return NT_STATUS_SUCCESS;
 }
-/* 110: NtMakePermanentObject (1) */
+/* 110: NtMakePermanentObject (1) -- HONEST: handle permanence is
+ * not modeled; validate the handle, then say so (was SUCCESS). */
 int64_t vsl_nt_make_permanent_object(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
     int vsl_fd;
     if(vsl_nt_handle_to_vsl_fd(g_nt_ctx,(uint32_t)a,&vsl_fd)!=0) return NT_STATUS_INVALID_HANDLE;
-    return NT_STATUS_SUCCESS;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 173: NtQueryOpenSubKeysEx (4) */
 int64_t vsl_nt_query_open_sub_keys_ex(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
@@ -639,13 +648,19 @@ int64_t vsl_nt_is_system_resume_automatic(uint64_t a, uint64_t b, uint64_t c, ui
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
     return (g_nt_wakeup_n > 0 || g_nt_wakeup_latency != 0) ? 1 : 0;
 }
-/* 139: NtPlugPlayControl (2) */
+/* 139: NtPlugPlayControl (2): classes 0..22 (PLUGPLAY_CONTROL_CLASS,
+ * MaxPlugPlayControl=23). No device tree is modeled in this bridge,
+ * so valid classes are honest NOT_IMPLEMENTED and out-of-range
+ * classes INVALID_PARAMETER (was: zero the buffer, fake SUCCESS
+ * for every class including invalid ones). */
 int64_t vsl_nt_plug_play_control(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)c;(void)d;(void)e;(void)f;
-    if(b) memset((void*)(uintptr_t)b, 0, 4);
-    return NT_STATUS_SUCCESS;
+    (void)c;(void)d;(void)e;(void)f;
+    if (a >= 23) return NT_STATUS_INVALID_PARAMETER;
+    if (!b) return NT_STATUS_INVALID_PARAMETER;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 92: NtGetPlugPlayEvent (4) */
+/* 92: NtGetPlugPlayEvent (4): the bridge PnP event queue is always
+ * empty, so TIMEOUT is the honest poll outcome (unchanged). */
 int64_t vsl_nt_get_plug_play_event(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_TIMEOUT;
 }
@@ -662,18 +677,22 @@ int64_t vsl_nt_create_paging_file(uint64_t a_name, uint64_t b_size, uint64_t c_m
     close(fd);
     return NT_STATUS_SUCCESS;
 }
-/* 20: NtApphelpCacheControl (2) */
+/* 20: NtApphelpCacheControl (2) -- HONEST: shim cache not modeled
+ * (was fake SUCCESS). */
 int64_t vsl_nt_apphelp_cache_control(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 23: NtCallbackReturn (3) */
+/* 23: NtCallbackReturn (3) -- HONEST: no kernel-callback stack in
+ * this bridge to return through (was fake SUCCESS). */
 int64_t vsl_nt_callback_return(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_SUCCESS;
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 35: NtContinue (2) -- continue after exception (siglongjmp in a real impl) */
+/* 35: NtContinue (2) -- HONEST: no CONTEXT-resume machinery in this
+ * bridge (real NtContinue resumes the interrupted context; claiming
+ * SUCCESS without resuming anything is a lie). Was fake SUCCESS. */
 int64_t vsl_nt_continue(uint64_t a_ctx, uint64_t b_alertable, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)a_ctx;(void)b_alertable;(void)c;(void)d;(void)e;(void)f;
-    return NT_STATUS_SUCCESS;
+    return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 52: NtCreateProfile (9) -- profiling object; we accept-and-succeed */
 int64_t vsl_nt_create_profile(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
