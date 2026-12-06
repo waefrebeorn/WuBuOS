@@ -39,6 +39,7 @@ struct WuBuCompositor {
     struct wl_global *xdg_global; /* xdg_wm_base v2 global */
     struct wl_global *seat_global; /* wl_seat v5 global */
     struct wl_global *output_global; /* wl_output v4 global */
+    struct wl_global *subcompositor_global; /* wl_subcompositor v1 */
     /* Seat state (minimal module: one seat, latest bound keyboard/
      * pointer resource receives events; touch not advertised). */
     struct wl_resource *seat_keyboard;
@@ -118,7 +119,7 @@ static struct WuBuCompositor *g_compositor = NULL;
 
 typedef struct { int x, y, w, h; } WuBuWlRect;
 
-typedef struct {
+typedef struct WuBuWlSurface_s {
     struct wl_resource *resource;
     struct wl_list link;               /* in comp->wl_surfaces */
     struct wl_listener destroy_listener;
@@ -141,7 +142,7 @@ typedef struct {
     struct wl_resource *role_resource;  /* xdg_toplevel/xdg_popup or NULL */
     struct wl_listener xdg_destroy_listener;
     struct wl_listener role_destroy_listener;
-    int role; /* 0 none, 1 toplevel, 2 popup */
+    int role; /* 0 none, 1 toplevel, 2 popup, 3 subsurface */
     uint32_t serial_next, serial_last, serial_acked;
     int initial_sent, initial_acked;
     char *tl_title, *tl_app_id;
@@ -152,6 +153,21 @@ typedef struct {
     int32_t pend_geo_x, pend_geo_y, pend_geo_w, pend_geo_h;
     bool pend_geo_set;
     int32_t popup_w, popup_h;           /* from positioner at get_popup */
+    /* subsurface role state */
+    struct wl_resource *sub_resource;   /* wl_subsurface or NULL */
+    struct wl_listener sub_destroy_listener;
+    struct WuBuWlSurface_s *sub_parent;
+    struct WuBuWlSurface_s *sub_next;   /* next sibling (bottom..top) */
+    struct WuBuWlSurface_s *sub_children; /* head of owned sub-surfaces */
+    int sub_sync;                       /* 1 synchronized (default) */
+    int32_t sub_x, sub_y;               /* applied position rel. parent */
+    int32_t sub_pend_x, sub_pend_y;     /* pending position */
+    int sub_pend_pos;
+    struct WuBuWlSurface_s *sub_pend_sibling; /* pending restack */
+    int sub_pend_above, sub_pend_place;
+    int sub_cached_valid;               /* sync-cached commit exists */
+    struct wl_resource *sub_cached_buffer;
+    int sub_cached_buf_set;
 } WuBuWlSurface;
 
 typedef struct {
@@ -180,9 +196,52 @@ static void wl_rect_union(int *x, int *y, int *w, int *h, bool *dirty,
     *h = y2 - *y;
 }
 
+static void wl_subsurface_on_destroy(struct wl_listener *l, void *data) {
+    (void)data;
+    WuBuWlSurface *s = wl_container_of(l, s, sub_destroy_listener);
+    s->sub_resource = NULL;
+    if (s->role == 3) {
+        if (s->sub_parent) {
+            WuBuWlSurface **pp = &s->sub_parent->sub_children;
+            while (*pp && *pp != s) pp = &(*pp)->sub_next;
+            if (*pp) *pp = s->sub_next;
+            s->sub_parent = NULL;
+            s->sub_next = NULL;
+        }
+        if (s->sub_cached_buffer) {
+            wl_buffer_send_release(s->sub_cached_buffer);
+            s->sub_cached_buffer = NULL;
+        }
+        s->sub_cached_buf_set = 0;
+        s->sub_cached_valid = 0;
+        s->sub_pend_pos = 0;
+        s->sub_pend_place = 0;
+        s->role = 0;
+    }
+}
+
 static void wl_surface_on_destroy(struct wl_listener *l, void *data) {
     (void)data;
     WuBuWlSurface *s = wl_container_of(l, s, destroy_listener);
+    /* Destroy owned sub-surfaces first; each unlinks itself from the
+     * (already detached) list harmlessly. */
+    WuBuWlSurface *kids = s->sub_children;
+    s->sub_children = NULL;
+    while (kids) {
+        WuBuWlSurface *next = kids->sub_next;
+        kids->sub_next = NULL;
+        wl_resource_destroy(kids->resource);
+        kids = next;
+    }
+    if (s->sub_parent) {
+        WuBuWlSurface **pp = &s->sub_parent->sub_children;
+        while (*pp && *pp != s) pp = &(*pp)->sub_next;
+        if (*pp) *pp = s->sub_next;
+        s->sub_parent = NULL;
+        s->sub_next = NULL;
+    }
+    if (s->sub_resource) wl_resource_destroy(s->sub_resource);
+    if (s->sub_cached_buffer) wl_buffer_send_release(s->sub_cached_buffer);
     wl_list_remove(&s->link);
     free(s->tl_title);
     free(s->tl_app_id);
@@ -300,8 +359,10 @@ static void wl_surface_set_scale_impl(struct wl_client *client, struct wl_resour
     wl_surface_from_resource(res)->pending_scale = scale;
 }
 
-static void wl_surface_commit_impl(struct wl_client *client, struct wl_resource *res) {
-    WuBuWlSurface *s = wl_surface_from_resource(res);
+/* Promote pending buffer/damage/scale/transform to current state.
+ * Shared by normal commits, subsurface cached-state application on
+ * parent commit, and set_desync draining. */
+static void wl_surface_apply_commit_state(WuBuWlSurface *s) {
     if (s->pending_buf_set) {
         if (s->current_buffer && s->current_buffer != s->pending_buffer)
             wl_buffer_send_release(s->current_buffer);
@@ -321,9 +382,100 @@ static void wl_surface_commit_impl(struct wl_client *client, struct wl_resource 
     }
     s->buffer_scale = s->pending_scale;
     s->buffer_transform = s->pending_transform;
+}
+
+static void wl_surface_fire_frame_callbacks(WuBuWlSurface *s) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    uint32_t ms = (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+    WuBuWlCallbackNode *cb, *tmp;
+    wl_list_for_each_safe(cb, tmp, &s->frame_callbacks, link) {
+        wl_list_remove(&cb->link);
+        wl_callback_send_done(cb->resource, ms);
+        wl_resource_destroy(cb->resource);
+        free(cb);
+    }
+}
+
+/* Parent state applied: apply each child's pending subsurface state
+ * (position, restack) and, for synchronized children, their cached
+ * commit (recursively for their own children). Desynchronized
+ * children's cached state applies at their own commits instead. */
+static void wl_apply_subsurface_children(WuBuWlSurface *parent) {
+    WuBuWlSurface *ch;
+    for (ch = parent->sub_children; ch; ch = ch->sub_next) {
+        if (ch->sub_pend_pos) {
+            ch->sub_x = ch->sub_pend_x;
+            ch->sub_y = ch->sub_pend_y;
+            ch->sub_pend_pos = 0;
+        }
+        if (ch->sub_cached_valid && ch->sub_sync) {
+            if (ch->sub_cached_buf_set) {
+                ch->pending_buffer = ch->sub_cached_buffer;
+                ch->pending_buf_set = 1;
+                ch->sub_cached_buffer = NULL;
+                ch->sub_cached_buf_set = 0;
+            }
+            ch->sub_cached_valid = 0;
+            wl_surface_apply_commit_state(ch);
+            wl_surface_fire_frame_callbacks(ch);
+            wl_apply_subsurface_children(ch);
+        }
+    }
+    /* Pending restacks (list mutation pass; sibling==parent means
+     * just above the parent surface = bottom of the sub stack;
+     * below-parent is not representable among siblings and also
+     * lands at the bottom -- documented divergence). */
+    for (ch = parent->sub_children; ch; ) {
+        WuBuWlSurface *next = ch->sub_next;
+        if (ch->sub_pend_place && ch->sub_pend_sibling) {
+            WuBuWlSurface *sib = ch->sub_pend_sibling;
+            int above = ch->sub_pend_above;
+            ch->sub_pend_place = 0;
+            ch->sub_pend_sibling = NULL;
+            WuBuWlSurface **pp = &parent->sub_children;
+            while (*pp && *pp != ch) pp = &(*pp)->sub_next;
+            if (*pp) *pp = ch->sub_next;
+            ch->sub_next = NULL;
+            if (sib == parent) {
+                ch->sub_next = parent->sub_children;
+                parent->sub_children = ch;
+            } else if (above) {
+                ch->sub_next = sib->sub_next;
+                sib->sub_next = ch;
+            } else {
+                WuBuWlSurface **sp = &parent->sub_children;
+                while (*sp && *sp != sib) sp = &(*sp)->sub_next;
+                if (*sp) { ch->sub_next = sib; *sp = ch; }
+            }
+        }
+        ch = next;
+    }
+}
+
+static void wl_surface_commit_impl(struct wl_client *client, struct wl_resource *res) {
+    (void)client;
+    WuBuWlSurface *s = wl_surface_from_resource(res);
+    /* Synchronized subsurface: cache buffer (damage accumulates in
+     * the pending fields); applied when the parent commits. Frame
+     * callbacks are held until application. */
+    if (s->role == 3 && s->sub_sync) {
+        if (s->pending_buf_set) {
+            if (s->sub_cached_buf_set && s->sub_cached_buffer &&
+                s->sub_cached_buffer != s->pending_buffer)
+                wl_buffer_send_release(s->sub_cached_buffer);
+            s->sub_cached_buffer = s->pending_buffer;
+            s->sub_cached_buf_set = 1;
+            s->pending_buffer = NULL;
+            s->pending_buf_set = 0;
+        }
+        s->sub_cached_valid = 1;
+        return;
+    }
+    wl_surface_apply_commit_state(s);
     /* xdg: apply committed window geometry; first commit after role
      * assignment (without buffer, per protocol) triggers the initial
-     * configure sequence. Forward-declared below. */
+     * configure sequence. */
     if (s->xdg_resource && s->role) {
         if (s->pend_geo_set) {
             s->geo_x = s->pend_geo_x; s->geo_y = s->pend_geo_y;
@@ -335,16 +487,8 @@ static void wl_surface_commit_impl(struct wl_client *client, struct wl_resource 
             wl_xdg_send_configure(s);
         }
     }
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    uint32_t ms = (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
-    WuBuWlCallbackNode *cb, *tmp;
-    wl_list_for_each_safe(cb, tmp, &s->frame_callbacks, link) {
-        wl_list_remove(&cb->link);
-        wl_callback_send_done(cb->resource, ms);
-        wl_resource_destroy(cb->resource);
-        free(cb);
-    }
+    wl_surface_fire_frame_callbacks(s);
+    if (s->sub_children) wl_apply_subsurface_children(s);
 }
 
 static const struct wl_surface_interface wl_surface_impl = {
@@ -359,6 +503,160 @@ static const struct wl_surface_interface wl_surface_impl = {
     .set_buffer_scale = wl_surface_set_scale_impl,
     .damage_buffer = wl_surface_damage_buffer_impl,
 };
+
+/* ================================================================
+ * wl_subcompositor / wl_subsurface (v1 global)
+ *
+ * get_subsurface assigns role 3; child==parent is bad_surface on
+ * wl_subcompositor, an already-roled surface is ALREADY_CONSTRUCTED
+ * on wl_surface. Position and stacking are double-buffered pending
+ * state applied at parent commit; sync/desync toggles are immediate
+ * (set_desync drains cached state per protocol). Destroying the
+ * wl_subsurface object removes the role (surface persists).
+ * ================================================================ */
+
+/* wl_surface already_constructed error value (5 on the wire; the
+ * named constant is absent in this libwayland header revision). */
+#define WUBU_WL_SURFACE_ERROR_ALREADY_CONSTRUCTED 5
+
+static void wl_subsurface_destroy_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    wl_resource_destroy(res); /* destroy listener detaches the role */
+}
+
+static void wl_subsurface_set_position_impl(struct wl_client *c, struct wl_resource *res,
+                                            int32_t x, int32_t y) {
+    (void)c;
+    WuBuWlSurface *s = wl_surface_from_resource(res);
+    if (!s) return;
+    s->sub_pend_x = x;
+    s->sub_pend_y = y;
+    s->sub_pend_pos = 1;
+}
+
+static int wl_subsurface_sibling(WuBuWlSurface *s, struct wl_resource *sibres,
+                                 WuBuWlSurface **out) {
+    WuBuWlSurface *parent = s->sub_parent;
+    WuBuWlSurface *sib = sibres ? wl_surface_from_resource(sibres) : NULL;
+    if (!parent || !sib || sib == s) return 0;
+    if (sib == parent) { *out = parent; return 1; }
+    for (WuBuWlSurface *ch = parent->sub_children; ch; ch = ch->sub_next)
+        if (ch == sib) { *out = sib; return 1; }
+    return 0;
+}
+
+static void wl_subsurface_place_impl(struct wl_client *c, struct wl_resource *res,
+                                     struct wl_resource *sibling, int above) {
+    (void)c;
+    WuBuWlSurface *s = wl_surface_from_resource(res);
+    WuBuWlSurface *sib = NULL;
+    if (!s || !wl_subsurface_sibling(s, sibling, &sib)) {
+        wl_resource_post_error(res, WL_SUBSURFACE_ERROR_BAD_SURFACE,
+                               "sibling is not the parent or a sibling subsurface");
+        return;
+    }
+    s->sub_pend_sibling = sib;
+    s->sub_pend_above = above;
+    s->sub_pend_place = 1;
+}
+
+static void wl_subsurface_place_above_impl(struct wl_client *c, struct wl_resource *res,
+                                           struct wl_resource *sibling) {
+    wl_subsurface_place_impl(c, res, sibling, 1);
+}
+static void wl_subsurface_place_below_impl(struct wl_client *c, struct wl_resource *res,
+                                           struct wl_resource *sibling) {
+    wl_subsurface_place_impl(c, res, sibling, 0);
+}
+
+static void wl_subsurface_set_sync_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    WuBuWlSurface *s = wl_surface_from_resource(res);
+    if (s) s->sub_sync = 1;
+}
+
+static void wl_subsurface_set_desync_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    WuBuWlSurface *s = wl_surface_from_resource(res);
+    if (!s) return;
+    s->sub_sync = 0;
+    if (s->sub_cached_valid) {
+        if (s->sub_cached_buf_set) {
+            if (!s->pending_buf_set) {
+                s->pending_buffer = s->sub_cached_buffer;
+                s->pending_buf_set = 1;
+            } else if (s->sub_cached_buffer) {
+                wl_buffer_send_release(s->sub_cached_buffer);
+            }
+            s->sub_cached_buffer = NULL;
+            s->sub_cached_buf_set = 0;
+        }
+        s->sub_cached_valid = 0;
+        wl_surface_apply_commit_state(s);
+        wl_surface_fire_frame_callbacks(s);
+        if (s->sub_children) wl_apply_subsurface_children(s);
+    }
+}
+
+static const struct wl_subsurface_interface wl_subsurface_impl = {
+    .destroy = wl_subsurface_destroy_impl,
+    .set_position = wl_subsurface_set_position_impl,
+    .place_above = wl_subsurface_place_above_impl,
+    .place_below = wl_subsurface_place_below_impl,
+    .set_sync = wl_subsurface_set_sync_impl,
+    .set_desync = wl_subsurface_set_desync_impl,
+};
+
+static void wl_subcompositor_destroy_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    wl_resource_destroy(res);
+}
+
+static void wl_subcompositor_get_subsurface_impl(struct wl_client *c, struct wl_resource *res,
+                                                 uint32_t id,
+                                                 struct wl_resource *surface,
+                                                 struct wl_resource *parent) {
+    WuBuWlSurface *child = wl_surface_from_resource(surface);
+    WuBuWlSurface *par = wl_surface_from_resource(parent);
+    if (!child || !par) return;
+    if (child == par) {
+        wl_resource_post_error(res, WL_SUBCOMPOSITOR_ERROR_BAD_SURFACE,
+                               "subsurface is its own parent");
+        return;
+    }
+    if (child->role) {
+        wl_resource_post_error(surface, WUBU_WL_SURFACE_ERROR_ALREADY_CONSTRUCTED,
+                               "surface already has a role");
+        return;
+    }
+    struct wl_resource *subres = wl_resource_create(c, &wl_subsurface_interface,
+                                                    wl_resource_get_version(res), id);
+    if (!subres) { wl_client_post_no_memory(c); return; }
+    wl_resource_set_implementation(subres, &wl_subsurface_impl, child, NULL);
+    child->role = 3;
+    child->sub_sync = 1;
+    child->sub_parent = par;
+    child->sub_resource = subres;
+    child->sub_destroy_listener.notify = wl_subsurface_on_destroy;
+    wl_resource_add_destroy_listener(subres, &child->sub_destroy_listener);
+    child->sub_next = NULL;
+    WuBuWlSurface **pp = &par->sub_children; /* append on top */
+    while (*pp) pp = &(*pp)->sub_next;
+    *pp = child;
+}
+
+static const struct wl_subcompositor_interface wl_subcompositor_impl = {
+    .destroy = wl_subcompositor_destroy_impl,
+    .get_subsurface = wl_subcompositor_get_subsurface_impl,
+};
+
+static void wl_subcompositor_bind(struct wl_client *client, void *data,
+                                  uint32_t version, uint32_t id) {
+    struct wl_resource *res = wl_resource_create(client, &wl_subcompositor_interface,
+                                                 version, id);
+    if (!res) { wl_client_post_no_memory(client); return; }
+    wl_resource_set_implementation(res, &wl_subcompositor_impl, data, NULL);
+}
 
 static void wl_region_destroy_impl(struct wl_client *client, struct wl_resource *res) {
     wl_resource_destroy(res); /* destroy listener frees the region */
@@ -1233,6 +1531,33 @@ bool wubu_compositor_seat_get_pointer_focus(WuBuCompositor *comp, int *surface_i
     return true;
 }
 
+bool wubu_compositor_wl_surface_get_subsurface(WuBuCompositor *comp, int index,
+                                               int *parent_index, int *x, int *y) {
+    if (!comp) return false;
+    WuBuWlSurface *s = wl_surface_at(comp, index);
+    if (!s || s->role != 3 || !s->sub_parent) return false;
+    int pi = wl_surface_index_of(comp, s->sub_parent->resource);
+    if (pi < 0) return false;
+    if (parent_index) *parent_index = pi;
+    if (x) *x = s->sub_x;
+    if (y) *y = s->sub_y;
+    return true;
+}
+
+int wubu_compositor_wl_surface_get_subsurface_order(WuBuCompositor *comp, int parent_index,
+                                                    int *indices, int max) {
+    if (!comp) return -1;
+    WuBuWlSurface *parent = wl_surface_at(comp, parent_index);
+    if (!parent) return -1;
+    int n = 0;
+    for (WuBuWlSurface *ch = parent->sub_children; ch; ch = ch->sub_next) {
+        if (indices && n < max)
+            indices[n] = wl_surface_index_of(comp, ch->resource);
+        n++;
+    }
+    return n;
+}
+
 /* ================================================================
  * wl_output v4: single local output from stored comp->output state.
  * Bind sends geometry, mode (current|preferred), scale (v2+),
@@ -1363,6 +1688,15 @@ WuBuCompositor *wubu_compositor_create(void) {
                                            &wl_output_interface, 4,
                                            comp, wl_output_bind);
     if (!comp->output_global) {
+        free(comp->output);
+        wl_display_destroy(comp->display);
+        free(comp);
+        return NULL;
+    }
+    comp->subcompositor_global = wl_global_create(comp->display,
+                                                  &wl_subcompositor_interface, 1,
+                                                  comp, wl_subcompositor_bind);
+    if (!comp->subcompositor_global) {
         free(comp->output);
         wl_display_destroy(comp->display);
         free(comp);

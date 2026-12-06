@@ -139,6 +139,10 @@ bool wubu_compositor_wl_surface_get_toplevel(WuBuCompositor *comp, int index,
 bool wubu_compositor_wl_surface_get_geometry(WuBuCompositor *comp, int index,
                                              int *x, int *y, int *w, int *h);
 bool wubu_compositor_wl_surface_request_close(WuBuCompositor *comp, int index);
+bool wubu_compositor_wl_surface_get_subsurface(WuBuCompositor *comp, int index,
+                                               int *parent_index, int *x, int *y);
+int wubu_compositor_wl_surface_get_subsurface_order(WuBuCompositor *comp, int parent_index,
+                                                    int *indices, int max);
 
 /* Seat input (wl_seat v5): focus/key/pointer injection APIs.
  * Index follows the wl_surface list order. Key events carry raw
