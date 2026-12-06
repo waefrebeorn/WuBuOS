@@ -371,28 +371,133 @@ int64_t vsl_nt_open_thread(uint64_t a_thr_out, uint64_t b_access,
     return NT_STATUS_SUCCESS;
 }
 
-/* NtWaitForMultipleObjects (281): wait on any of the supplied handles.
- * a = count, b = handles array, c = wait-all flag, d = alertable, e = timeout. */
+/* NtWaitForMultipleObjects (281) core, shared with the 32-bit
+ * variant. Real contract (NtDoc): WaitAny returns STATUS_WAIT_0 +
+ * index of the satisfied object; WaitAll returns STATUS_SUCCESS
+ * only when ALL are acquired and does not partially consume signals
+ * on timeout; expiry -> STATUS_TIMEOUT; alertable interruption ->
+ * STATUS_USER_APC. Max 64 objects. Probes: EVENT peeks with poll()
+ * (never consumes, matching the single-wait manual-reset rule),
+ * MUTANT/SEMAPHORE acquire via trylock/trywait (rolled back on
+ * WaitAll timeout), THREAD via the reaped-set/tryjoin, PROCESS via
+ * WNOHANG. Timeout uses the bridge ns convention (-1 poll, 0 inf).
+ * Was: one-shot read() pass that consumed eventfds, ignored
+ * timeouts/alertable, returned index for WaitAll, and faked
+ * SUCCESS for WaitAll with nothing signaled. */
+static int nt_multi_probe(uint32_t h, int *valid) {
+    int fd;
+    nt_object_type_t type = NT_OBJECT_TYPE_UNKNOWN;
+    uint64_t data = 0;
+    for (int i = 0; i < 4096; i++) {
+        if (g_nt_ctx->handle_table[i].valid &&
+            g_nt_ctx->handle_table[i].nt_handle == h) {
+            type = g_nt_ctx->handle_table[i].type;
+            data = g_nt_ctx->handle_table[i].data;
+            if (type == NT_OBJECT_TYPE_THREAD)
+                data = g_nt_ctx->handle_table[i].styx_fid;
+            break;
+        }
+    }
+    *valid = (type != NT_OBJECT_TYPE_UNKNOWN);
+    switch (type) {
+        case NT_OBJECT_TYPE_EVENT: {
+            if (vsl_nt_handle_to_vsl_fd(g_nt_ctx, h, &fd) != 0 || fd < 0) { *valid = 0; return 0; }
+            struct pollfd pfd = { .fd = fd, .events = POLLIN };
+            return poll(&pfd, 1, 0) > 0 && (pfd.revents & POLLIN);
+        }
+        case NT_OBJECT_TYPE_MUTANT: {
+            pthread_mutex_t *m = (pthread_mutex_t *)(uintptr_t)data;
+            if (!m) { *valid = 0; return 0; }
+            return pthread_mutex_trylock(m) == 0;
+        }
+        case NT_OBJECT_TYPE_SEMAPHORE: {
+            sem_t *s = (sem_t *)(uintptr_t)data;
+            if (!s) { *valid = 0; return 0; }
+            return sem_trywait(s) == 0;
+        }
+        case NT_OBJECT_TYPE_THREAD: {
+            pthread_t tid = (pthread_t)(uintptr_t)data;
+            if (!tid) { *valid = 0; return 0; }
+            if (nt_tid_was_reaped(tid)) return 1;
+            void *rv = NULL;
+            if (pthread_tryjoin_np(tid, &rv) == 0) { nt_tid_mark_reaped(tid); return 1; }
+            return 0;
+        }
+        case NT_OBJECT_TYPE_PROCESS: {
+            pid_t pid = (pid_t)(uintptr_t)data;
+            if (pid <= 0) { *valid = 0; return 0; }
+            int st;
+            pid_t w = waitpid(pid, &st, WNOHANG);
+            return w == pid || (w < 0 && errno == ECHILD);
+        }
+        default:
+            return 0;
+    }
+}
+static void nt_multi_rollback(uint32_t *hs, int n_acquired) {
+    /* Release mutex/semaphore acquisitions from a failed WaitAll. */
+    for (int i = 0; i < n_acquired; i++) {
+        for (int j = 0; j < 4096; j++) {
+            if (!g_nt_ctx->handle_table[j].valid ||
+                g_nt_ctx->handle_table[j].nt_handle != hs[i]) continue;
+            if (g_nt_ctx->handle_table[j].type == NT_OBJECT_TYPE_MUTANT) {
+                pthread_mutex_t *m = (pthread_mutex_t *)(uintptr_t)g_nt_ctx->handle_table[j].data;
+                if (m) pthread_mutex_unlock(m);
+            } else if (g_nt_ctx->handle_table[j].type == NT_OBJECT_TYPE_SEMAPHORE) {
+                sem_t *s = (sem_t *)(uintptr_t)g_nt_ctx->handle_table[j].data;
+                if (s) sem_post(s);
+            }
+            break;
+        }
+    }
+}
+int64_t vsl_nt_wait_multi_core(uint64_t a_count, uint64_t b_handles,
+                               int waitall, int alertable, uint64_t timeout_ns) {
+    if (!a_count || a_count > 64 || !b_handles) return NT_STATUS_INVALID_PARAMETER;
+    uint32_t *hs = (uint32_t *)(uintptr_t)b_handles;
+    int count = (int)a_count;
+    int mode;
+    struct timespec dl_mono, dl_real;
+    if (nt_wait_deadline(timeout_ns, &mode, &dl_mono, &dl_real) != 0)
+        return NT_STATUS_UNSUCCESSFUL;
+    for (;;) {
+        if (waitall) {
+            int acquired = 0, bad = 0;
+            for (int i = 0; i < count; i++) {
+                int valid = 0;
+                if (!nt_multi_probe(hs[i], &valid)) {
+                    if (!valid) bad = 1;
+                    break;
+                }
+                acquired++;
+            }
+            if (bad) { nt_multi_rollback(hs, acquired); return NT_STATUS_INVALID_HANDLE; }
+            if (acquired == count) return NT_STATUS_SUCCESS;
+            nt_multi_rollback(hs, acquired);
+        } else {
+            int found = -1;
+            for (int i = 0; i < count; i++) {
+                int valid = 0;
+                if (nt_multi_probe(hs[i], &valid)) { found = i; break; }
+                if (!valid) return NT_STATUS_INVALID_HANDLE;
+            }
+            if (found >= 0) return found;  /* STATUS_WAIT_0 + index */
+        }
+        if (nt_wait_expired(mode, &dl_mono)) return NT_STATUS_TIMEOUT;
+        struct timespec ts = {0, 1 * 1000 * 1000};
+        if (nanosleep(&ts, NULL) < 0 && errno == EINTR && alertable)
+            return NT_STATUS_USER_APC;
+    }
+}
+
+/* NtWaitForMultipleObjects (281): bridge ABI a=count, b=handles[],
+ * c=wait-all flag (nonzero = WaitAll), d=alertable, e=timeout ns. */
 int64_t vsl_nt_wait_for_multiple_objects(uint64_t a_count, uint64_t b_handles,
                                      uint64_t c_waitall, uint64_t d_alert,
                                      uint64_t e_timeout, uint64_t f) {
-    (void)d_alert; (void)e_timeout; (void)f;
-    if (!a_count || !b_handles) return NT_STATUS_INVALID_PARAMETER;
-    uint32_t *hs = (uint32_t *)(uintptr_t)b_handles;
-    int count = (int)a_count;
-    for (int i = 0; i < count; i++) {
-        uint32_t h = hs[i];
-        int fd;
-        if (vsl_nt_handle_to_vsl_fd(g_nt_ctx, h, &fd) != 0) continue;
-        uint64_t v = 0;
-        ssize_t n = read(fd, &v, sizeof(v));
-        if (n == (ssize_t)sizeof(v) && v > 0) {
-            uint64_t z = 0; write(fd, &z, sizeof(z));
-            return (int64_t)i;
-        }
-    }
-    if (c_waitall) return NT_STATUS_WAIT_0;
-    return NT_STATUS_TIMEOUT;
+    (void)f;
+    return vsl_nt_wait_multi_core(a_count, b_handles, c_waitall != 0,
+                                  d_alert != 0, e_timeout);
 }
 
 /* NtOpenMutant (127) / NtOpenSemaphore (133): mint a fresh sync object handle. */

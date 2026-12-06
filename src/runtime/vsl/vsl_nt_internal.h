@@ -358,7 +358,7 @@ int64_t vsl_nt_set_event_boost_priority(uint64_t, uint64_t, uint64_t, uint64_t, 
 int64_t vsl_nt_signal_and_wait_for_single_object(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 int64_t vsl_nt_get_current_processor_number(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 int64_t vsl_nt_query_port_information_process(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
-int64_t vsl_nt_wait_for_multiple_objects32(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
+int64_t vsl_nt_wait_multi_core(uint64_t, uint64_t, int, int, uint64_t);
 int64_t vsl_nt_queue_apc_thread(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 int64_t vsl_nt_register_thread_terminate_port(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
 int64_t vsl_nt_get_write_watch(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);

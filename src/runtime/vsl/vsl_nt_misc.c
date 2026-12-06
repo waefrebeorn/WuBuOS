@@ -846,26 +846,17 @@ int64_t vsl_nt_get_current_processor_number(uint64_t a, uint64_t b, uint64_t c, 
 int64_t vsl_nt_query_port_information_process(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return 0;
 }
-/* 296: NtWaitForMultipleObjects32 (5) -- poll() on handle fds */
+/* 296: NtWaitForMultipleObjects32 (5): delegates to the shared core.
+ * Arg order differs from the 64-bit variant: c = WAIT_TYPE enum
+ * (real NT: WaitAll=0, WaitAny=1), d = timeout (bridge ns:
+ * -1 poll, 0 infinite), e = alertable. Was: fd-poll that ignored
+ * wait_type, returned bare SUCCESS with no WaitAny index, and
+ * treated any nonzero timeout as infinite. */
 int64_t vsl_nt_wait_for_multiple_objects32(uint64_t a_count, uint64_t b_handles, uint64_t c_wait_type,
                                             uint64_t d_timeout, uint64_t e_alertable, uint64_t f) {
-    (void)c_wait_type;(void)e_alertable;(void)f;
-    if(a_count == 0 || !b_handles) return NT_STATUS_INVALID_PARAMETER;
-    /* Use poll() on the fds */
-    struct pollfd *pfds = calloc(a_count, sizeof(struct pollfd));
-    if(!pfds) return NT_STATUS_NO_MEMORY;
-    for(uint32_t i = 0; i < a_count; i++) {
-        int fd;
-        if(vsl_nt_handle_to_vsl_fd(g_nt_ctx, ((uint32_t*)(uintptr_t)b_handles)[i], &fd) == 0)
-            pfds[i].fd = fd, pfds[i].events = POLLIN;
-        else pfds[i].fd = -1;
-    }
-    int timeout_ms = d_timeout ? -1 : 0; /* 0 = no wait, nonzero = wait */
-    int r = poll(pfds, a_count, timeout_ms);
-    free(pfds);
-    if(r < 0) return vsl_errno_to_nt_status(errno);
-    if(r == 0) return NT_STATUS_TIMEOUT;
-    return NT_STATUS_SUCCESS;
+    (void)f;
+    return vsl_nt_wait_multi_core(a_count, b_handles, c_wait_type == 0,
+                                  e_alertable != 0, d_timeout);
 }
 /* 189: NtQueueApcThread (5) -- queue an APC (we use pthread_kill) */
 int64_t vsl_nt_queue_apc_thread(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {

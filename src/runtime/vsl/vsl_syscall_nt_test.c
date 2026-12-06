@@ -1267,6 +1267,112 @@ int main(void) {
         vsl_nt_syscall_dispatch(&ctx, 28, args, 1);  /* close */
     }
 
+    /* 29i. NtWaitForMultipleObjects (281) + 32 (296) contract:
+     * WaitAny returns the satisfied INDEX, WaitAll needs ALL and
+     * must not partially consume on timeout (semaphore rollback),
+     * events are peeked not consumed, bad count/handle rejected. */
+    {
+        memset(args, 0, sizeof(args));
+        int64_t r0 = vsl_nt_syscall_dispatch(&ctx, 38, args, 1);  /* event 0 */
+        memset(args, 0, sizeof(args));
+        int64_t r1 = vsl_nt_syscall_dispatch(&ctx, 38, args, 1);  /* event 1 */
+        uint32_t ev0 = (uint32_t)r0, ev1 = (uint32_t)r1;
+        CHECK(ev0 != 0 && ev1 != 0, "multi-wait events created");
+        uint32_t hs[2] = { ev0, ev1 };
+
+        /* signal only ev1 */
+        memset(args, 0, sizeof(args));
+        args[0] = ev1;
+        vsl_nt_syscall_dispatch(&ctx, 229, args, 1);
+
+        memset(args, 0, sizeof(args));
+        args[0] = 2; args[1] = (uint64_t)(uintptr_t)hs;
+        args[2] = 0; args[3] = 0; args[4] = (uint64_t)-1;  /* WaitAny poll */
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 281, args, 5);
+        CHECK(r == 1, "WaitAny poll -> index 1 (second event)");
+
+        args[2] = 1;  /* WaitAll, ev0 still unsignaled */
+        r = vsl_nt_syscall_dispatch(&ctx, 281, args, 5);
+        CHECK(r == NT_STATUS_TIMEOUT, "WaitAll poll incomplete -> TIMEOUT");
+
+        /* ev1 not consumed by the failed WaitAll/WaitAny peeks */
+        args[2] = 0;
+        r = vsl_nt_syscall_dispatch(&ctx, 281, args, 5);
+        CHECK(r == 1, "WaitAny again -> ev1 still signaled (peek)");
+
+        /* signal ev0 -> WaitAll succeeds with bare 0 */
+        memset(args, 0, sizeof(args));
+        args[0] = ev0;
+        vsl_nt_syscall_dispatch(&ctx, 229, args, 1);
+        memset(args, 0, sizeof(args));
+        args[0] = 2; args[1] = (uint64_t)(uintptr_t)hs;
+        args[2] = 1; args[3] = 0; args[4] = (uint64_t)-1;
+        r = vsl_nt_syscall_dispatch(&ctx, 281, args, 5);
+        CHECK(r == NT_STATUS_SUCCESS, "WaitAll both signaled -> SUCCESS(0)");
+
+        /* 32-bit variant: WAIT_TYPE enum (WaitAny=1), same core */
+        memset(args, 0, sizeof(args));
+        args[0] = 2; args[1] = (uint64_t)(uintptr_t)hs;
+        args[2] = 0; args[3] = (uint64_t)-1; args[4] = 0;  /* WaitAll poll */
+        r = vsl_nt_syscall_dispatch(&ctx, 296, args, 5);
+        CHECK(r == NT_STATUS_SUCCESS, "objects32 WaitAll -> SUCCESS(0)");
+
+        /* reset both; WaitAny poll -> TIMEOUT */
+        memset(args, 0, sizeof(args));
+        args[0] = ev0; vsl_nt_syscall_dispatch(&ctx, 211, args, 1);
+        memset(args, 0, sizeof(args));
+        args[0] = ev1; vsl_nt_syscall_dispatch(&ctx, 211, args, 1);
+        memset(args, 0, sizeof(args));
+        args[0] = 2; args[1] = (uint64_t)(uintptr_t)hs;
+        args[2] = 1; args[3] = (uint64_t)-1; args[4] = 0;  /* WaitAny poll */
+        r = vsl_nt_syscall_dispatch(&ctx, 296, args, 5);
+        CHECK(r == NT_STATUS_TIMEOUT, "objects32 WaitAny unsignaled -> TIMEOUT");
+
+        /* Semaphore rollback: WaitAll [ready, empty] times out and
+         * must give the ready semaphore's count back. */
+        uint32_t sem_ok = 0, sem_empty = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&sem_ok; args[2] = 1;
+        vsl_nt_syscall_dispatch(&ctx, 54, args, 3);
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&sem_empty; args[2] = 0;
+        vsl_nt_syscall_dispatch(&ctx, 54, args, 3);
+        CHECK(sem_ok != 0 && sem_empty != 0, "multi-wait semaphores created");
+        uint32_t shs[2] = { sem_ok, sem_empty };
+        memset(args, 0, sizeof(args));
+        args[0] = 2; args[1] = (uint64_t)(uintptr_t)shs;
+        args[2] = 1; args[3] = 0; args[4] = 50 * 1000 * 1000ULL;  /* WaitAll 50ms */
+        r = vsl_nt_syscall_dispatch(&ctx, 281, args, 5);
+        CHECK(r == NT_STATUS_TIMEOUT, "WaitAll semaphores incomplete -> TIMEOUT");
+        memset(args, 0, sizeof(args));
+        args[0] = sem_ok; args[2] = (uint64_t)-1;
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);  /* single poll wait */
+        CHECK(r == NT_STATUS_SUCCESS,
+              "ready semaphore count restored after WaitAll rollback");
+
+        /* Validation: count bounds + bogus handle in array */
+        memset(args, 0, sizeof(args));
+        args[0] = 65; args[1] = (uint64_t)(uintptr_t)hs;
+        args[2] = 0; args[3] = 0; args[4] = (uint64_t)-1;
+        r = vsl_nt_syscall_dispatch(&ctx, 281, args, 5);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "multi-wait count 65 -> INVALID_PARAMETER");
+        uint32_t badhs[1] = { 0xDEAD };
+        memset(args, 0, sizeof(args));
+        args[0] = 1; args[1] = (uint64_t)(uintptr_t)badhs;
+        args[2] = 0; args[3] = 0; args[4] = (uint64_t)-1;
+        r = vsl_nt_syscall_dispatch(&ctx, 281, args, 5);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "multi-wait bogus handle -> INVALID_HANDLE");
+
+        memset(args, 0, sizeof(args));
+        args[0] = ev0; vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        memset(args, 0, sizeof(args));
+        args[0] = ev1; vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        memset(args, 0, sizeof(args));
+        args[0] = sem_ok; vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        memset(args, 0, sizeof(args));
+        args[0] = sem_empty; vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+    }
+
     /* 30. NtDuplicateObject (72) -- clone a handle */
     {
         uint32_t ev = 0;
