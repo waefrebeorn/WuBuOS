@@ -140,6 +140,23 @@ bool wubu_compositor_wl_surface_get_geometry(WuBuCompositor *comp, int index,
                                              int *x, int *y, int *w, int *h);
 bool wubu_compositor_wl_surface_request_close(WuBuCompositor *comp, int index);
 
+/* Seat input (wl_seat v5): focus/key/pointer injection APIs.
+ * Index follows the wl_surface list order. Key events carry raw
+ * evdev codes (keymap format is no_keymap in this minimal module). */
+bool wubu_compositor_seat_keyboard_enter(WuBuCompositor *comp, int surface_index,
+                                         uint32_t *serial_out);
+bool wubu_compositor_seat_keyboard_leave(WuBuCompositor *comp);
+bool wubu_compositor_seat_keyboard_key(WuBuCompositor *comp, uint32_t keycode, int pressed);
+bool wubu_compositor_seat_keyboard_modifiers(WuBuCompositor *comp, uint32_t depressed,
+                                             uint32_t latched, uint32_t locked, uint32_t group);
+bool wubu_compositor_seat_pointer_enter(WuBuCompositor *comp, int surface_index,
+                                        double x, double y, uint32_t *serial_out);
+bool wubu_compositor_seat_pointer_leave(WuBuCompositor *comp);
+bool wubu_compositor_seat_pointer_motion(WuBuCompositor *comp, double x, double y);
+bool wubu_compositor_seat_pointer_button(WuBuCompositor *comp, uint32_t button, int pressed);
+bool wubu_compositor_seat_get_keyboard_focus(WuBuCompositor *comp, int *surface_index);
+bool wubu_compositor_seat_get_pointer_focus(WuBuCompositor *comp, int *surface_index);
+
 /* Focus / close state */
 WuBuWindow *wubu_compositor_get_focused(WuBuCompositor *comp);
 bool wubu_window_is_activated(WuBuWindow *win);

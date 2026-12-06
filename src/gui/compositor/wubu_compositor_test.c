@@ -20,6 +20,7 @@ static uint32_t t17_shm_name = 0;
 static int t17_saw_compositor = 0;
 static uint32_t t17_comp_name = 0, t17_comp_ver = 0;
 static uint32_t t17_xdg_name = 0;
+static uint32_t t17_seat_name = 0, t17_seat_ver = 0;
 static pthread_t t17_server_thread;
 static int t17_server_running = 0;
 static void t17_reg_global(void *data, struct wl_registry *reg,
@@ -29,6 +30,9 @@ static void t17_reg_global(void *data, struct wl_registry *reg,
     if (strcmp(iface, "xdg_wm_base") == 0) { t17_saw_xdg = 1; t17_xdg_name = name; }
     if (strcmp(iface, "wl_compositor") == 0) {
         t17_saw_compositor = 1; t17_comp_name = name; t17_comp_ver = ver;
+    }
+    if (strcmp(iface, "wl_seat") == 0) {
+        t17_seat_name = name; t17_seat_ver = ver;
     }
 }
 static void t17_reg_remove(void *d, struct wl_registry *r, uint32_t n) {
@@ -96,6 +100,93 @@ static void t19_popup_noop_repos(void *d, struct xdg_popup *p, uint32_t token) {
 }
 static const struct xdg_popup_listener t19_popup_l = {
     t19_popup_configure, t19_popup_noop_done, t19_popup_noop_repos
+};
+
+/* -- Test 20 seat helpers ------------------------------------------ */
+static int t20_got_name = 0;
+static uint32_t t20_caps = 0;
+static void t20_seat_name(void *d, struct wl_seat *s, const char *name) {
+    (void)d; (void)s;
+    if (name && strcmp(name, "seat0") == 0) t20_got_name = 1;
+}
+static void t20_seat_caps(void *d, struct wl_seat *s, uint32_t caps) {
+    (void)d; (void)s; t20_caps = caps;
+}
+static const struct wl_seat_listener t20_seat_l = {
+    .capabilities = t20_seat_caps,
+    .name = t20_seat_name,
+};
+static int t20_keymap_format = -1, t20_keymap_fd = -2;
+static uint32_t t20_keymap_size = 999;
+static int t20_kb_entered = 0, t20_kb_left = 0;
+static uint32_t t20_kb_enter_serial = 0;
+static struct wl_surface *t20_kb_surface = NULL;
+static uint32_t t20_key_code = 999;
+static int t20_key_state = -1;
+static uint32_t t20_mod_dep = 999;
+static void t20_kb_keymap(void *d, struct wl_keyboard *k, uint32_t format,
+                          int32_t fd, uint32_t size) {
+    (void)d; (void)k;
+    t20_keymap_format = (int)format; t20_keymap_fd = fd; t20_keymap_size = size;
+}
+static void t20_kb_enter(void *d, struct wl_keyboard *k, uint32_t serial,
+                         struct wl_surface *surface, struct wl_array *keys) {
+    (void)d; (void)k; (void)keys;
+    t20_kb_entered = 1; t20_kb_enter_serial = serial; t20_kb_surface = surface;
+}
+static void t20_kb_leave(void *d, struct wl_keyboard *k, uint32_t serial,
+                         struct wl_surface *surface) {
+    (void)d; (void)k; (void)serial; (void)surface; t20_kb_left = 1;
+}
+static void t20_kb_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t time,
+                       uint32_t key, uint32_t state) {
+    (void)d; (void)k; (void)serial; (void)time;
+    t20_key_code = key; t20_key_state = (int)state;
+}
+static void t20_kb_modifiers(void *d, struct wl_keyboard *k, uint32_t serial,
+                             uint32_t dep, uint32_t lat, uint32_t lock, uint32_t grp) {
+    (void)d; (void)k; (void)serial; (void)lat; (void)lock; (void)grp;
+    t20_mod_dep = dep;
+}
+static void t20_kb_repeat(void *d, struct wl_keyboard *k, int32_t rate, int32_t delay) {
+    (void)d; (void)k; (void)rate; (void)delay;
+}
+static const struct wl_keyboard_listener t20_kb_l = {
+    .keymap = t20_kb_keymap,
+    .enter = t20_kb_enter,
+    .leave = t20_kb_leave,
+    .key = t20_kb_key,
+    .modifiers = t20_kb_modifiers,
+    .repeat_info = t20_kb_repeat,
+};
+static int t20_ptr_entered = 0, t20_ptr_left = 0;
+static uint32_t t20_ptr_serial = 0;
+static int32_t t20_ptr_x = 0, t20_ptr_y = 0;
+static uint32_t t20_btn_button = 0;
+static int t20_btn_state = -1;
+static void t20_ptr_enter(void *d, struct wl_pointer *p, uint32_t serial,
+                          struct wl_surface *surface, wl_fixed_t x, wl_fixed_t y) {
+    (void)d; (void)p; (void)surface;
+    t20_ptr_entered = 1; t20_ptr_serial = serial; t20_ptr_x = x; t20_ptr_y = y;
+}
+static void t20_ptr_leave(void *d, struct wl_pointer *p, uint32_t serial,
+                          struct wl_surface *surface) {
+    (void)d; (void)p; (void)serial; (void)surface; t20_ptr_left = 1;
+}
+static void t20_ptr_motion(void *d, struct wl_pointer *p, uint32_t time,
+                           wl_fixed_t x, wl_fixed_t y) {
+    (void)d; (void)p; (void)time; t20_ptr_x = x; t20_ptr_y = y;
+}
+static void t20_ptr_button(void *d, struct wl_pointer *p, uint32_t serial,
+                           uint32_t time, uint32_t button, uint32_t state) {
+    (void)d; (void)p; (void)serial; (void)time;
+    t20_btn_button = button; t20_btn_state = (int)state;
+}
+static const struct wl_pointer_listener t20_ptr_l = {
+    .enter = t20_ptr_enter,
+    .leave = t20_ptr_leave,
+    .motion = t20_ptr_motion,
+    .button = t20_ptr_button,
 };
 
 int main(void) {
@@ -594,6 +685,142 @@ int main(void) {
         if (wubu_compositor_wl_surface_count(comp) != 0) {
             fprintf(stderr, "FAIL: surfaces leaked after disconnect\n"); return 1;
         }
+        /* server thread intentionally left running for Test 17 */
+    }
+
+    /* Test 20: wl_seat protocol loopback -- name+capabilities on
+     * bind, no_keymap keymap, keyboard focus enter/key/modifiers/
+     * leave and pointer enter/motion/button/leave driven through
+     * the seat APIs, focus getters track state. */
+    {
+        struct wl_display *srv_display = wubu_compositor_get_display(comp);
+        int sv[2];
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0) {
+            fprintf(stderr, "FAIL: socketpair (t20)\n"); return 1;
+        }
+        struct wl_client *srv_client = wl_client_create(srv_display, sv[0]);
+        struct wl_display *cd = wl_display_connect_to_fd(sv[1]);
+        if (!srv_client || !cd) {
+            fprintf(stderr, "FAIL: loopback client connect (t20)\n"); return 1;
+        }
+        static const struct wl_registry_listener reg_l = {
+            t17_reg_global, t17_reg_remove
+        };
+        struct wl_registry *reg = wl_display_get_registry(cd);
+        wl_registry_add_listener(reg, &reg_l, NULL);
+        if (!t17_server_running) {
+            if (pthread_create(&t17_server_thread, NULL, t17_server, srv_display) != 0) {
+                fprintf(stderr, "FAIL: server thread (t20)\n"); return 1;
+            }
+            t17_server_running = 1;
+        }
+        if (wl_display_roundtrip(cd) < 0 || !t17_seat_name || t17_seat_ver < 5) {
+            fprintf(stderr, "FAIL: wl_seat v5 not advertised (t20)\n"); return 1;
+        }
+        struct wl_seat *seat = wl_registry_bind(reg, t17_seat_name,
+                                                &wl_seat_interface, 5);
+        struct wl_compositor *wcomp = wl_registry_bind(reg, t17_comp_name,
+                                                       &wl_compositor_interface, 4);
+        if (!seat || !wcomp) {
+            fprintf(stderr, "FAIL: bind seat/compositor (t20)\n"); return 1;
+        }
+        wl_seat_add_listener(seat, &t20_seat_l, NULL);
+        struct wl_keyboard *kb = wl_seat_get_keyboard(seat);
+        wl_keyboard_add_listener(kb, &t20_kb_l, NULL);
+        struct wl_pointer *ptr = wl_seat_get_pointer(seat);
+        wl_pointer_add_listener(ptr, &t20_ptr_l, NULL);
+        struct wl_surface *surf = wl_compositor_create_surface(wcomp);
+        if (wl_display_roundtrip(cd) < 0) {
+            fprintf(stderr, "FAIL: seat bind roundtrip (t20)\n"); return 1;
+        }
+        if (!t20_got_name || (t20_caps & 3) != 3 || (t20_caps & 4)) {
+            fprintf(stderr, "FAIL: seat name/caps (name=%d caps=%u)\n",
+                    t20_got_name, t20_caps);
+            return 1;
+        }
+        if (t20_keymap_format != 1 || t20_keymap_fd < 0 || t20_keymap_size == 0) {
+            fprintf(stderr, "FAIL: keymap xkb_v1 expected "
+                    "(fmt=%d fd=%d size=%u)\n",
+                    t20_keymap_format, t20_keymap_fd, t20_keymap_size);
+            return 1;
+        }
+        {
+            char kbuf[256];
+            ssize_t kn = read(t20_keymap_fd, kbuf, sizeof(kbuf) - 1);
+            close(t20_keymap_fd);
+            if (kn <= 0 || !strstr(kbuf, "xkb_keymap")) {
+                fprintf(stderr, "FAIL: keymap content (kn=%zd)\n", kn); return 1;
+            }
+        }
+        printf("✅ seat: name+capabilities on bind, xkb_v1 keymap\n");
+
+        uint32_t kb_serial = 0;
+        if (!wubu_compositor_seat_keyboard_enter(comp, 0, &kb_serial) ||
+            wl_display_roundtrip(cd) < 0 || !t20_kb_entered ||
+            t20_kb_surface != surf || t20_kb_enter_serial != kb_serial) {
+            fprintf(stderr, "FAIL: keyboard enter (t20)\n"); return 1;
+        }
+        int focus_idx = -1;
+        if (!wubu_compositor_seat_get_keyboard_focus(comp, &focus_idx) || focus_idx != 0) {
+            fprintf(stderr, "FAIL: keyboard focus getter (t20)\n"); return 1;
+        }
+        if (!wubu_compositor_seat_keyboard_key(comp, 30, 1) ||
+            wl_display_roundtrip(cd) < 0 ||
+            t20_key_code != 30 || t20_key_state != 1) {
+            fprintf(stderr, "FAIL: key press event (t20)\n"); return 1;
+        }
+        if (!wubu_compositor_seat_keyboard_key(comp, 30, 0) ||
+            wl_display_roundtrip(cd) < 0 || t20_key_state != 0) {
+            fprintf(stderr, "FAIL: key release event (t20)\n"); return 1;
+        }
+        if (!wubu_compositor_seat_keyboard_modifiers(comp, 1, 0, 0, 0) ||
+            wl_display_roundtrip(cd) < 0 || t20_mod_dep != 1) {
+            fprintf(stderr, "FAIL: modifiers event (t20)\n"); return 1;
+        }
+        printf("✅ seat: keyboard enter/key/modifiers with serials\n");
+
+        uint32_t ptr_serial = 0;
+        if (!wubu_compositor_seat_pointer_enter(comp, 0, 10.5, 20.25, &ptr_serial) ||
+            wl_display_roundtrip(cd) < 0 || !t20_ptr_entered ||
+            t20_ptr_serial != ptr_serial ||
+            t20_ptr_x != (int32_t)(10.5 * 256) || t20_ptr_y != (int32_t)(20.25 * 256)) {
+            fprintf(stderr, "FAIL: pointer enter (t20) x=%d y=%d\n",
+                    t20_ptr_x, t20_ptr_y);
+            return 1;
+        }
+        focus_idx = -1;
+        if (!wubu_compositor_seat_get_pointer_focus(comp, &focus_idx) || focus_idx != 0) {
+            fprintf(stderr, "FAIL: pointer focus getter (t20)\n"); return 1;
+        }
+        if (!wubu_compositor_seat_pointer_motion(comp, 11.0, 21.0) ||
+            wl_display_roundtrip(cd) < 0 ||
+            t20_ptr_x != (int32_t)(11.0 * 256) || t20_ptr_y != (int32_t)(21.0 * 256)) {
+            fprintf(stderr, "FAIL: pointer motion (t20)\n"); return 1;
+        }
+        if (!wubu_compositor_seat_pointer_button(comp, 272, 1) ||
+            wl_display_roundtrip(cd) < 0 ||
+            t20_btn_button != 272 || t20_btn_state != 1) {
+            fprintf(stderr, "FAIL: pointer button (t20)\n"); return 1;
+        }
+        if (!wubu_compositor_seat_pointer_leave(comp) ||
+            wl_display_roundtrip(cd) < 0 || !t20_ptr_left ||
+            wubu_compositor_seat_get_pointer_focus(comp, &focus_idx)) {
+            fprintf(stderr, "FAIL: pointer leave (t20)\n"); return 1;
+        }
+        if (!wubu_compositor_seat_keyboard_leave(comp) ||
+            wl_display_roundtrip(cd) < 0 || !t20_kb_left ||
+            wubu_compositor_seat_get_keyboard_focus(comp, &focus_idx)) {
+            fprintf(stderr, "FAIL: keyboard leave (t20)\n"); return 1;
+        }
+        printf("✅ seat: pointer enter/motion/button/leave, focus cleared\n");
+
+        wl_surface_destroy(surf);
+        wl_pointer_release(ptr);
+        wl_keyboard_release(kb);
+        wl_seat_release(seat);
+        wl_compositor_destroy(wcomp);
+        wl_registry_destroy(reg);
+        wl_display_disconnect(cd);
         /* server thread intentionally left running for Test 17 */
     }
 
