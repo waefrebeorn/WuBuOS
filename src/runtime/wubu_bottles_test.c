@@ -142,15 +142,66 @@ static void test_bottle_install_deps(void) {
     CHECK(wubu_bottle_install_deps(b, "/nonexistent/wubu/prefix") == -1,
           "fails with missing prefix dir");
 
-    /* Real temp prefix dir -> success + deps marked installed */
+    /* Real temp prefix dir, but NO winetricks binary reachable:
+     * install must FAIL and mark nothing (was: silent bookkeeping
+     * success that ran no installer at all). */
     char tmpdir[512];
     snprintf(tmpdir, sizeof(tmpdir), "/tmp/wubu_bottle_deps_%d", (int)getpid());
     CHECK(mkdir(tmpdir, 0755) == 0, "create temp prefix dir");
-    CHECK(wubu_bottle_install_deps(b, tmpdir) == 0, "install deps into real prefix");
-    CHECK(b->deps[0].installed == true, "dxvk marked installed");
-    CHECK(b->deps[1].installed == true, "vkd3d marked installed");
-    CHECK(b->installed == true, "bottle marked installed");
-    CHECK(strcmp(b->prefix_path, tmpdir) == 0, "prefix_path recorded on bottle");
+    {
+        const char *old_path = getenv("PATH");
+        char saved_path[1024];
+        snprintf(saved_path, sizeof(saved_path), "%s", old_path ? old_path : "");
+        setenv("PATH", tmpdir, 1);  /* prefix dir holds no winetricks */
+        CHECK(wubu_bottle_install_deps(b, tmpdir) == -1,
+              "install fails when winetricks is absent");
+        CHECK(b->deps[0].installed == false && b->deps[1].installed == false,
+              "deps stay unmarked when installer missing");
+        CHECK(b->installed == false, "bottle not marked installed on failure");
+        setenv("PATH", saved_path, 1);
+    }
+
+    /* Stub winetricks on PATH: proves the REAL invocation wiring --
+     * fork+execvp("winetricks", -q verb) with WINEPREFIX=<prefix> in
+     * the child environment, and marking only on exit 0. */
+    {
+        char bindir[640], stub[768], logpath[640];
+        snprintf(bindir, sizeof(bindir), "%s/bin", tmpdir);
+        snprintf(stub, sizeof(stub), "%s/winetricks", bindir);
+        snprintf(logpath, sizeof(logpath), "/tmp/wubu_bottle_stub_%d.log", (int)getpid());
+        CHECK(mkdir(bindir, 0755) == 0, "create stub bin dir");
+        FILE *sf = fopen(stub, "w");
+        CHECK(sf != NULL, "write stub winetricks");
+        fprintf(sf, "#!/bin/sh\nprintf '%%s %%s\\n' \"$WINEPREFIX\" \"$*\" >> \"$WUBU_STUB_LOG\"\nexit 0\n");
+        fclose(sf);
+        CHECK(chmod(stub, 0755) == 0, "chmod stub executable");
+
+        const char *old_path = getenv("PATH");
+        char new_path[1536];
+        snprintf(new_path, sizeof(new_path), "%s:%s", bindir, old_path ? old_path : "");
+        setenv("WUBU_STUB_LOG", logpath, 1);
+        setenv("PATH", new_path, 1);
+
+        CHECK(wubu_bottle_install_deps(b, tmpdir) == 0, "install deps via stub winetricks");
+        CHECK(b->deps[0].installed == true, "dxvk marked installed");
+        CHECK(b->deps[1].installed == true, "vkd3d marked installed");
+        CHECK(b->installed == true, "bottle marked installed");
+        CHECK(strcmp(b->prefix_path, tmpdir) == 0, "prefix_path recorded on bottle");
+
+        setenv("PATH", old_path ? old_path : "", 1);
+        unsetenv("WUBU_STUB_LOG");
+
+        FILE *lf = fopen(logpath, "r");
+        CHECK(lf != NULL, "stub winetricks was invoked (log exists)");
+        char logbuf[2048];
+        size_t ln = fread(logbuf, 1, sizeof(logbuf) - 1, lf);
+        logbuf[ln] = '\0';
+        fclose(lf);
+        CHECK(strstr(logbuf, tmpdir) != NULL, "WINEPREFIX reached the installer");
+        CHECK(strstr(logbuf, "dxvk") != NULL, "dxvk verb invoked");
+        CHECK(strstr(logbuf, "vkd3d") != NULL, "vkd3d verb invoked");
+        unlink(stub); unlink(logpath); rmdir(bindir);
+    }
 
     rmdir(tmpdir);
     wubu_bottle_destroy(b);

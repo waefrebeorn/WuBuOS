@@ -10,7 +10,7 @@
 /*
  * wubu_bottles.c  --  WuBuOS Bottles/Lutris Integration Implementation
  *
- * Cell 480: Stub implementation for .wubu container format.
+ * Cell 480: Implementation for .wubu container format.
  *
  * This provides the API structure for Bottles/Lutris integration.
  * Full implementation would handle:
@@ -129,7 +129,7 @@ int wubu_bottle_add_dep(WubuBottle *bottle, WubuDependencyType type, const char 
             break;
         case DEP_CORE_FONTS: strncpy(dep->name, "corefonts", sizeof(dep->name) - 1); break;
         case DEP_D3DCOMPILER: strncpy(dep->name, "d3dcompiler_47", sizeof(dep->name) - 1); break;
-        case DEP_DXVK_NVAPI: strncpy(dep->name, "dxvk-nvapi", sizeof(dep->name) - 1); break;
+        case DEP_DXVK_NVAPI: strncpy(dep->name, "dxvk_nvapi", sizeof(dep->name) - 1); break;
         case DEP_GAMEMODE: strncpy(dep->name, "gamemode", sizeof(dep->name) - 1); break;
         case DEP_MANGOHUD: strncpy(dep->name, "mangohud", sizeof(dep->name) - 1); break;
         case DEP_PROTONTRICKS: strncpy(dep->name, "protontricks", sizeof(dep->name) - 1); break;
@@ -153,6 +153,39 @@ int wubu_bottle_remove_dep(WubuBottle *bottle, WubuDependencyType type) {
     return -1;
 }
 
+/* The winetricks verb for a dependency, or NULL when the dep is not a
+ * wineprefix install (gamemode/mangohud/protontricks are host tools,
+ * custom has no verb). Names come from wubu_bottle_add_dep, which
+ * stores the verb itself (dxvk, vkd3d, vcrun<ver>, dotnet<ver>,
+ * corefonts, d3dcompiler_47, dxvk_nvapi). */
+static const char *bottle_dep_verb(const WubuBottleDependency *dep) {
+    switch (dep->type) {
+        case DEP_DXVK: case DEP_VKD3D: case DEP_VCRUN: case DEP_DOTNET:
+        case DEP_CORE_FONTS: case DEP_D3DCOMPILER: case DEP_DXVK_NVAPI:
+            return dep->name;
+        default:
+            return NULL;
+    }
+}
+
+/* Run one winetricks verb into prefix via fork+execvp (NO shell).
+ * The child gets WINEPREFIX=<prefix> (winetricks' documented selector)
+ * and -q (unattended). Returns 0 iff the child ran and exited 0;
+ * a missing winetricks binary surfaces as exit 127 -> -1. */
+static int bottle_run_winetricks_verb(const char *prefix, const char *verb) {
+    pid_t pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        setenv("WINEPREFIX", prefix, 1);
+        execlp("winetricks", "winetricks", "-q", verb, (char *)NULL);
+        _exit(127);
+    }
+    int status = 0;
+    pid_t w;
+    do { w = waitpid(pid, &status, 0); } while (w < 0 && errno == EINTR);
+    return (w > 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
+}
+
 int wubu_bottle_install_deps(WubuBottle *bottle, const char *prefix_path) {
     if (!bottle) return -1;
     if (prefix_path && prefix_path[0]) {
@@ -169,15 +202,22 @@ int wubu_bottle_install_deps(WubuBottle *bottle, const char *prefix_path) {
     } else {
         return -1;  /* no prefix to install deps into */
     }
-    /* Mark every registered dependency as installed in this prefix.
-     * (Real winetricks/protontricks invocation is a documented TODO; the
-     * dependency bookkeeping must still be performed so the bottle state
-     * is truthful.) */
+    /* REAL installs: run winetricks per dep and mark ONLY the deps
+     * whose verb exited 0. A dep with no verb (host tool / custom) or
+     * a failed/missing winetricks leaves its dep unmarked and fails
+     * the call -- bookkeeping never claims work that did not run. */
+    int failed = 0;
     for (int i = 0; i < bottle->dep_count; i++) {
+        const char *verb = bottle_dep_verb(&bottle->deps[i]);
+        if (!verb || !verb[0] ||
+            bottle_run_winetricks_verb(bottle->prefix_path, verb) != 0) {
+            failed = 1;
+            continue;
+        }
         bottle->deps[i].installed = true;
     }
-    bottle->installed = true;
-    return 0;
+    if (!failed) bottle->installed = true;
+    return failed ? -1 : 0;
 }
 
 bool wubu_bottle_dep_available(WubuRunnerType runner, WubuDependencyType type) {
