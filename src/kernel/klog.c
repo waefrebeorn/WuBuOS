@@ -9,11 +9,13 @@
  */
 
 #include "klog.h"
-#include "wubu_serial.h"   /* COM1_PORT/DATA/LSR owner */
+/* COM1 constants are local here by necessity: wubu_serial.h pulls interrupt_io.h
+ * (inb/outb), which this early-boot TU already defines -- including it redefines both. */
 
 #include <stdint.h>
 #include <stddef.h>
 #include <stdarg.h>
+
 
 #define COM1_PORT   0x3F8
 #define COM1_DATA   (COM1_PORT + 0)

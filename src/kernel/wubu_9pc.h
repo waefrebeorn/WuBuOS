@@ -36,14 +36,9 @@ typedef struct {
     w9pc_transport_fn tx; void *ud;    /* transport + opaque token */
 } w9pc_t;
 
-/* 9P2000 message types (kernel-clean: no styx.h include) */
-#define W9_TVERSION 100
-#define W9_TATTACH  104
-#define W9_TWALK    110
-#define W9_TOPEN    112
-#define W9_TREAD    116
-#define W9_TCLUNK   120
-#define W9_RERROR   107
+/* 9P2000 message types come from wubu_9pwire.h (the one wire vocabulary,
+ * freestanding-clean) -- this header used to keep a private subset copy. */
+#include "wubu_9pwire.h"
 
 int w9pc_version(w9pc_t *c, uint32_t msize, const char *ver);
 int w9pc_attach(w9pc_t *c, uint16_t tag, uint32_t fid, uint32_t afid,
