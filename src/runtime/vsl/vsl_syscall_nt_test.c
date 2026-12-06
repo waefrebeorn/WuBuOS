@@ -41,7 +41,13 @@ static int g_pass = 0, g_fail = 0;
 static volatile int g_thread_ran = 0;
 static void *vsl_nt_test_thread_start(void *arg) {
     (void)arg;
-    g_thread_ran = 1;
+    __atomic_store_n(&g_thread_ran, 1, __ATOMIC_SEQ_CST);
+    return NULL;
+}
+static void *vsl_nt_test_thread_sleeper(void *arg) {
+    (void)arg;
+    struct timespec ts = {0, 300 * 1000 * 1000};  /* 300ms */
+    nanosleep(&ts, NULL);
     return NULL;
 }
 
@@ -792,6 +798,102 @@ int main(void) {
         args[0] = (uint64_t)s;
         r = vsl_nt_syscall_dispatch(&ctx, 28, args, 1);       /* NtClose */
         CHECK(r == NT_STATUS_SUCCESS, "NtClose frees the semaphore");
+    }
+
+    /* 29b. NtWaitForSingleObject timeout contract (282):
+     * poll/finite on unsignaled -> STATUS_TIMEOUT; signaled -> SUCCESS;
+     * event NOT consumed by waiting; thread reaped-wait idempotent. */
+    {
+        uint32_t ev = 0;
+        memset(args, 0, sizeof(args));
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 38, args, 1);  /* CreateEvent */
+        ev = (uint32_t)r;
+        CHECK(ev != 0, "wait-test event created");
+
+        memset(args, 0, sizeof(args));
+        args[0] = ev; args[2] = (uint64_t)-1;  /* poll */
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_TIMEOUT, "event poll unsignaled -> TIMEOUT");
+
+        args[2] = 50 * 1000 * 1000ULL;  /* finite 50ms */
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_TIMEOUT, "event finite unsignaled -> TIMEOUT");
+
+        memset(args, 0, sizeof(args));
+        args[0] = ev;
+        r = vsl_nt_syscall_dispatch(&ctx, 229, args, 1);  /* SetEvent */
+        CHECK(r == NT_STATUS_SUCCESS, "event set for wait test");
+
+        memset(args, 0, sizeof(args));
+        args[0] = ev; args[2] = (uint64_t)-1;
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_SUCCESS, "event poll signaled -> SUCCESS");
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_SUCCESS,
+              "event still signaled after wait (not consumed)");
+
+        memset(args, 0, sizeof(args));
+        args[0] = ev;
+        r = vsl_nt_syscall_dispatch(&ctx, 211, args, 1);  /* ResetEvent (tbl 211) */
+        CHECK(r == NT_STATUS_SUCCESS, "event reset");
+        args[0] = ev; args[2] = (uint64_t)-1;
+        memset(args + 1, 0, sizeof(uint64_t) * 1);
+        args[1] = 0; args[2] = (uint64_t)-1;
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_TIMEOUT, "event poll after reset -> TIMEOUT");
+        memset(args, 0, sizeof(args)); args[0] = ev;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);  /* close */
+    }
+    {
+        uint32_t sem = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&sem;
+        args[2] = 0;  /* initial count 0 */
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 54, args, 3);
+        CHECK(r == NT_STATUS_SUCCESS && sem != 0, "wait-test semaphore created (0)");
+
+        memset(args, 0, sizeof(args));
+        args[0] = sem; args[2] = (uint64_t)-1;
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_TIMEOUT, "semaphore poll empty -> TIMEOUT");
+        args[2] = 50 * 1000 * 1000ULL;
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_TIMEOUT, "semaphore finite empty -> TIMEOUT");
+
+        memset(args, 0, sizeof(args));
+        args[0] = sem; args[2] = 1;
+        r = vsl_nt_syscall_dispatch(&ctx, 198, args, 3);  /* release 1 */
+        CHECK(r == NT_STATUS_SUCCESS, "semaphore released for wait test");
+        memset(args, 0, sizeof(args));
+        args[0] = sem; args[2] = 100 * 1000 * 1000ULL;
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_SUCCESS, "semaphore finite posted -> SUCCESS");
+        memset(args, 0, sizeof(args)); args[0] = sem;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+    }
+    {
+        uint32_t thr = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&thr;
+        args[1] = 0;  /* not suspended */
+        args[4] = (uint64_t)(uintptr_t)vsl_nt_test_thread_sleeper;
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 56, args, 6);
+        CHECK(r == NT_STATUS_SUCCESS && thr != 0, "sleeper thread created");
+
+        memset(args, 0, sizeof(args));
+        args[0] = thr; args[2] = (uint64_t)-1;  /* poll while sleeping */
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_TIMEOUT, "thread poll running -> TIMEOUT");
+        args[2] = 50 * 1000 * 1000ULL;
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_TIMEOUT, "thread finite running -> TIMEOUT");
+        args[2] = 0;  /* infinite */
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_SUCCESS, "thread infinite wait -> SUCCESS");
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_SUCCESS, "thread re-wait after exit -> SUCCESS");
+        memset(args, 0, sizeof(args)); args[0] = thr;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
     }
 
     /* 30. NtDuplicateObject (72) -- clone a handle */

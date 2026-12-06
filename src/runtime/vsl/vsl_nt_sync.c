@@ -24,13 +24,78 @@ int64_t vsl_nt_resume_thread(uint64_t a_thr, uint64_t b,
 }
 
 /* NtWaitForSingleObject (282): block on a waitable object.
- * a = handle, b = alertable (ignored), c = timeout (ns, 0 = infinite, -1 = poll).
- * Dispatches by object type: EVENT (eventfd read with no consume), MUTANT
- * (pthread_mutex_lock), SEMAPHORE (sem_wait), THREAD/PROCESS (wait for exit). */
+ * a = handle, b = alertable, c = timeout (bridge ns convention:
+ * (uint64_t)-1 = poll, 0 = infinite, >0 = duration in ns).
+ * Real NT returns STATUS_WAIT_0 on signal, STATUS_TIMEOUT (0x102)
+ * on expiry, STATUS_USER_APC (0xC0) when an alertable wait is
+ * interrupted (EINTR stands in for APC delivery here). Finite
+ * timeouts are honored per type via poll/timedlock/timedwait/
+ * tryjoin loops -- previously ignored (infinite block) or faked
+ * (poll always SUCCESS, process fixed 10s then PENDING).
+ * EVENT waits PEEK with poll() and never consume the eventfd, so
+ * manual-reset events stay signaled across waits. */
+
+extern int pthread_tryjoin_np(pthread_t, void **);  /* glibc; no _GNU_SOURCE (WuBu rule) */
+
+static pthread_mutex_t g_nt_reaped_mtx = PTHREAD_MUTEX_INITIALIZER;
+static pthread_t g_nt_reaped_tids[128];
+static int g_nt_reaped_n = 0;
+static int nt_tid_was_reaped(pthread_t tid) {
+    int found = 0;
+    pthread_mutex_lock(&g_nt_reaped_mtx);
+    for (int i = 0; i < g_nt_reaped_n; i++)
+        if (pthread_equal(g_nt_reaped_tids[i], tid)) { found = 1; break; }
+    pthread_mutex_unlock(&g_nt_reaped_mtx);
+    return found;
+}
+static void nt_tid_mark_reaped(pthread_t tid) {
+    pthread_mutex_lock(&g_nt_reaped_mtx);
+    if (g_nt_reaped_n < 128) g_nt_reaped_tids[g_nt_reaped_n++] = tid;
+    pthread_mutex_unlock(&g_nt_reaped_mtx);
+}
+
+/* deadline helpers: mode 0=infinite 1=poll(expired) 2=finite */
+static int nt_wait_deadline(uint64_t timeout_ns, int *mode,
+                            struct timespec *dl_mono, struct timespec *dl_real) {
+    if (timeout_ns == 0) { *mode = 0; return 0; }
+    if (timeout_ns == (uint64_t)-1) { *mode = 1; return 0; }
+    *mode = 2;
+    struct timespec add;
+    add.tv_sec = (time_t)(timeout_ns / 1000000000ULL);
+    add.tv_nsec = (long)(timeout_ns % 1000000000ULL);
+    if (clock_gettime(CLOCK_MONOTONIC, dl_mono) != 0) return -1;
+    if (clock_gettime(CLOCK_REALTIME, dl_real) != 0) return -1;
+    dl_mono->tv_sec += add.tv_sec; dl_mono->tv_nsec += add.tv_nsec;
+    if (dl_mono->tv_nsec >= 1000000000L) { dl_mono->tv_sec++; dl_mono->tv_nsec -= 1000000000L; }
+    dl_real->tv_sec += add.tv_sec; dl_real->tv_nsec += add.tv_nsec;
+    if (dl_real->tv_nsec >= 1000000000L) { dl_real->tv_sec++; dl_real->tv_nsec -= 1000000000L; }
+    return 0;
+}
+static int nt_wait_expired(int mode, const struct timespec *dl_mono) {
+    if (mode == 0) return 0;
+    if (mode == 1) return 1;
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return 0;
+    if (now.tv_sec != dl_mono->tv_sec) return now.tv_sec > dl_mono->tv_sec;
+    return now.tv_nsec >= dl_mono->tv_nsec;
+}
+static int nt_wait_ms_left(int mode, const struct timespec *dl_mono) {
+    if (mode == 0) return -1;
+    if (mode == 1) return 0;
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return 0;
+    int64_t ns = (int64_t)(dl_mono->tv_sec - now.tv_sec) * 1000000000LL
+               + (dl_mono->tv_nsec - now.tv_nsec);
+    if (ns <= 0) return 0;
+    int64_t ms = ns / 1000000LL;
+    return ms > 60000 ? 60000 : (int)ms;
+}
+
 int64_t vsl_nt_wait_for_single_object(uint64_t a_handle, uint64_t b_alert,
                                        uint64_t c_timeout, uint64_t d,
                                        uint64_t e, uint64_t f) {
-    (void)b_alert; (void)d; (void)e; (void)f;
+    (void)d; (void)e; (void)f;
+    int alertable = b_alert != 0;
     int fd;
     if (vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a_handle, &fd) != 0)
         return NT_STATUS_INVALID_HANDLE;
@@ -41,62 +106,119 @@ int64_t vsl_nt_wait_for_single_object(uint64_t a_handle, uint64_t b_alert,
             g_nt_ctx->handle_table[i].nt_handle == (uint32_t)a_handle) {
             type = g_nt_ctx->handle_table[i].type;
             data = g_nt_ctx->handle_table[i].data;
-            /* For THREAD handles, tid is stored in styx_fid (data holds the
-             * resume-gate params ptr for CREATE_SUSPENDED threads). */
             if (type == NT_OBJECT_TYPE_THREAD)
                 data = g_nt_ctx->handle_table[i].styx_fid;
             break;
         }
     }
-    if (c_timeout == (uint64_t)-1) {  /* poll: return immediately */
-        switch (type) {
-            case NT_OBJECT_TYPE_EVENT: {
-                uint64_t v = 0;
-                ssize_t n = read(fd, &v, sizeof(v));
-                if (n == (ssize_t)sizeof(v) && v > 0) { /* already signaled */
-                    uint64_t z = 0; write(fd, &z, sizeof(z)); /* re-arm to 0 */
-                    return NT_STATUS_SUCCESS;
-                }
-                return NT_STATUS_PENDING;
-            }
-            default: return NT_STATUS_SUCCESS;
-        }
-    }
+    int mode;
+    struct timespec dl_mono, dl_real;
+    if (nt_wait_deadline(c_timeout, &mode, &dl_mono, &dl_real) != 0)
+        return NT_STATUS_UNSUCCESSFUL;
+
     switch (type) {
         case NT_OBJECT_TYPE_EVENT: {
-            uint64_t v = 0;
-            if (read(fd, &v, sizeof(v)) == (ssize_t)sizeof(v)) {
-                uint64_t z = 0; write(fd, &z, sizeof(z));
-                return NT_STATUS_SUCCESS;
+            if (fd < 0) return NT_STATUS_INVALID_HANDLE;
+            for (;;) {
+                struct pollfd pfd = { .fd = fd, .events = POLLIN };
+                int ms = nt_wait_ms_left(mode, &dl_mono);
+                int pr = poll(&pfd, 1, ms);
+                if (pr > 0 && (pfd.revents & POLLIN)) {
+                    /* satisfied-wait wins even at/past expiry (NT rule) */
+                    return NT_STATUS_SUCCESS;
+                }
+                if (pr < 0) {
+                    if (errno == EINTR) {
+                        if (alertable) return NT_STATUS_USER_APC;
+                        continue;
+                    }
+                    return vsl_errno_to_nt_status(errno);
+                }
+                if (nt_wait_expired(mode, &dl_mono)) return NT_STATUS_TIMEOUT;
+                if (pr == 0) continue;  /* 60s poll slice: recheck */
             }
-            return vsl_errno_to_nt_status(errno);
         }
         case NT_OBJECT_TYPE_MUTANT: {
             pthread_mutex_t *m = (pthread_mutex_t *)(uintptr_t)data;
             if (!m) return NT_STATUS_INVALID_HANDLE;
-            return pthread_mutex_lock(m) == 0 ? NT_STATUS_SUCCESS : NT_STATUS_UNSUCCESSFUL;
+            if (mode == 0) {
+                int rc = pthread_mutex_lock(m);
+                return rc == 0 ? NT_STATUS_SUCCESS : NT_STATUS_UNSUCCESSFUL;
+            }
+            if (mode == 1) {
+                int rc = pthread_mutex_trylock(m);
+                if (rc == 0) return NT_STATUS_SUCCESS;
+                return rc == EBUSY ? NT_STATUS_TIMEOUT : NT_STATUS_UNSUCCESSFUL;
+            }
+            int rc = pthread_mutex_timedlock(m, &dl_real);
+            if (rc == 0) return NT_STATUS_SUCCESS;
+            return rc == ETIMEDOUT ? NT_STATUS_TIMEOUT : NT_STATUS_UNSUCCESSFUL;
         }
         case NT_OBJECT_TYPE_SEMAPHORE: {
             sem_t *s = (sem_t *)(uintptr_t)data;
             if (!s) return NT_STATUS_INVALID_HANDLE;
-            return sem_wait(s) == 0 ? NT_STATUS_SUCCESS : vsl_errno_to_nt_status(errno);
+            if (mode == 0) {
+                for (;;) {
+                    if (sem_wait(s) == 0) return NT_STATUS_SUCCESS;
+                    if (errno == EINTR) {
+                        if (alertable) return NT_STATUS_USER_APC;
+                        continue;
+                    }
+                    return vsl_errno_to_nt_status(errno);
+                }
+            }
+            if (mode == 1) {
+                if (sem_trywait(s) == 0) return NT_STATUS_SUCCESS;
+                return errno == EAGAIN ? NT_STATUS_TIMEOUT
+                                       : vsl_errno_to_nt_status(errno);
+            }
+            for (;;) {
+                if (sem_timedwait(s, &dl_real) == 0) return NT_STATUS_SUCCESS;
+                if (errno == EINTR) {
+                    if (alertable) return NT_STATUS_USER_APC;
+                    continue;  /* same abstime deadline */
+                }
+                if (errno == ETIMEDOUT) return NT_STATUS_TIMEOUT;
+                return vsl_errno_to_nt_status(errno);
+            }
         }
         case NT_OBJECT_TYPE_PROCESS: {
             pid_t pid = (pid_t)(uintptr_t)data;
             if (pid <= 0) return NT_STATUS_INVALID_HANDLE;
-            /* Block until the child exits (bounded poll to stay responsive). */
-            for (int i = 0; i < 1000; i++) {
+            for (;;) {
                 int st;
-                if (waitpid(pid, &st, WNOHANG) == pid) return NT_STATUS_SUCCESS;
+                pid_t w = waitpid(pid, &st, WNOHANG);
+                if (w == pid || (w < 0 && errno == ECHILD))
+                    return NT_STATUS_SUCCESS;  /* exited (or already reaped) */
+                if (nt_wait_expired(mode, &dl_mono)) return NT_STATUS_TIMEOUT;
                 struct timespec ts = {0, 10 * 1000 * 1000};
                 nanosleep(&ts, NULL);
             }
-            return NT_STATUS_PENDING;
         }
         case NT_OBJECT_TYPE_THREAD: {
             pthread_t tid = (pthread_t)(uintptr_t)data;
             if (tid == 0) return NT_STATUS_INVALID_HANDLE;
-            return pthread_join(tid, NULL) == 0 ? NT_STATUS_SUCCESS : NT_STATUS_UNSUCCESSFUL;
+            if (nt_tid_was_reaped(tid)) return NT_STATUS_SUCCESS;
+            if (mode == 0) {
+                int rc = pthread_join(tid, NULL);
+                if (rc == 0) { nt_tid_mark_reaped(tid); return NT_STATUS_SUCCESS; }
+                return nt_tid_was_reaped(tid) ? NT_STATUS_SUCCESS
+                                              : NT_STATUS_UNSUCCESSFUL;
+            }
+            for (;;) {
+                void *retval = NULL;
+                int rc = pthread_tryjoin_np(tid, &retval);
+                if (rc == 0) {
+                    nt_tid_mark_reaped(tid);
+                    return NT_STATUS_SUCCESS;
+                }
+                if (rc != EBUSY)
+                    return nt_tid_was_reaped(tid) ? NT_STATUS_SUCCESS
+                                                  : NT_STATUS_UNSUCCESSFUL;
+                if (nt_wait_expired(mode, &dl_mono)) return NT_STATUS_TIMEOUT;
+                struct timespec ts = {0, 1 * 1000 * 1000};
+                nanosleep(&ts, NULL);
+            }
         }
         default:
             return NT_STATUS_INVALID_HANDLE;

@@ -585,18 +585,21 @@ int64_t vsl_nt_set_event_boost_priority(uint64_t a, uint64_t b, uint64_t c, uint
     write(vsl_fd, &one, sizeof(one));
     return NT_STATUS_SUCCESS;
 }
-/* 260: NtSignalAndWaitForSingleObject (4) */
+/* 260: NtSignalAndWaitForSingleObject (4): signal a, then wait on b
+ * with the normal wait contract (timeout/alertable honored, real
+ * STATUS_TIMEOUT/USER_APC propagation). The old body read() the
+ * wait eventfd (blocking forever on unsignaled) and always
+ * returned SUCCESS. Args: a=signal handle, b=wait handle,
+ * c=alertable, d=timeout (bridge ns; -1 poll, 0 infinite). */
 int64_t vsl_nt_signal_and_wait_for_single_object(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)c;(void)d;(void)e;(void)f;
-    /* Signal object a, then wait on object b */
-    int fd_a, fd_b;
-    if(vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a, &fd_a) == 0) {
-        uint64_t one = 1; write(fd_a, &one, sizeof(one));
-    }
-    if(vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)b, &fd_b) == 0) {
-        uint64_t val = 0; read(fd_b, &val, sizeof(val));
-    }
-    return NT_STATUS_SUCCESS;
+    (void)e; (void)f;
+    int fd_a;
+    if (vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a, &fd_a) != 0 || fd_a < 0)
+        return NT_STATUS_INVALID_HANDLE;
+    uint64_t one = 1;
+    if (write(fd_a, &one, sizeof(one)) != (ssize_t)sizeof(one))
+        return NT_STATUS_UNSUCCESSFUL;
+    return vsl_nt_wait_for_single_object(b, c, d, 0, 0, 0);
 }
 /* 295: NtGetCurrentProcessorNumber (0) -- sched_getcpu */
 int64_t vsl_nt_get_current_processor_number(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
