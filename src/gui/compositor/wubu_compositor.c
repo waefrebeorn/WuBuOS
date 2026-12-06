@@ -16,7 +16,6 @@
 #include <wayland-server-core.h>
 #include <wayland-server-protocol.h>
 #include <wayland-server.h>
-#include "../xdg-shell-server-protocol.h"
 #include <vulkan/vulkan.h>
 
 /* ================================================================
@@ -69,23 +68,18 @@ struct WuBuOutput {
 static struct WuBuCompositor *g_compositor = NULL;
 
 /* ================================================================
- * Wayland Global Bindings (wl_shm, xdg_shell advertised; request
- * handling for real buffers lives in the hosted path)
+ * Wayland globals: wl_shm via libwayland's wl_display_init_shm;
+ * xdg_wm_base deliberately not advertised (see create()).
  * ================================================================ */
 
-static void bind_wl_shm(struct wl_client *client, void *data, uint32_t version, uint32_t id) {
-    (void)data; (void)version;
-    /* wl_shm global - clients use this to create shared memory buffers */
-    struct wl_resource *resource = wl_resource_create(client, &wl_shm_interface, 1, id);
-    (void)resource;
-}
+/* wl_shm is NOT bound by hand here: libwayland-server provides the
+ * full implementation (format advertisement on bind, create_pool /
+ * create_buffer / resize with validation) via wl_display_init_shm()
+ * -- see wubu_compositor_create(). A hand-rolled bare wl_shm resource
+ * with no implementation dead-ends every client that binds it. */
 
-static void bind_xdg_wm_base(struct wl_client *client, void *data, uint32_t version, uint32_t id) {
-    (void)data; (void)version;
-    /* xdg_wm_base global - for xdg_shell protocol */
-    struct wl_resource *resource = wl_resource_create(client, &xdg_wm_base_interface, 1, id);
-    (void)resource;
-}
+/* xdg_wm_base bind handler intentionally absent: the global is not
+ * advertised (see wubu_compositor_create). */
 
 /* ================================================================
  * Compositor Lifecycle
@@ -125,9 +119,19 @@ WuBuCompositor *wubu_compositor_create(void) {
     comp->output->refresh_rate = 60000;
     comp->output->enabled = true;
 
-    /* Add Wayland globals */
-    wl_global_create(comp->display, &wl_shm_interface, 1, NULL, bind_wl_shm);
-    wl_global_create(comp->display, &xdg_wm_base_interface, 1, NULL, bind_xdg_wm_base);
+    /* Add Wayland globals.
+     * wl_shm: provided by libwayland-server itself (advertises formats
+     * on bind, validates pools/buffers). Do NOT hand-roll it.
+     * xdg_wm_base: deliberately NOT advertised. A bare resource with a
+     * NULL implementation crashes dispatch on the first client request,
+     * and a real xdg chain needs wl_compositor/wl_surface roles this
+     * minimal module does not implement (hosted path owns real xdg). */
+    if (wl_display_init_shm(comp->display) != 0) {
+        free(comp->output);
+        wl_display_destroy(comp->display);
+        free(comp);
+        return NULL;
+    }
 
     g_compositor = comp;
     return comp;
