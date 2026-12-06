@@ -21,6 +21,7 @@ static int t17_saw_compositor = 0;
 static uint32_t t17_comp_name = 0, t17_comp_ver = 0;
 static uint32_t t17_xdg_name = 0;
 static uint32_t t17_seat_name = 0, t17_seat_ver = 0;
+static uint32_t t17_output_name = 0, t17_output_ver = 0;
 static pthread_t t17_server_thread;
 static int t17_server_running = 0;
 static void t17_reg_global(void *data, struct wl_registry *reg,
@@ -33,6 +34,9 @@ static void t17_reg_global(void *data, struct wl_registry *reg,
     }
     if (strcmp(iface, "wl_seat") == 0) {
         t17_seat_name = name; t17_seat_ver = ver;
+    }
+    if (strcmp(iface, "wl_output") == 0) {
+        t17_output_name = name; t17_output_ver = ver;
     }
 }
 static void t17_reg_remove(void *d, struct wl_registry *r, uint32_t n) {
@@ -187,6 +191,74 @@ static const struct wl_pointer_listener t20_ptr_l = {
     .leave = t20_ptr_leave,
     .motion = t20_ptr_motion,
     .button = t20_ptr_button,
+};
+
+/* -- Test 21 output/axis helpers ----------------------------------- */
+static int t21_geo_x, t21_geo_y, t21_geo_pw, t21_geo_ph, t21_geo_sub;
+static char t21_geo_make[64], t21_geo_model[64];
+static int t21_geo_transform;
+static uint32_t t21_mode_flags;
+static int t21_mode_w, t21_mode_h, t21_mode_refresh;
+static int t21_scale = -1, t21_done_count = 0;
+static char t21_out_name[64], t21_out_desc[128];
+static void t21_out_geometry(void *d, struct wl_output *o, int32_t x, int32_t y,
+                             int32_t pw, int32_t ph, int32_t subpixel,
+                             const char *make, const char *model, int32_t transform) {
+    (void)d; (void)o;
+    t21_geo_x = x; t21_geo_y = y; t21_geo_pw = pw; t21_geo_ph = ph;
+    t21_geo_sub = subpixel; t21_geo_transform = transform;
+    snprintf(t21_geo_make, sizeof(t21_geo_make), "%s", make ? make : "");
+    snprintf(t21_geo_model, sizeof(t21_geo_model), "%s", model ? model : "");
+}
+static void t21_out_mode(void *d, struct wl_output *o, uint32_t flags,
+                         int32_t w, int32_t h, int32_t refresh) {
+    (void)d; (void)o;
+    t21_mode_flags = flags; t21_mode_w = w; t21_mode_h = h; t21_mode_refresh = refresh;
+}
+static void t21_out_done(void *d, struct wl_output *o) {
+    (void)d; (void)o; t21_done_count++;
+}
+static void t21_out_scale(void *d, struct wl_output *o, int32_t factor) {
+    (void)d; (void)o; t21_scale = factor;
+}
+static void t21_out_name_fn(void *d, struct wl_output *o, const char *name) {
+    (void)d; (void)o;
+    snprintf(t21_out_name, sizeof(t21_out_name), "%s", name ? name : "");
+}
+static void t21_out_desc_fn(void *d, struct wl_output *o, const char *desc) {
+    (void)d; (void)o;
+    snprintf(t21_out_desc, sizeof(t21_out_desc), "%s", desc ? desc : "");
+}
+static const struct wl_output_listener t21_out_l = {
+    .geometry = t21_out_geometry,
+    .mode = t21_out_mode,
+    .done = t21_out_done,
+    .scale = t21_out_scale,
+    .name = t21_out_name_fn,
+    .description = t21_out_desc_fn,
+};
+static int t21_axis_seen = 0, t21_axis_source = -1, t21_frame_seen = 0;
+static uint32_t t21_axis_axis = 99;
+static int32_t t21_axis_value = 0;
+static void t21_ptr_axis(void *d, struct wl_pointer *p, uint32_t time,
+                         uint32_t axis, wl_fixed_t value) {
+    (void)d; (void)p; (void)time;
+    t21_axis_seen = 1; t21_axis_axis = axis; t21_axis_value = value;
+}
+static void t21_ptr_axis_source(void *d, struct wl_pointer *p, uint32_t source) {
+    (void)d; (void)p; t21_axis_source = (int)source;
+}
+static void t21_ptr_frame(void *d, struct wl_pointer *p) {
+    (void)d; (void)p; t21_frame_seen = 1;
+}
+static const struct wl_pointer_listener t21_ptr_l = {
+    .enter = t20_ptr_enter,
+    .leave = t20_ptr_leave,
+    .motion = t20_ptr_motion,
+    .button = t20_ptr_button,
+    .axis = t21_ptr_axis,
+    .axis_source = t21_ptr_axis_source,
+    .frame = t21_ptr_frame,
 };
 
 int main(void) {
@@ -818,6 +890,96 @@ int main(void) {
         wl_pointer_release(ptr);
         wl_keyboard_release(kb);
         wl_seat_release(seat);
+        wl_compositor_destroy(wcomp);
+        wl_registry_destroy(reg);
+        wl_display_disconnect(cd);
+        /* server thread intentionally left running for Test 17 */
+    }
+
+    /* Test 21: wl_output v4 bind sequence (geometry/mode/scale/
+     * name/description/done from stored output state) + pointer
+     * axis events (axis_source once per enter, axis, frame). */
+    {
+        struct wl_display *srv_display = wubu_compositor_get_display(comp);
+        int sv[2];
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0) {
+            fprintf(stderr, "FAIL: socketpair (t21)\n"); return 1;
+        }
+        struct wl_client *srv_client = wl_client_create(srv_display, sv[0]);
+        struct wl_display *cd = wl_display_connect_to_fd(sv[1]);
+        if (!srv_client || !cd) {
+            fprintf(stderr, "FAIL: loopback client connect (t21)\n"); return 1;
+        }
+        static const struct wl_registry_listener reg_l = {
+            t17_reg_global, t17_reg_remove
+        };
+        struct wl_registry *reg = wl_display_get_registry(cd);
+        wl_registry_add_listener(reg, &reg_l, NULL);
+        if (!t17_server_running) {
+            if (pthread_create(&t17_server_thread, NULL, t17_server, srv_display) != 0) {
+                fprintf(stderr, "FAIL: server thread (t21)\n"); return 1;
+            }
+            t17_server_running = 1;
+        }
+        if (wl_display_roundtrip(cd) < 0 || !t17_output_name || t17_output_ver < 4) {
+            fprintf(stderr, "FAIL: wl_output v4 not advertised (t21)\n"); return 1;
+        }
+        struct wl_output *out = wl_registry_bind(reg, t17_output_name,
+                                                 &wl_output_interface, 4);
+        struct wl_seat *seat = wl_registry_bind(reg, t17_seat_name,
+                                                &wl_seat_interface, 5);
+        struct wl_compositor *wcomp = wl_registry_bind(reg, t17_comp_name,
+                                                       &wl_compositor_interface, 4);
+        if (!out || !seat || !wcomp) {
+            fprintf(stderr, "FAIL: bind output/seat/compositor (t21)\n"); return 1;
+        }
+        wl_output_add_listener(out, &t21_out_l, NULL);
+        struct wl_pointer *ptr = wl_seat_get_pointer(seat);
+        wl_pointer_add_listener(ptr, &t21_ptr_l, NULL);
+        struct wl_surface *surf = wl_compositor_create_surface(wcomp);
+        if (wl_display_roundtrip(cd) < 0) {
+            fprintf(stderr, "FAIL: output bind roundtrip (t21)\n"); return 1;
+        }
+        if (t21_geo_pw != 527 || t21_geo_ph != 296 || t21_geo_sub != 0 ||
+            strcmp(t21_geo_make, "WuBuOS") != 0 || strcmp(t21_geo_model, "wl-1") != 0 ||
+            t21_geo_transform != 0 ||
+            t21_mode_w != 1920 || t21_mode_h != 1080 || t21_mode_refresh != 60000 ||
+            (t21_mode_flags & 3) != 3 ||
+            t21_scale != 1 || strcmp(t21_out_name, "wl-1") != 0 ||
+            strstr(t21_out_desc, "1920x1080") == NULL || t21_done_count < 1) {
+            fprintf(stderr, "FAIL: output sequence "
+                    "(geo %dx%dmm sub=%d %s/%s tr=%d mode %dx%d@%d flags=%u "
+                    "scale=%d name=%s desc=%s done=%d)\n",
+                    t21_geo_pw, t21_geo_ph, t21_geo_sub, t21_geo_make,
+                    t21_geo_model, t21_geo_transform, t21_mode_w, t21_mode_h,
+                    t21_mode_refresh, t21_mode_flags, t21_scale,
+                    t21_out_name, t21_out_desc, t21_done_count);
+            return 1;
+        }
+        printf("✅ output: geometry/mode/scale/name/description/done sequence\n");
+
+        if (!wubu_compositor_seat_pointer_enter(comp, 0, 5.0, 6.0, NULL) ||
+            wl_display_roundtrip(cd) < 0) {
+            fprintf(stderr, "FAIL: pointer enter (t21)\n"); return 1;
+        }
+        if (!wubu_compositor_seat_pointer_axis(comp, 0, 15.0) ||
+            wl_display_roundtrip(cd) < 0 || !t21_axis_seen ||
+            t21_axis_axis != 0 || t21_axis_value != (int32_t)(15.0 * 256) ||
+            t21_axis_source != 0 || !t21_frame_seen) {
+            fprintf(stderr, "FAIL: pointer axis (t21) axis=%u val=%d src=%d frame=%d\n",
+                    t21_axis_axis, t21_axis_value, t21_axis_source, t21_frame_seen);
+            return 1;
+        }
+        if (wubu_compositor_seat_pointer_axis(comp, 7, 1.0)) {
+            fprintf(stderr, "FAIL: invalid axis accepted\n"); return 1;
+        }
+        printf("✅ seat: pointer axis_source/axis/frame, bad axis rejected\n");
+
+        wubu_compositor_seat_pointer_leave(comp);
+        wl_surface_destroy(surf);
+        wl_pointer_release(ptr);
+        wl_seat_release(seat);
+        wl_output_release(out);
         wl_compositor_destroy(wcomp);
         wl_registry_destroy(reg);
         wl_display_disconnect(cd);

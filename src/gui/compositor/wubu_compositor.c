@@ -38,6 +38,7 @@ struct WuBuCompositor {
     struct wl_global *compositor_global; /* wl_compositor v4 global */
     struct wl_global *xdg_global; /* xdg_wm_base v2 global */
     struct wl_global *seat_global; /* wl_seat v5 global */
+    struct wl_global *output_global; /* wl_output v4 global */
     /* Seat state (minimal module: one seat, latest bound keyboard/
      * pointer resource receives events; touch not advertised). */
     struct wl_resource *seat_keyboard;
@@ -49,6 +50,7 @@ struct WuBuCompositor {
     uint32_t seat_serial;
     uint32_t kb_pressed[128];
     int kb_pressed_n;
+    int ptr_axis_source_sent;
 };
 
 struct WuBuWindow {
@@ -1170,6 +1172,7 @@ bool wubu_compositor_seat_pointer_enter(WuBuCompositor *comp, int surface_index,
         comp->ptr_focus_surface != s->resource)
         wl_pointer_send_leave(comp->seat_pointer, serial, comp->ptr_focus_surface);
     comp->ptr_focus_surface = s->resource;
+    comp->ptr_axis_source_sent = 0;
     if (comp->seat_pointer)
         wl_pointer_send_enter(comp->seat_pointer, serial, s->resource,
                               wl_fixed_from_double(x), wl_fixed_from_double(y));
@@ -1200,6 +1203,20 @@ bool wubu_compositor_seat_pointer_button(WuBuCompositor *comp, uint32_t button, 
     return true;
 }
 
+bool wubu_compositor_seat_pointer_axis(WuBuCompositor *comp, uint32_t axis, double value) {
+    if (!comp || !comp->seat_pointer || !comp->ptr_focus_surface) return false;
+    if (axis > WL_POINTER_AXIS_HORIZONTAL_SCROLL) return false;
+    uint32_t version = wl_resource_get_version(comp->seat_pointer);
+    if (version >= 5 && !comp->ptr_axis_source_sent) {
+        wl_pointer_send_axis_source(comp->seat_pointer, WL_POINTER_AXIS_SOURCE_WHEEL);
+        comp->ptr_axis_source_sent = 1;
+    }
+    wl_pointer_send_axis(comp->seat_pointer, wl_seat_now_ms(), axis,
+                         wl_fixed_from_double(value));
+    if (version >= 5) wl_pointer_send_frame(comp->seat_pointer);
+    return true;
+}
+
 bool wubu_compositor_seat_get_keyboard_focus(WuBuCompositor *comp, int *surface_index) {
     if (!comp || !comp->kb_focus_surface) return false;
     int idx = wl_surface_index_of(comp, comp->kb_focus_surface);
@@ -1214,6 +1231,52 @@ bool wubu_compositor_seat_get_pointer_focus(WuBuCompositor *comp, int *surface_i
     if (idx < 0) return false;
     if (surface_index) *surface_index = idx;
     return true;
+}
+
+/* ================================================================
+ * wl_output v4: single local output from stored comp->output state.
+ * Bind sends geometry, mode (current|preferred), scale (v2+),
+ * name/description (v4+), then done (v2+) -- protocol order.
+ * ================================================================ */
+
+static void wl_output_release_impl(struct wl_client *c, struct wl_resource *res) {
+    (void)c;
+    wl_resource_destroy(res);
+}
+static const struct wl_output_interface wl_output_impl = {
+    .release = wl_output_release_impl,
+};
+
+static void wl_output_bind(struct wl_client *client, void *data,
+                           uint32_t version, uint32_t id) {
+    WuBuCompositor *comp = (WuBuCompositor *)data;
+    struct wl_resource *res = wl_resource_create(client, &wl_output_interface, version, id);
+    if (!res) { wl_client_post_no_memory(client); return; }
+    wl_resource_set_implementation(res, &wl_output_impl, comp, NULL);
+    WuBuOutput *o = comp->output;
+    int32_t pw = o ? o->phys_width : 0;
+    int32_t ph = o ? o->phys_height : 0;
+    wl_output_send_geometry(res,
+                            o ? o->x : 0, o ? o->y : 0, pw, ph,
+                            WL_OUTPUT_SUBPIXEL_UNKNOWN,
+                            "WuBuOS", o ? o->name : "wl-1",
+                            WL_OUTPUT_TRANSFORM_NORMAL);
+    wl_output_send_mode(res, WL_OUTPUT_MODE_CURRENT | WL_OUTPUT_MODE_PREFERRED,
+                        o ? o->width : 0, o ? o->height : 0,
+                        o ? o->refresh_rate : 0);
+    if (version >= 2) {
+        int32_t factor = o ? (int32_t)(o->scale + 0.5) : 1;
+        if (factor < 1) factor = 1;
+        wl_output_send_scale(res, factor);
+    }
+    if (version >= 4) {
+        wl_output_send_name(res, o ? o->name : "wl-1");
+        char desc[96];
+        snprintf(desc, sizeof(desc), "WuBuOS %s %dx%d",
+                 o ? o->name : "wl-1", o ? o->width : 0, o ? o->height : 0);
+        wl_output_send_description(res, desc);
+    }
+    if (version >= 2) wl_output_send_done(res);
 }
 
 /* ================================================================
@@ -1291,6 +1354,15 @@ WuBuCompositor *wubu_compositor_create(void) {
                                          &wl_seat_interface, 5,
                                          comp, wl_seat_bind);
     if (!comp->seat_global) {
+        free(comp->output);
+        wl_display_destroy(comp->display);
+        free(comp);
+        return NULL;
+    }
+    comp->output_global = wl_global_create(comp->display,
+                                           &wl_output_interface, 4,
+                                           comp, wl_output_bind);
+    if (!comp->output_global) {
         free(comp->output);
         wl_display_destroy(comp->display);
         free(comp);

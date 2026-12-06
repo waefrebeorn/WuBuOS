@@ -153,6 +153,7 @@ bool wubu_compositor_seat_pointer_enter(WuBuCompositor *comp, int surface_index,
                                         double x, double y, uint32_t *serial_out);
 bool wubu_compositor_seat_pointer_leave(WuBuCompositor *comp);
 bool wubu_compositor_seat_pointer_motion(WuBuCompositor *comp, double x, double y);
+bool wubu_compositor_seat_pointer_axis(WuBuCompositor *comp, uint32_t axis, double value);
 bool wubu_compositor_seat_pointer_button(WuBuCompositor *comp, uint32_t button, int pressed);
 bool wubu_compositor_seat_get_keyboard_focus(WuBuCompositor *comp, int *surface_index);
 bool wubu_compositor_seat_get_pointer_focus(WuBuCompositor *comp, int *surface_index);
