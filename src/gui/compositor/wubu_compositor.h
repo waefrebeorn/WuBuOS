@@ -125,6 +125,13 @@ void wubu_window_clear_damage(WuBuWindow *win);
 bool wubu_output_get_damage(WuBuOutput *out, int *x, int *y, int *w, int *h);
 void wubu_output_clear_damage(WuBuOutput *out);
 
+/* Protocol surfaces (wl_compositor): introspection for tests/shell.
+ * Index follows creation order in the compositor's surface list. */
+int wubu_compositor_wl_surface_count(WuBuCompositor *comp);
+bool wubu_compositor_wl_surface_get_damage(WuBuCompositor *comp, int index,
+                                           int *x, int *y, int *w, int *h);
+struct wl_resource *wubu_compositor_wl_surface_current_buffer(WuBuCompositor *comp, int index);
+
 /* Focus / close state */
 WuBuWindow *wubu_compositor_get_focused(WuBuCompositor *comp);
 bool wubu_window_is_activated(WuBuWindow *win);

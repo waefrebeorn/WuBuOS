@@ -33,6 +33,8 @@ struct WuBuCompositor {
     struct wlr_surface *cursor_surface; /* last set_cursor request */
     int cursor_hotspot_x, cursor_hotspot_y;
     VkInstance vk_instance;       /* NULL until wubu_compositor_gpu_init */
+    struct wl_list wl_surfaces;   /* live protocol surfaces (WuBuWlSurface.link) */
+    struct wl_global *compositor_global; /* wl_compositor v4 global */
 };
 
 struct WuBuWindow {
@@ -82,6 +84,336 @@ static struct WuBuCompositor *g_compositor = NULL;
  * advertised (see wubu_compositor_create). */
 
 /* ================================================================
+ * wl_compositor (v4) + wl_surface + wl_region
+ *
+ * Real server-side implementation. Surface state is double-buffered
+ * per protocol: attach sets the pending buffer; commit atomically
+ * promotes it, sends wl_buffer.release for the replaced current
+ * buffer, applies the pending damage union, and completes frame
+ * callbacks registered since the last commit (wl_callback.done).
+ * An attached-but-uncommitted buffer replaced by another attach
+ * receives NO release (protocol rule). Regions snapshot their rect
+ * list at set_*_region time. damage_buffer shares the damage union
+ * (buffer-coordinate scaling/transform conversion is not modeled in
+ * this minimal module; transform/scale values are stored).
+ * xdg_wm_base remains deliberately unadvertised: protocol surfaces
+ * here are role-less until the hosted path provides real xdg.
+ * ================================================================ */
+
+typedef struct { int x, y, w, h; } WuBuWlRect;
+
+typedef struct {
+    struct wl_resource *resource;
+    struct wl_list link;               /* in comp->wl_surfaces */
+    struct wl_listener destroy_listener;
+    WuBuCompositor *comp;
+    struct wl_resource *pending_buffer; /* NULL unless attach since commit */
+    int pending_buf_set;
+    int32_t pending_x, pending_y;
+    struct wl_resource *current_buffer; /* NULL = no content */
+    int dmg_x, dmg_y, dmg_w, dmg_h;     /* pending damage union */
+    bool dmg_dirty;
+    int cur_dmg_x, cur_dmg_y, cur_dmg_w, cur_dmg_h; /* last committed */
+    bool cur_dmg_dirty;
+    int buffer_scale, pending_scale;
+    int32_t buffer_transform, pending_transform;
+    WuBuWlRect input_rects[64];  int input_count;
+    WuBuWlRect opaque_rects[64]; int opaque_count;
+    struct wl_list frame_callbacks;     /* WuBuWlCallbackNode list */
+} WuBuWlSurface;
+
+typedef struct {
+    struct wl_resource *resource;
+    struct wl_list link;
+} WuBuWlCallbackNode;
+
+typedef struct {
+    struct wl_resource *resource;
+    struct wl_listener destroy_listener;
+    WuBuWlRect rects[64];
+    int count;
+} WuBuWlRegion;
+
+static void wl_rect_union(int *x, int *y, int *w, int *h, bool *dirty,
+                          int nx, int ny, int nw, int nh) {
+    if (nw <= 0 || nh <= 0) return;
+    if (!*dirty) { *x = nx; *y = ny; *w = nw; *h = nh; *dirty = true; return; }
+    int x2 = *x + *w, nx2 = nx + nw;
+    int y2 = *y + *h, ny2 = ny + nh;
+    if (nx < *x) *x = nx;
+    if (ny < *y) *y = ny;
+    if (nx2 > x2) x2 = nx2;
+    if (ny2 > y2) y2 = ny2;
+    *w = x2 - *x;
+    *h = y2 - *y;
+}
+
+static void wl_surface_on_destroy(struct wl_listener *l, void *data) {
+    (void)data;
+    WuBuWlSurface *s = wl_container_of(l, s, destroy_listener);
+    wl_list_remove(&s->link);
+    WuBuWlCallbackNode *cb, *tmp;
+    wl_list_for_each_safe(cb, tmp, &s->frame_callbacks, link) {
+        wl_list_remove(&cb->link);
+        wl_resource_destroy(cb->resource);
+        free(cb);
+    }
+    free(s);
+}
+
+static void wl_region_on_destroy(struct wl_listener *l, void *data) {
+    (void)data;
+    WuBuWlRegion *r = wl_container_of(l, r, destroy_listener);
+    free(r);
+}
+
+static WuBuWlSurface *wl_surface_from_resource(struct wl_resource *res) {
+    return (WuBuWlSurface *)wl_resource_get_user_data(res);
+}
+
+static void wl_surface_destroy_impl(struct wl_client *client, struct wl_resource *res) {
+    WuBuWlSurface *s = wl_surface_from_resource(res);
+    if (s->current_buffer) wl_buffer_send_release(s->current_buffer);
+    wl_resource_destroy(res); /* destroy listener frees s */
+}
+
+static void wl_surface_attach_impl(struct wl_client *client, struct wl_resource *res,
+                                   struct wl_resource *buffer,
+                                   int32_t x, int32_t y) {
+    WuBuWlSurface *s = wl_surface_from_resource(res);
+    s->pending_buffer = buffer;
+    s->pending_buf_set = 1;
+    s->pending_x = x;
+    s->pending_y = y;
+}
+
+static void wl_surface_damage_impl(struct wl_client *client, struct wl_resource *res,
+                                   int32_t x, int32_t y, int32_t w, int32_t h) {
+    WuBuWlSurface *s = wl_surface_from_resource(res);
+    wl_rect_union(&s->dmg_x, &s->dmg_y, &s->dmg_w, &s->dmg_h, &s->dmg_dirty,
+                  x, y, w, h);
+}
+
+static void wl_surface_damage_buffer_impl(struct wl_client *client,
+                                          struct wl_resource *res,
+                                          int32_t x, int32_t y, int32_t w, int32_t h) {
+    /* Buffer coordinates (no buffer object arg in this protocol
+     * revision); no scale/transform conversion modeled here. */
+    wl_surface_damage_impl(client, res, x, y, w, h);
+}
+
+static void wl_surface_frame_impl(struct wl_client *client, struct wl_resource *res, uint32_t callback_id) {
+    WuBuWlSurface *s = wl_surface_from_resource(res);
+    struct wl_resource *cb = wl_resource_create(client, &wl_callback_interface, 1, callback_id);
+    if (!cb) { wl_client_post_no_memory(client); return; }
+    WuBuWlCallbackNode *n = calloc(1, sizeof(*n));
+    if (!n) { wl_resource_destroy(cb); wl_client_post_no_memory(client); return; }
+    n->resource = cb;
+    wl_list_insert(&s->frame_callbacks, &n->link);
+}
+
+static void wl_surface_set_region_snapshot(WuBuWlSurface *s, bool input,
+                                           struct wl_resource *region) {
+    WuBuWlRect *dst = input ? s->input_rects : s->opaque_rects;
+    int *count = input ? &s->input_count : &s->opaque_count;
+    *count = 0;
+    if (!region) return;
+    WuBuWlRegion *r = (WuBuWlRegion *)wl_resource_get_user_data(region);
+    if (!r) return;
+    *count = r->count;
+    memcpy(dst, r->rects, sizeof(WuBuWlRect) * (size_t)r->count);
+}
+
+static void wl_surface_set_input_region_impl(struct wl_client *client, struct wl_resource *res,
+                                             struct wl_resource *region) {
+    wl_surface_set_region_snapshot(wl_surface_from_resource(res), true, region);
+}
+
+static void wl_surface_set_opaque_region_impl(struct wl_client *client, struct wl_resource *res,
+                                              struct wl_resource *region) {
+    wl_surface_set_region_snapshot(wl_surface_from_resource(res), false, region);
+}
+
+static void wl_surface_set_transform_impl(struct wl_client *client, struct wl_resource *res, int32_t transform) {
+    if (transform < 0 || transform > 7) {
+        wl_resource_post_error(res, WL_SURFACE_ERROR_INVALID_TRANSFORM,
+                               "invalid buffer transform");
+        return;
+    }
+    wl_surface_from_resource(res)->pending_transform = transform;
+}
+
+static void wl_surface_set_scale_impl(struct wl_client *client, struct wl_resource *res, int32_t scale) {
+    if (scale < 1) {
+        wl_resource_post_error(res, WL_SURFACE_ERROR_INVALID_SCALE,
+                               "invalid buffer scale");
+        return;
+    }
+    wl_surface_from_resource(res)->pending_scale = scale;
+}
+
+static void wl_surface_commit_impl(struct wl_client *client, struct wl_resource *res) {
+    WuBuWlSurface *s = wl_surface_from_resource(res);
+    if (s->pending_buf_set) {
+        if (s->current_buffer && s->current_buffer != s->pending_buffer)
+            wl_buffer_send_release(s->current_buffer);
+        s->current_buffer = s->pending_buffer;
+        s->pending_buffer = NULL;
+        s->pending_buf_set = 0;
+    }
+    if (s->dmg_dirty) {
+        s->cur_dmg_x = s->dmg_x; s->cur_dmg_y = s->dmg_y;
+        s->cur_dmg_w = s->dmg_w; s->cur_dmg_h = s->dmg_h;
+        s->cur_dmg_dirty = true;
+        s->dmg_dirty = false; s->dmg_w = 0; s->dmg_h = 0;
+        WuBuOutput *o = s->comp->output;
+        if (o) wl_rect_union(&o->dmg_x, &o->dmg_y, &o->dmg_w, &o->dmg_h,
+                             &o->dmg_dirty, s->cur_dmg_x, s->cur_dmg_y,
+                             s->cur_dmg_w, s->cur_dmg_h);
+    }
+    s->buffer_scale = s->pending_scale;
+    s->buffer_transform = s->pending_transform;
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    uint32_t ms = (uint32_t)(ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+    WuBuWlCallbackNode *cb, *tmp;
+    wl_list_for_each_safe(cb, tmp, &s->frame_callbacks, link) {
+        wl_list_remove(&cb->link);
+        wl_callback_send_done(cb->resource, ms);
+        wl_resource_destroy(cb->resource);
+        free(cb);
+    }
+}
+
+static const struct wl_surface_interface wl_surface_impl = {
+    .destroy = wl_surface_destroy_impl,
+    .attach = wl_surface_attach_impl,
+    .damage = wl_surface_damage_impl,
+    .frame = wl_surface_frame_impl,
+    .set_opaque_region = wl_surface_set_opaque_region_impl,
+    .set_input_region = wl_surface_set_input_region_impl,
+    .commit = wl_surface_commit_impl,
+    .set_buffer_transform = wl_surface_set_transform_impl,
+    .set_buffer_scale = wl_surface_set_scale_impl,
+    .damage_buffer = wl_surface_damage_buffer_impl,
+};
+
+static void wl_region_destroy_impl(struct wl_client *client, struct wl_resource *res) {
+    wl_resource_destroy(res); /* destroy listener frees the region */
+}
+
+static void wl_region_add_impl(struct wl_client *client, struct wl_resource *res,
+                               int32_t x, int32_t y, int32_t w, int32_t h) {
+    WuBuWlRegion *r = (WuBuWlRegion *)wl_resource_get_user_data(res);
+    if (!r || w <= 0 || h <= 0) return;
+    if (r->count < 64) r->rects[r->count++] = (WuBuWlRect){x, y, w, h};
+}
+
+static void wl_region_subtract_impl(struct wl_client *client, struct wl_resource *res,
+                                    int32_t x, int32_t y, int32_t w, int32_t h) {
+    WuBuWlRegion *r = (WuBuWlRegion *)wl_resource_get_user_data(res);
+    if (!r || w <= 0 || h <= 0) return;
+    WuBuWlRect out[64];
+    int n = 0, x2 = x + w, y2 = y + h;
+    for (int i = 0; i < r->count; i++) {
+        WuBuWlRect a = r->rects[i];
+        int ax2 = a.x + a.w, ay2 = a.y + a.h;
+        if (x >= ax2 || x2 <= a.x || y >= ay2 || y2 <= a.y) {
+            if (n < 64) out[n++] = a;
+            continue;
+        }
+        int iy1 = a.y > y ? a.y : y;
+        int iy2 = ay2 < y2 ? ay2 : y2;
+        if (y > a.y && n < 64) out[n++] = (WuBuWlRect){a.x, a.y, a.w, y - a.y};
+        if (y2 < ay2 && n < 64) out[n++] = (WuBuWlRect){a.x, y2, a.w, ay2 - y2};
+        if (x > a.x && n < 64) out[n++] = (WuBuWlRect){a.x, iy1, x - a.x, iy2 - iy1};
+        if (x2 < ax2 && n < 64) out[n++] = (WuBuWlRect){x2, iy1, ax2 - x2, iy2 - iy1};
+    }
+    r->count = n;
+    memcpy(r->rects, out, sizeof(WuBuWlRect) * (size_t)n);
+}
+
+static const struct wl_region_interface wl_region_impl = {
+    .destroy = wl_region_destroy_impl,
+    .add = wl_region_add_impl,
+    .subtract = wl_region_subtract_impl,
+};
+
+static void wl_compositor_create_region_impl(struct wl_client *client, struct wl_resource *cres, uint32_t id) {
+    uint32_t version = wl_resource_get_version(cres);
+    struct wl_resource *res = wl_resource_create(client, &wl_region_interface, version, id);
+    if (!res) { wl_client_post_no_memory(client); return; }
+    WuBuWlRegion *r = calloc(1, sizeof(*r));
+    if (!r) { wl_resource_destroy(res); wl_client_post_no_memory(client); return; }
+    r->resource = res;
+    wl_resource_set_implementation(res, &wl_region_impl, r, NULL);
+    r->destroy_listener.notify = wl_region_on_destroy;
+    wl_resource_add_destroy_listener(res, &r->destroy_listener);
+}
+
+static void wl_compositor_create_surface_impl(struct wl_client *client, struct wl_resource *cres, uint32_t id) {
+    WuBuCompositor *comp = (WuBuCompositor *)wl_resource_get_user_data(cres);
+    uint32_t version = wl_resource_get_version(cres);
+    struct wl_resource *res = wl_resource_create(client, &wl_surface_interface, version, id);
+    if (!res) { wl_client_post_no_memory(client); return; }
+    WuBuWlSurface *s = calloc(1, sizeof(*s));
+    if (!s) { wl_resource_destroy(res); wl_client_post_no_memory(client); return; }
+    s->comp = comp;
+    s->resource = res;
+    s->pending_scale = 1;
+    s->buffer_scale = 1;
+    wl_list_init(&s->frame_callbacks);
+    wl_resource_set_implementation(res, &wl_surface_impl, s, NULL);
+    s->destroy_listener.notify = wl_surface_on_destroy;
+    wl_resource_add_destroy_listener(res, &s->destroy_listener);
+    wl_list_insert(comp->wl_surfaces.prev, &s->link);
+}
+
+static const struct wl_compositor_interface wl_compositor_impl = {
+    .create_surface = wl_compositor_create_surface_impl,
+    .create_region = wl_compositor_create_region_impl,
+};
+
+static void wl_compositor_bind(struct wl_client *client, void *data,
+                               uint32_t version, uint32_t id) {
+    struct wl_resource *res = wl_resource_create(client, &wl_compositor_interface, version, id);
+    if (!res) { wl_client_post_no_memory(client); return; }
+    wl_resource_set_implementation(res, &wl_compositor_impl, data, NULL);
+}
+
+/* Protocol-surface introspection (creation-order indexes). */
+int wubu_compositor_wl_surface_count(WuBuCompositor *comp) {
+    if (!comp) return 0;
+    return wl_list_length(&comp->wl_surfaces);
+}
+
+static WuBuWlSurface *wl_surface_at(WuBuCompositor *comp, int index) {
+    if (!comp || index < 0) return NULL;
+    WuBuWlSurface *s;
+    int i = 0;
+    wl_list_for_each(s, &comp->wl_surfaces, link) {
+        if (i++ == index) return s;
+    }
+    return NULL;
+}
+
+bool wubu_compositor_wl_surface_get_damage(WuBuCompositor *comp, int index,
+                                           int *x, int *y, int *w, int *h) {
+    WuBuWlSurface *s = wl_surface_at(comp, index);
+    if (!s || !s->cur_dmg_dirty) return false;
+    if (x) *x = s->cur_dmg_x;
+    if (y) *y = s->cur_dmg_y;
+    if (w) *w = s->cur_dmg_w;
+    if (h) *h = s->cur_dmg_h;
+    return true;
+}
+
+struct wl_resource *wubu_compositor_wl_surface_current_buffer(WuBuCompositor *comp, int index) {
+    WuBuWlSurface *s = wl_surface_at(comp, index);
+    return s ? s->current_buffer : NULL;
+}
+
+/* ================================================================
  * Compositor Lifecycle
  * ================================================================ */
 
@@ -101,6 +433,7 @@ WuBuCompositor *wubu_compositor_create(void) {
     comp->running = false;
     comp->window_count = 0;
     wl_list_init(&comp->windows);
+    wl_list_init(&comp->wl_surfaces);
     comp->focused = NULL;
 
     /* The single local output. get_outputs()/get_output() both read
@@ -122,11 +455,22 @@ WuBuCompositor *wubu_compositor_create(void) {
     /* Add Wayland globals.
      * wl_shm: provided by libwayland-server itself (advertises formats
      * on bind, validates pools/buffers). Do NOT hand-roll it.
-     * xdg_wm_base: deliberately NOT advertised. A bare resource with a
-     * NULL implementation crashes dispatch on the first client request,
-     * and a real xdg chain needs wl_compositor/wl_surface roles this
-     * minimal module does not implement (hosted path owns real xdg). */
+     * wl_compositor v4: implemented below (surfaces, regions, frame
+     * callbacks, buffer release). xdg_wm_base: deliberately NOT
+     * advertised. A bare resource with a NULL implementation crashes
+     * dispatch on the first client request, and role objects
+     * (xdg_surface/toplevel) are not implemented here (hosted path
+     * owns real xdg). */
     if (wl_display_init_shm(comp->display) != 0) {
+        free(comp->output);
+        wl_display_destroy(comp->display);
+        free(comp);
+        return NULL;
+    }
+    comp->compositor_global = wl_global_create(comp->display,
+                                               &wl_compositor_interface, 4,
+                                               comp, wl_compositor_bind);
+    if (!comp->compositor_global) {
         free(comp->output);
         wl_display_destroy(comp->display);
         free(comp);
