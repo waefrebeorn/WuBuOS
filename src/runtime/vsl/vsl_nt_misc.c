@@ -1147,6 +1147,22 @@ int64_t vsl_nt_wait_for_keyed_event(uint64_t a, uint64_t b, uint64_t c, uint64_t
 
 
 /* Register all misc handlers into the global dispatch table. */
+/* 188 slot: same syscall as io.c's 184 (ReactOS 0-based SSN 187 ->
+ * 1-based dispatch 188). Delegates to the one real implementation.
+ * Was: a GNU nested-function stub inside the register function
+ * below that discarded everything and returned SUCCESS. */
+int64_t vsl_nt_query_volume_information_file(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t); /* io.c */
+static int64_t vsl_nt_query_volume_information_file_188(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
+    return vsl_nt_query_volume_information_file(a, b, c, d, e, f);
+}
+
+/* 279: NtVdmControl -- NTVDM subsystem control; no DOS VM exists in
+ * this bridge. Was: nested-function no-op returning SUCCESS. */
+int64_t vsl_nt_vdm_control(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
+    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
+    return NT_STATUS_NOT_IMPLEMENTED;
+}
+
 void vsl_nt_misc_register(vsl_syscall_fn_t *tbl, int size) {
     (void)size;
     /* Boot/driver entries */
@@ -1275,17 +1291,8 @@ void vsl_nt_misc_register(vsl_syscall_fn_t *tbl, int size) {
     tbl[204-1] = vsl_nt_reply_wait_receive_port;
     tbl[205-1] = vsl_nt_reply_wait_receive_port_ex;
     tbl[206-1] = vsl_nt_reply_wait_reply_port;
-    /* 188: NtQueryVolumeInformationFile (5) -- report volume size/free space */
-int64_t vsl_nt_query_volume_information_file(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
-    return NT_STATUS_SUCCESS;
-}
-
-/* 279: NtVdmControl (2) -- virtual DOS machine control (no-op in our model) */
-int64_t vsl_nt_vdm_control(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
-    return NT_STATUS_SUCCESS;
-}
+    /* 188: NtQueryVolumeInformationFile -- delegate defined above
+     * (second slot; ReactOS SSN 187 -> dispatch 188). */
 
 /* LPC (canonical ReactOS ordinals; registered once above at 204/205/206) */
 tbl[208-1] = vsl_nt_request_port;
@@ -1302,6 +1309,6 @@ tbl[291-1] = vsl_nt_open_keyed_event;
 tbl[292-1] = vsl_nt_release_keyed_event;
 tbl[293-1] = vsl_nt_wait_for_keyed_event;
 /* Final two */
-tbl[188-1] = vsl_nt_query_volume_information_file;
+tbl[188-1] = vsl_nt_query_volume_information_file_188;
 tbl[279-1] = vsl_nt_vdm_control;
 }

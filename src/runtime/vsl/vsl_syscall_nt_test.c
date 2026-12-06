@@ -1566,15 +1566,85 @@ int main(void) {
         r = vsl_nt_syscall_dispatch(&ctx, 82, args, 1);
         CHECK(r == NT_STATUS_SUCCESS, "NtFlushBuffersFile fsyncs the fd");
 
-        /* NtQueryVolumeInformationFile (184) — real total/free bytes. */
+        /* NtQueryVolumeInformationFile (184) — REAL NT layout:
+         * a=handle, b=iosb, c=buffer, d=length, e=class. */
         uint8_t vol[32]; memset(vol, 0, sizeof(vol));
+        uint64_t iosb[2] = {0, 0};
         memset(args, 0, sizeof(args));
         args[0] = (uint64_t)fh;
-        args[3] = (uint64_t)(uintptr_t)vol;
-        r = vsl_nt_syscall_dispatch(&ctx, 184, args, 4);
-        CHECK(r == NT_STATUS_SUCCESS, "NtQueryVolumeInformationFile SUCCESS");
+        args[1] = (uint64_t)(uintptr_t)iosb;
+        args[2] = (uint64_t)(uintptr_t)vol;
+        args[3] = sizeof(vol);
+        args[4] = 3;  /* FileFsSizeInformation */
+        r = vsl_nt_syscall_dispatch(&ctx, 184, args, 5);
+        CHECK(r == NT_STATUS_SUCCESS, "NtQueryVolumeInformationFile class3 SUCCESS");
         uint64_t total_bytes = *(uint64_t *)vol;
         CHECK(total_bytes > 0, "NtQueryVolumeInformationFile reports nonzero total bytes");
+        CHECK(iosb[1] == 32, "NtQueryVolumeInformationFile iosb Information=32");
+
+        /* Class 1 FileFsVolumeInformation: serial + label + FILETIME. */
+        uint8_t vbuf[128]; memset(vbuf, 0, sizeof(vbuf));
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)fh;
+        args[1] = (uint64_t)(uintptr_t)iosb;
+        args[2] = (uint64_t)(uintptr_t)vbuf;
+        args[3] = sizeof(vbuf);
+        args[4] = 1;
+        r = vsl_nt_syscall_dispatch(&ctx, 184, args, 5);
+        CHECK(r == NT_STATUS_SUCCESS && *(uint64_t *)(vbuf) > 0,
+              "VolumeInformation creation FILETIME nonzero");
+        CHECK(*(uint32_t *)(vbuf + 8) != 0, "VolumeInformation serial nonzero");
+        CHECK(*(uint32_t *)(vbuf + 12) > 0, "VolumeInformation label length nonzero");
+
+        /* Set label (258 class 2) -> query class 1 reads it back. */
+        uint16_t lab[4] = { 'W', 'U', 'B', 'U' };
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)fh;
+        args[2] = (uint64_t)(uintptr_t)lab;
+        args[3] = sizeof(lab);
+        args[4] = 2;  /* FileFsLabelInformation */
+        r = vsl_nt_syscall_dispatch(&ctx, 258, args, 5);
+        CHECK(r == NT_STATUS_SUCCESS, "NtSetVolumeInformationFile label SUCCESS");
+        memset(vbuf, 0, sizeof(vbuf));
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)fh;
+        args[2] = (uint64_t)(uintptr_t)vbuf;
+        args[3] = sizeof(vbuf);
+        args[4] = 1;
+        r = vsl_nt_syscall_dispatch(&ctx, 184, args, 5);
+        CHECK(r == NT_STATUS_SUCCESS &&
+              vbuf[17] == 'W' && vbuf[19] == 'U' && vbuf[21] == 'B' && vbuf[23] == 'U',
+              "VolumeInformation label round-trips set label");
+
+        /* Bad class + short buffer + wrong-slot delegate (188). */
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)fh;
+        args[2] = (uint64_t)(uintptr_t)vbuf;
+        args[3] = sizeof(vbuf);
+        args[4] = 9;
+        r = vsl_nt_syscall_dispatch(&ctx, 184, args, 5);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "VolumeInformation bad class rejected");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)fh;
+        args[2] = (uint64_t)(uintptr_t)vbuf;
+        args[3] = 4;
+        args[4] = 1;
+        r = vsl_nt_syscall_dispatch(&ctx, 184, args, 5);
+        CHECK(r == NT_STATUS_BUFFER_TOO_SMALL, "VolumeInformation short buffer rejected");
+        memset(vol, 0, sizeof(vol));
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)fh;
+        args[2] = (uint64_t)(uintptr_t)vol;
+        args[3] = sizeof(vol);
+        args[4] = 3;
+        r = vsl_nt_syscall_dispatch(&ctx, 188, args, 5);
+        CHECK(r == NT_STATUS_SUCCESS && *(uint64_t *)vol > 0,
+              "VolumeInformation via slot 188 delegates to real impl");
+
+        /* NtVdmControl (279): no DOS VM modeled -- honest failure. */
+        memset(args, 0, sizeof(args));
+        r = vsl_nt_syscall_dispatch(&ctx, 279, args, 1);
+        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtVdmControl honest NOT_IMPLEMENTED");
 
         /* NtClose (28) the file handle. */
         memset(args, 0, sizeof(args));

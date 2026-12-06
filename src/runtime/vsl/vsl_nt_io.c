@@ -280,31 +280,136 @@ int64_t vsl_nt_unmap_view_of_section(uint64_t a_proc, uint64_t b_base,
 }
 
 /* NtQueryVolumeInformationFile (184): report total/free bytes for the file's fs. */
-int64_t vsl_nt_query_volume_information_file(uint64_t a_handle, uint64_t b_info,
-                                             uint64_t c_len, uint64_t d_fs_info,
-                                             uint64_t e, uint64_t f) {
-    (void)e; (void)f;
-    if (!a_handle || !d_fs_info) return NT_STATUS_INVALID_PARAMETER;
+/* Volume label storage, shared by NtSetVolumeInformationFile
+ * (FileFsLabelInformation) and the Volume query below. Real hosts
+ * relabel via mount ioctls; this bridge has no mount, so the label
+ * is bridge state (observable through the query class, which is
+ * the only consumer-visible contract). */
+static uint16_t g_nt_volume_label[32];
+static uint32_t g_nt_volume_label_chars = 0;  /* 0 = unset: query falls back to fstype */
+
+static void nt_utf16_write(uint8_t *dst, const char *ascii) {
+    int i = 0;
+    for (; ascii[i] && i < 4096; i++) {
+        dst[2*i] = (uint8_t)ascii[i]; dst[2*i+1] = 0;
+    }
+    dst[2*i] = 0; dst[2*i+1] = 0;
+}
+
+/* Filesystem type name for an fd (glibc statvfs has no f_fstypename
+ * on Linux): resolve /proc/self/fd/N, then longest-prefix match in
+ * /proc/mounts. Fallback "WuBuFS". */
+static void nt_fstype_for_fd(int fd, char *buf, size_t bufsz) {
+    buf[0] = 0;
+    char linkpath[64];
+    snprintf(linkpath, sizeof(linkpath), "/proc/self/fd/%d", fd);
+    char path[1024];
+    ssize_t n = readlink(linkpath, path, sizeof(path) - 1);
+    if (n < 0) { snprintf(buf, bufsz, "WuBuFS"); return; }
+    path[n] = 0;
+    FILE *mf = fopen("/proc/mounts", "r");
+    if (!mf) { snprintf(buf, bufsz, "WuBuFS"); return; }
+    char line[2048];
+    size_t best = 0;
+    while (fgets(line, sizeof(line), mf)) {
+        char src[256], mnt[1024], type[128];
+        if (sscanf(line, "%255s %1023s %127s", src, mnt, type) != 3) continue;
+        size_t ml = strlen(mnt);
+        if (ml > best && strncmp(path, mnt, ml) == 0 &&
+            (path[ml] == '/' || path[ml] == 0)) {
+            best = ml;
+            snprintf(buf, bufsz, "%s", type);
+        }
+    }
+    fclose(mf);
+    if (!buf[0]) snprintf(buf, bufsz, "WuBuFS");
+}
+
+/* NtQueryVolumeInformationFile (184; also served at 188 by delegate):
+ * REAL NT arg layout a=handle, b=iosb*, c=buffer, d=length, e=class.
+ * Class 1 FileFsVolumeInformation (MS-FSCC 2.5.9): creation FILETIME
+ * from fstat ctime, serial from st_dev, label = stored set-label or
+ * the statvfs fstype name. Class 3 FileFsSizeInformation (32 B).
+ * Class 5 FileFsAttributeInformation. Others -> INVALID_PARAMETER;
+ * short buffer -> BUFFER_TOO_SMALL. Was: bridge-invented layout that
+ * treated the Length argument as a pointer (crash on nonzero length)
+ * and wrote size layout for every class while ignoring `class`. */
+int64_t vsl_nt_query_volume_information_file(uint64_t a_handle, uint64_t b_iosb,
+                                             uint64_t c_buf, uint64_t d_len,
+                                             uint64_t e_class, uint64_t f) {
+    (void)f;
+    if (!a_handle || !c_buf) return NT_STATUS_INVALID_PARAMETER;
     int vsl_fd = -1;
     if (vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a_handle, &vsl_fd) != 0)
         return NT_STATUS_INVALID_HANDLE;
     struct statvfs vfs;
     if (fstatvfs(vsl_fd, &vfs) != 0) return vsl_errno_to_nt_status(errno);
-    /* FILE_FS_FULL_SIZE_INFORMATION layout: TotalAllocationUnits(8),
-     * CallerAvailableAllocationUnits(8), ActualAvailableAllocationUnits(8),
-     * SectorsPerUnit(4), BytesPerSector(4). */
-    uint8_t *out = (uint8_t *)(uintptr_t)d_fs_info;
-    uint64_t total = (uint64_t)vfs.f_blocks * vfs.f_frsize;
-    uint64_t free  = (uint64_t)vfs.f_bfree  * vfs.f_frsize;
-    uint64_t avail = (uint64_t)vfs.f_bavail * vfs.f_frsize;
-    memcpy(out, &total, 8);
-    memcpy(out + 8, &avail, 8);
-    memcpy(out + 16, &free, 8);
-    uint32_t spu = vfs.f_frsize / vfs.f_bsize;
-    uint32_t bps = (uint32_t)vfs.f_bsize;
-    memcpy(out + 24, &spu, 4);
-    memcpy(out + 28, &bps, 4);
-    if (c_len) *(uint32_t *)c_len = 32;
+    uint8_t *out = (uint8_t *)(uintptr_t)c_buf;
+    uint32_t cls = (uint32_t)e_class;
+    uint64_t written = 0;
+    if (cls == 3) {  /* FileFsSizeInformation */
+        if (d_len < 32) return NT_STATUS_BUFFER_TOO_SMALL;
+        uint64_t total = (uint64_t)vfs.f_blocks * vfs.f_frsize;
+        uint64_t freeb = (uint64_t)vfs.f_bfree  * vfs.f_frsize;
+        uint64_t avail = (uint64_t)vfs.f_bavail * vfs.f_frsize;
+        memcpy(out, &total, 8);
+        memcpy(out + 8, &avail, 8);
+        memcpy(out + 16, &freeb, 8);
+        uint32_t spu = vfs.f_frsize / 512;
+        uint32_t bps = 512;
+        memcpy(out + 24, &spu, 4);
+        memcpy(out + 28, &bps, 4);
+        written = 32;
+    } else if (cls == 1) {  /* FileFsVolumeInformation */
+        struct stat st;
+        if (fstat(vsl_fd, &st) != 0) return vsl_errno_to_nt_status(errno);
+        /* Label source: explicit set-label wins, else fstype name. */
+        uint16_t lab16[64];
+        uint32_t lab_chars;
+        if (g_nt_volume_label_chars) {
+            lab_chars = g_nt_volume_label_chars;
+            memcpy(lab16, g_nt_volume_label, lab_chars * 2);
+        } else {
+            char fst[64];
+            nt_fstype_for_fd(vsl_fd, fst, sizeof(fst));
+            lab_chars = 0;
+            while (fst[lab_chars] && lab_chars < 63) {
+                lab16[lab_chars] = (uint16_t)(uint8_t)fst[lab_chars];
+                lab_chars++;
+            }
+        }
+        uint32_t lab_bytes = (lab_chars + 1) * 2;  /* incl NUL, per MS-FSCC */
+        if (d_len < 18 + lab_bytes) return NT_STATUS_BUFFER_TOO_SMALL;
+        /* FILETIME: 100-ns since 1601 = unix*10^7 + 11644473600*10^7. */
+        uint64_t ft = (uint64_t)st.st_ctime * 10000000ULL + 116444736000000000ULL;
+        memcpy(out, &ft, 8);
+        uint32_t serial = (uint32_t)(st.st_dev ^ (st.st_dev >> 32));
+        if (!serial) serial = 1;
+        memcpy(out + 8, &serial, 4);
+        memcpy(out + 12, &lab_bytes, 4);
+        out[16] = 0;  /* SupportsObjects = FALSE (NTFS-only concept) */
+        memcpy(out + 17, lab16, lab_chars * 2);
+        out[17 + lab_chars * 2] = 0; out[18 + lab_chars * 2] = 0;
+        written = 18 + lab_bytes - 1;
+    } else if (cls == 5) {  /* FileFsAttributeInformation */
+        char fst[64];
+        nt_fstype_for_fd(vsl_fd, fst, sizeof(fst));
+        const char *nm = fst;
+        uint32_t nlen = 0;
+        while (nm[nlen] && nlen < 64) nlen++;
+        if (d_len < 12 + (nlen + 1) * 2) return NT_STATUS_BUFFER_TOO_SMALL;
+        uint32_t attrs = 0x0000000F;  /* CASE_SENSITIVE_SEARCH|CASE_PRESERVED|UNICODE_ON_DISK|PERSISTENT_ACLS */
+        uint32_t maxcomp = 255;
+        uint32_t name_bytes = (nlen + 1) * 2;
+        memcpy(out, &attrs, 4);
+        memcpy(out + 4, &maxcomp, 4);
+        memcpy(out + 8, &name_bytes, 4);
+        nt_utf16_write(out + 12, nm);
+        written = 12 + name_bytes - 1;
+    } else {
+        return NT_STATUS_INVALID_PARAMETER;
+    }
+    if (b_iosb) ((uint64_t *)(uintptr_t)b_iosb)[1] = written;
     return NT_STATUS_SUCCESS;
 }
 
@@ -393,14 +498,29 @@ int64_t vsl_nt_query_full_attributes_file(uint64_t a_obj_attr, uint64_t b_info,
 }
 
 /* NtSetVolumeInformationFile (258): accept a volume-label / info-class set. */
+/* NtSetVolumeInformationFile (258): real layout a=handle, b=iosb*,
+ * c=buffer, d=length, e=class. Only FileFsLabelInformation (2) is
+ * settable (MS-FSCC): the UTF-16 label is stored and read back by
+ * the Volume query. Other classes -> INVALID_PARAMETER. Was: both
+ * branches empty SUCCESS discards, handle never validated. */
 int64_t vsl_nt_set_volume_information_file(uint64_t a_handle, uint64_t b_io,
                                            uint64_t c_info, uint64_t d_len,
                                            uint64_t e_class, uint64_t f) {
-    (void)b_io; (void)c_info; (void)d_len; (void)f;
-    /* We honor FileFsLabelInformation (2) only by accepting it (real relabel
-     * needs a mount, out of scope on a tmpfs); other classes are no-ops that
-     * still succeed so a real loader's probe doesn't abort. */
-    if ((uint32_t)e_class == 2) return NT_STATUS_SUCCESS;
+    (void)b_io; (void)f;
+    if (!a_handle) return NT_STATUS_INVALID_PARAMETER;
+    int vsl_fd = -1;
+    if (vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a_handle, &vsl_fd) != 0)
+        return NT_STATUS_INVALID_HANDLE;
+    if ((uint32_t)e_class != 2) return NT_STATUS_INVALID_PARAMETER;
+    if (!c_info || !d_len) return NT_STATUS_INVALID_PARAMETER;
+    uint32_t chars = (uint32_t)(d_len / 2);
+    if (chars > 32) chars = 32;
+    memcpy(g_nt_volume_label, (const void *)(uintptr_t)c_info, chars * 2);
+    /* Trim at first NUL if the caller included one. */
+    g_nt_volume_label_chars = chars;
+    for (uint32_t i = 0; i < chars; i++) {
+        if (g_nt_volume_label[i] == 0) { g_nt_volume_label_chars = i; break; }
+    }
     return NT_STATUS_SUCCESS;
 }
 
