@@ -2952,6 +2952,55 @@ int main(void) {
     CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtSetCachedSigningLevel rejects oversized level");
     }
 
+    /* NtSetEventBoostPriority (230) signals a validated EVENT only;
+     * NtGetDevicePowerState (91) requires its output pointer. */
+    {
+        int64_t r;
+        memset(args, 0, sizeof(args));
+        int64_t ev = vsl_nt_syscall_dispatch(&ctx, 38, args, 1);
+        CHECK(ev != 0, "boost test event created");
+        int64_t tmo0 = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)ev; args[2] = (uint64_t)-1; /* immediate timeout */
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_TIMEOUT, "event unsignaled before boost");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)ev;
+        r = vsl_nt_syscall_dispatch(&ctx, 230, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS, "NtSetEventBoostPriority on event");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)ev; args[2] = (uint64_t)-1; /* immediate timeout */
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);
+        CHECK(r == NT_STATUS_SUCCESS, "boost priority signaled the event");
+        memset(args, 0, sizeof(args));
+        args[0] = 0x7777;
+        r = vsl_nt_syscall_dispatch(&ctx, 230, args, 1);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "boost priority bad handle rejected");
+        uint64_t dbg_h = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)&dbg_h;
+        r = vsl_nt_syscall_dispatch(&ctx, 36, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS && dbg_h != 0, "debug object for boost type check");
+        memset(args, 0, sizeof(args));
+        args[0] = dbg_h;
+        r = vsl_nt_syscall_dispatch(&ctx, 230, args, 1);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "boost priority rejects non-event handle");
+        memset(args, 0, sizeof(args)); args[0] = dbg_h;
+        (void)vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        memset(args, 0, sizeof(args)); args[0] = (uint64_t)ev;
+        (void)vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+
+        uint32_t pstate = 99;
+        memset(args, 0, sizeof(args));
+        args[0] = 0; args[1] = (uint64_t)&pstate;
+        r = vsl_nt_syscall_dispatch(&ctx, 91, args, 2);
+        CHECK(r == NT_STATUS_SUCCESS && pstate == 1, "NtGetDevicePowerState returns D0");
+        memset(args, 0, sizeof(args));
+        args[0] = 0; args[1] = 0;
+        r = vsl_nt_syscall_dispatch(&ctx, 91, args, 2);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtGetDevicePowerState NULL output rejected");
+    }
+
     vsl_nt_bridge_shutdown(&ctx);
 
     printf("\n=== Results: %d passed, %d failed ===\n", g_pass, g_fail);

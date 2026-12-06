@@ -637,7 +637,10 @@ int64_t vsl_nt_power_information(uint64_t a_class, uint64_t b_in, uint64_t c_in_
 /* 91: NtGetDevicePowerState (2) -- always return D0 (full power) */
 int64_t vsl_nt_get_device_power_state(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)a;(void)c;(void)d;(void)e;(void)f;
-    if(b) *(uint32_t*)b = 1; /* PowerDeviceD0 */
+    /* Bridge devices have no per-device power states; all emulated
+     * devices are in D0. The output pointer is still required. */
+    if (!b) return NT_STATUS_INVALID_PARAMETER;
+    *(uint32_t*)b = 1; /* PowerDeviceD0 */
     return NT_STATUS_SUCCESS;
 }
 /* Wakeup-request registry (NtRequest/CancelDeviceWakeupRequest,
@@ -869,11 +872,23 @@ int64_t vsl_nt_set_default_hard_error_port(uint64_t a, uint64_t b, uint64_t c, u
 /* 230: NtSetEventBoostPriority (1) -- set event + boost (same as SetEvent) */
 int64_t vsl_nt_set_event_boost_priority(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
-    int vsl_fd;
-    if(vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a, &vsl_fd) != 0)
-        return NT_STATUS_INVALID_HANDLE;
+    /* Like ReactOS KeSetEventBoostPriority: signal the event (the
+     * priority boost of an awakened waiter has no counterpart in
+     * this bridge's schedulers). Validate the handle is an EVENT
+     * first -- never write to an arbitrary fd. */
+    int vsl_fd = -1;
+    for (int i = 0; i < 4096; i++) {
+        if (g_nt_ctx->handle_table[i].valid &&
+            g_nt_ctx->handle_table[i].nt_handle == (uint32_t)a &&
+            g_nt_ctx->handle_table[i].type == NT_OBJECT_TYPE_EVENT) {
+            vsl_fd = (int)g_nt_ctx->handle_table[i].vsl_fd;
+            break;
+        }
+    }
+    if (vsl_fd < 0) return NT_STATUS_INVALID_HANDLE;
     uint64_t one = 1;
-    write(vsl_fd, &one, sizeof(one));
+    if (write(vsl_fd, &one, sizeof(one)) != (ssize_t)sizeof(one))
+        return vsl_errno_to_nt_status(errno);
     return NT_STATUS_SUCCESS;
 }
 /* 260: NtSignalAndWaitForSingleObject (4): signal a, then wait on b
