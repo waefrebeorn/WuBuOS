@@ -25,7 +25,7 @@
 #define PD_COLS      4
 #define PD_CELL_W    120
 #define PD_CELL_H    96
-#define PD_PAD       16
+#define PET_PAD       16
 #define PD_SCALE     3          /* 24px art shown at 72px */
 
 static ChromeContentRect g_rect;
@@ -49,9 +49,9 @@ static void pd_draw(DosGuiWindow *win, uint32_t *fb, int fb_w, int fb_h) {
         g_last_frame_ms = now;
     }
 
-    vbe_draw_text(c.x + PD_PAD, c.y + 10, "WuBu Petdex",
+    vbe_draw_text(c.x + PET_PAD, c.y + 10, "WuBu Petdex",
                   0x000080, 2);
-    vbe_draw_text(c.x + PD_PAD, c.y + 34,
+    vbe_draw_text(c.x + PET_PAD, c.y + 34,
                   "Every pet is deterministic pixel art: same recipe, same pixels.",
                   0x404040, 1);
 
@@ -59,7 +59,7 @@ static void pd_draw(DosGuiWindow *win, uint32_t *fb, int fb_w, int fb_h) {
     for (int i = 0; i < WUBU_PET_COUNT; i++) {
         int col = i % cols;
         int row = i / cols;
-        int cx = c.x + PD_PAD + col * PD_CELL_W;
+        int cx = c.x + PET_PAD + col * PD_CELL_W;
         int cy = grid_y + row * PD_CELL_H;
 
         const WubuPet *p = &wubu_petdex[i];
@@ -97,7 +97,7 @@ static void pd_draw(DosGuiWindow *win, uint32_t *fb, int fb_w, int fb_h) {
 
     int rows_used = rows;
     int hint_y = grid_y + rows_used * PD_CELL_H + 6;
-    vbe_draw_text(c.x + PD_PAD, hint_y,
+    vbe_draw_text(c.x + PET_PAD, hint_y,
                   "Click a pet to choose it. Esc closes.",
                   0x404040, 1);
 }
@@ -117,7 +117,7 @@ static void pd_mouse(DosGuiWindow *win, int x, int y, int btn, int kind) {
     ChromeContentRect c = g_rect;
     int cols = PD_COLS;
     int grid_y = c.y + 58;
-    int col = (x - c.x - PD_PAD) / PD_CELL_W;
+    int col = (x - c.x - PET_PAD) / PD_CELL_W;
     int row = (y - grid_y) / PD_CELL_H;
     if (col < 0 || col >= cols || row < 0) return;
     int idx = row * cols + col;
@@ -125,7 +125,7 @@ static void pd_mouse(DosGuiWindow *win, int x, int y, int btn, int kind) {
 }
 
 DosGuiWindow *wubu_petdex_open(void) {
-    int w = PD_PAD * 2 + PD_COLS * PD_CELL_W;
+    int w = PET_PAD * 2 + PD_COLS * PD_CELL_W;
     int h = 58 + ((WUBU_PET_COUNT + PD_COLS - 1) / PD_COLS) * PD_CELL_H + 34;
     g_selected = 0;
     g_frame = 0;

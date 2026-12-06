@@ -35,6 +35,11 @@
 #define PCI_VENDOR_MICROCHIP 0x1137   /* SmartPQI */
 #define PCI_VENDOR_MARVELL   0x1B4B
 #define PCI_VENDOR_ARECA     0x1B41
+#define PCI_VENDOR_RENESAS   0x1912   /* ex-NEC USB host controllers */
+#define PCI_VENDOR_ASMEDIA   0x1B21
+#define PCI_VENDOR_VIA       0x1106
+#define PCI_VENDOR_ETRON     0x1A0A
+#define PCI_VENDOR_REDHAT    0x1AF4   /* virtio */
 
 /* Classes (24-bit class_code<<16 | subclass<<8 | prog_if, or the bytes) */
 #define PCI_CLASS_AUDIO       0x040300  /* HD Audio, full 24-bit match */

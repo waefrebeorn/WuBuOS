@@ -20,7 +20,7 @@ struct wubu_world;
 #define CP_MAX_APPLETS        16   /* 10 in use. Headroom is the guard: a register() past the bound returns -1 and
                                     * the newest applet silently never appears -- that is how this bound grew from 8. */
 #define CP_MAX_RECENT_ENTRIES 16
-#define CP_SIDEBAR_W          180
+/* Sidebar width: CP_SIDEBAR_W in control_panel.c (ask controlpanel_sidebar_w()). */
 #define CP_CONTENT_MARGIN     16
 
 typedef enum {

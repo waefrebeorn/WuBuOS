@@ -46,7 +46,7 @@ static int g_tests = 0, g_passed = 0, g_failed = 0;
 
 /* -- In-memory filesystem helpers (mirrors hosted.c) -------------- */
 
-#define STYXFS_MAX_FILES 64
+#define HOSTED_TEST_MAX_FILES 64
 
 typedef struct {
     char     name[256];
@@ -57,12 +57,12 @@ typedef struct {
     uint32_t data_len;
 } styxfs_file_t;
 
-static styxfs_file_t g_fs[STYXFS_MAX_FILES];
+static styxfs_file_t g_fs[HOSTED_TEST_MAX_FILES];
 static int g_nfiles = 0;
 static uint64_t g_next_path = 1;
 
 static int fs_add_dir(const char *name) {
-    if (g_nfiles >= STYXFS_MAX_FILES) return -1;
+    if (g_nfiles >= HOSTED_TEST_MAX_FILES) return -1;
     styxfs_file_t *f = &g_fs[g_nfiles++];
     strncpy(f->name, name, sizeof(f->name) - 1);
     f->qtype = STX_QTDIR;
@@ -72,7 +72,7 @@ static int fs_add_dir(const char *name) {
 }
 
 static int fs_add_file(const char *name, const uint8_t *data, uint32_t len) {
-    if (g_nfiles >= STYXFS_MAX_FILES) return -1;
+    if (g_nfiles >= HOSTED_TEST_MAX_FILES) return -1;
     styxfs_file_t *f = &g_fs[g_nfiles++];
     strncpy(f->name, name, sizeof(f->name) - 1);
     f->qtype = STX_QTFILE;

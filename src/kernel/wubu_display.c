@@ -25,9 +25,7 @@
 #include <string.h>
 
 #define PCI_CLASS_DISPLAY 0x03
-#define PCI_VENDOR_AMD    0x1002
-#define PCI_VENDOR_INTEL  0x8086
-#define PCI_VENDOR_NVIDIA 0x10DE
+/* PCI vendor ids (AMD/ATI 0x1002 etc.): include/wubu_pci_ids.h owns them. */
 
 /* One display driver per GPU generation. */
 typedef struct {

@@ -9,7 +9,7 @@
 
 #include "fw.h"
 
-#define MAX_FILES 16
+#define FWFS_MAX_FILES 16
 
 typedef struct {
     EFI_FILE_PROTOCOL proto;      /* must be first                     */
@@ -28,12 +28,12 @@ typedef struct {
     fw_volume *vol;
 } fw_fs;
 
-static fw_file g_files[MAX_FILES];
+static fw_file g_files[FWFS_MAX_FILES];
 static fw_fs   g_fs[8];
 static int     g_nfs;
 
 static fw_file *file_alloc(void) {
-    for (int i = 0; i < MAX_FILES; i++)
+    for (int i = 0; i < FWFS_MAX_FILES; i++)
         if (!g_files[i].used) { fw_memset(&g_files[i], 0, sizeof(fw_file)); return &g_files[i]; }
     return NULL;
 }

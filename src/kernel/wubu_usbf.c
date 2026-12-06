@@ -40,13 +40,7 @@
 #define PCI_PROG_EHCI          0x20
 #define PCI_PROG_USB4          0x40   /* USB4/Thunderbolt */
 #define PCI_SUBCLASS_SERIALBUS 0x06   /* serial bus controller (SMbus/USB4) */
-#define PCI_VENDOR_INTEL       0x8086
-#define PCI_VENDOR_AMD         0x1022
-#define PCI_VENDOR_RENESAS     0x1912
-#define PCI_VENDOR_ASMEDIA     0x1B21
-#define PCI_VENDOR_VIA         0x1106
-#define PCI_VENDOR_ETRON       0x1A0A
-#define PCI_VENDOR_REDHAT      0x1AF4  /* virtio */
+/* PCI vendor ids: include/wubu_pci_ids.h owns them (this file's copy was dead). */
 
 /* ---- USB class codes (bInterfaceClass) ---- */
 #define USB_CLASS_HID          0x03

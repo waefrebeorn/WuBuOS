@@ -104,8 +104,8 @@ typedef struct __attribute__((packed)) {
     char     name[56];
 } fw_cfg_file;
 
-#define MAX_FILES 48
-static fw_cfg_file g_files[MAX_FILES];
+#define FWCFG_MAX_FILES 48
+static fw_cfg_file g_files[FWCFG_MAX_FILES];
 static uint32_t    g_nfiles;
 
 static int load_dir(void) {
@@ -114,7 +114,7 @@ static int load_dir(void) {
     uint8_t *cp = (uint8_t *)&count_be;
     for (int i = 0; i < 4; i++) cp[i] = inb(FW_CFG_PORT_DATA);
     uint32_t n = bswap32(count_be);
-    if (n > MAX_FILES) n = MAX_FILES;
+    if (n > FWCFG_MAX_FILES) n = FWCFG_MAX_FILES;
 
     /* The directory stream continues from the same selector. */
     uint8_t *dst = (uint8_t *)g_files;

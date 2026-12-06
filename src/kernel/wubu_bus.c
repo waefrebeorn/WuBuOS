@@ -42,8 +42,7 @@
 /* ---- PCI class: serial bus ---- */
 #define PCI_CLASS_SERIAL   0x0C
 #define PCI_SUBCLASS_I2C   0x05   /* SMBus / I2C controller */
-#define PCI_VENDOR_INTEL   0x8086
-#define PCI_VENDOR_AMD     0x1022
+/* PCI vendor ids: include/wubu_pci_ids.h owns them (this file's copy was dead). */
 
 /* ---- Global state ---- */
 static int  g_i2c = 0;
