@@ -20,6 +20,9 @@
 #include "../egojar_net.h"
 #include "wubu_drv_install.h"
 #include "wubu_elf.h"   /* ELFCLASS64/EM_X86_64 owner */
+#include "../runtime/wubu_arch.h"     /* wubu_arch_mkdir_p owner */
+#include "../runtime/wubu_fs_util.h"  /* wubu_fs_rm_rf owner */
+#include "../runtime/wubu_spawn.h"    /* wubu_run_program owner (no /bin/sh) */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -230,10 +233,8 @@ int wubu_drv_acquire(const wubu_drv_manifest_t *m)
             return 0; /* already cached */
     }
 
-    /* Create cache directory */
-    char mkdir_cmd[1024];
-    snprintf(mkdir_cmd, sizeof(mkdir_cmd), "mkdir -p %s 2>/dev/null", cache_home);
-    system(mkdir_cmd);
+    /* Create cache directory (in-process mkdir -p; no shell) */
+    (void)wubu_arch_mkdir_p(cache_home, 0755);
 
     /* Check if path looks like a URL (starts with http://, https://, git://, file://)
      * or is an absolute path */
@@ -246,20 +247,15 @@ int wubu_drv_acquire(const wubu_drv_manifest_t *m)
         is_url = 1;
     }
     
-    char clone_cmd[4096];
-    if (is_url) {
-        /* It's already a git URL or file path */
-        snprintf(clone_cmd, sizeof(clone_cmd),
-                "rm -rf %s && git clone --depth 1 %s %s 2>/dev/null",
-                cache_dir, m->path, cache_dir);
-    } else {
-        /* It's a Mesa subpath like "mesa/radv" - clone from upstream */
-        snprintf(clone_cmd, sizeof(clone_cmd),
-                "rm -rf %s && git clone --depth 1 %s %s 2>/dev/null",
-                cache_dir, WUBU_MESA_UPSTREAM, cache_dir);
-    }
+    /* Fresh target: recursive-delete any stale cache tree in-process,
+     * then clone via fork+execvp (no /bin/sh). The "--" separator keeps
+     * the repo string from ever being parsed as git options (CWE-88). */
+    const char *repo = is_url ? m->path : WUBU_MESA_UPSTREAM;
+    (void)wubu_fs_rm_rf(cache_dir);
+    char *clone_argv[] = { "git", "clone", "--depth", "1", "--",
+                           (char *)repo, cache_dir, NULL };
 
-    int rc = system(clone_cmd);
+    int rc = wubu_run_program("git", clone_argv, true);
     if (rc != 0) {
         fprintf(stderr, "wubu_drv_acquire: git clone failed for %s\n", m->driver_name);
         return -1;
@@ -512,14 +508,15 @@ void *wubu_drv_build(const wubu_drv_manifest_t *m, size_t *obj_len)
         close(fd);
         char obj[64];
         snprintf(obj, sizeof(obj), "%s.o", tmp);
-        char cmd[2048];
         /* -mcmodel=large: emits R_X86_64_64 (movabs) for absolute addresses
          * instead of R_X86_64_32, so full 64-bit relocation works for the
          * mmap'd loader image (which lives at a high address). */
-        snprintf(cmd, sizeof(cmd),
-                 "cc -O0 -fno-pic -fno-stack-protector -ffreestanding -mcmodel=large "
-                 "-I%s -c %s -o %s 2>/dev/null", "src/kernel", m->path, obj);
-        int rc = system(cmd);
+        char inc_arg[512];
+        snprintf(inc_arg, sizeof(inc_arg), "-I%s", "src/kernel");
+        char *cc_argv[] = { "cc", "-O0", "-fno-pic", "-fno-stack-protector",
+                            "-ffreestanding", "-mcmodel=large",
+                            inc_arg, "-c", (char *)m->path, "-o", obj, NULL };
+        int rc = wubu_run_program("cc", cc_argv, true);
         if (rc != 0) { unlink(tmp); unlink(obj); return NULL; }
 
         FILE *f = fopen(obj, "rb");
@@ -560,12 +557,13 @@ void *wubu_drv_build(const wubu_drv_manifest_t *m, size_t *obj_len)
         /* Mesa include flags for compiling a Mesa-style driver.
          * The minimal set: include the driver source directory itself
          * so internal Mesa headers can be found. */
-        char cmd[4096];
-        snprintf(cmd, sizeof(cmd),
-                 "cc -O0 -fno-pic -fno-stack-protector -ffreestanding -mcmodel=large "
-                 "-I%s -c %s -o %s 2>/dev/null", cache_dir, src_file, obj);
+        char inc_arg[3072];
+        snprintf(inc_arg, sizeof(inc_arg), "-I%s", cache_dir);
+        char *cc_argv[] = { "cc", "-O0", "-fno-pic", "-fno-stack-protector",
+                            "-ffreestanding", "-mcmodel=large",
+                            inc_arg, "-c", src_file, "-o", obj, NULL };
 
-        int rc = system(cmd);
+        int rc = wubu_run_program("cc", cc_argv, true);
         if (rc != 0) {
             unlink(tmp); unlink(obj);
             fprintf(stderr, "wubu_drv_build: gcc failed for %s\n", m->driver_name);

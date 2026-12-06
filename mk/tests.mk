@@ -4640,6 +4640,10 @@ test_drv_install: $(KERNEL)/test/wubu_drv_install_selftest.c $(KERNEL)/wubu_drv_
 		-I$(KERNEL) -I$(KERNEL)/test \
 		$(KERNEL)/test/wubu_drv_install_selftest.c \
 		$(KERNEL)/wubu_drv_install.c \
+		$(RT)/wubu_spawn.c \
+		$(RT)/wubu_fs_util.c \
+		$(RT)/wubu_arch.c \
+		$(RT)/wubu_archd_util.c \
 		$(KERNEL)/wubu_drv.c \
 		$(KERNEL)/WuBuKernel/src/wubu_driver_contract.c \
 		$(KERNEL)/WuBuKernel/src/wubu_cap.c \
