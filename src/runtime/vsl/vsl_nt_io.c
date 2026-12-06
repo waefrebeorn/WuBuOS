@@ -67,18 +67,17 @@ int64_t vsl_nt_create_event(uint64_t a_init_state, uint64_t b,
     return (int64_t)h;
 }
 
-/* NtOpenEvent (127): return a handle to an event. Named events are not
- * persisted across calls in this bridge, so we mint a fresh eventfd
- * (unsignaled) and return its NT handle — sufficient for the Open semantic
- * in the transliterated personality. */
+/* NtOpenEvent (121): bridge NtCreateEvent has no name slot, so no
+ * named event can exist; a named open (c = char* name, bridge
+ * convention) answers OBJECT_NAME_NOT_FOUND and a nameless open
+ * INVALID_PARAMETER. Was: mint a fresh unsignaled eventfd -- two
+ * "opens" of the same event would never signal each other. */
 int64_t vsl_nt_open_event(uint64_t a, uint64_t b,
                            uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
-    int efd = eventfd(0, EFD_NONBLOCK);
-    if (efd < 0) return NT_STATUS_UNSUCCESSFUL;
-    uint32_t h = vsl_nt_allocate_handle(g_nt_ctx, efd, 0, NT_OBJECT_TYPE_EVENT);
-    if (h == 0) { close(efd); return NT_STATUS_UNSUCCESSFUL; }
-    return (int64_t)h;
+    (void)a; (void)b; (void)d; (void)e; (void)f;
+    const char *name = (const char *)(uintptr_t)c;
+    if (!name || !name[0]) return NT_STATUS_INVALID_PARAMETER;
+    return NT_STATUS_OBJECT_NAME_NOT_FOUND;
 }
 
 /* NtSetEvent (229): signal the event by writing 1 to the eventfd. */

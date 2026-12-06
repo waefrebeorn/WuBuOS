@@ -558,15 +558,17 @@ int main(void) {
         unlink(path);
     }
 
-    /* 20. NtOpenEvent (127) -- returns a usable event handle */
+    /* 20. NtOpenEvent (121) -- no named events exist in this bridge
+     * (create has no name slot): nameless -> INVALID_PARAMETER,
+     * named -> OBJECT_NAME_NOT_FOUND. Was: mint a fresh eventfd. */
     {
         memset(args, 0, sizeof(args));
-        int64_t h = vsl_nt_syscall_dispatch(&ctx, 121, args, 1);
-        CHECK(h != 0, "NtOpenEvent returns a non-zero handle");
-        args[0] = (uint64_t)h;
-        memset(args + 1, 0, sizeof(uint64_t) * 5);
-        int64_t r = vsl_nt_syscall_dispatch(&ctx, 28, args, 1);    /* NtClose */
-        CHECK(r == NT_STATUS_SUCCESS, "NtClose frees the opened event");
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 121, args, 1);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtOpenEvent nameless rejected");
+        memset(args, 0, sizeof(args));
+        args[2] = (uint64_t)(uintptr_t)"wubu_no_such_event";
+        r = vsl_nt_syscall_dispatch(&ctx, 121, args, 3);
+        CHECK(r == NT_STATUS_OBJECT_NAME_NOT_FOUND, "NtOpenEvent unknown name -> NOT_FOUND");
     }
 
     /* 21. NtAllocateVirtualMemory / NtFreeVirtualMemory (19/88) -- real mmap */
@@ -1550,6 +1552,51 @@ int main(void) {
         vsl_nt_syscall_dispatch(&ctx, 28, args, 1);  /* close */
     }
 
+    /* 29l. Named mutant registry: create-by-name, exists-on-recreate,
+     * open-by-name shares the SAME mutex (release via the opened
+     * handle only succeeds if it is the same underlying object). */
+    {
+        uint32_t m1 = 0, m2 = 0, m3 = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&m1;
+        args[2] = (uint64_t)(uintptr_t)"wubu_named_mtx_29l";
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 46, args, 3);  /* NtCreateMutant */
+        CHECK(r == NT_STATUS_SUCCESS && m1 != 0, "NtCreateMutant named creates");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&m2;
+        args[2] = (uint64_t)(uintptr_t)"wubu_named_mtx_29l";
+        r = vsl_nt_syscall_dispatch(&ctx, 46, args, 3);
+        CHECK(r == NT_STATUS_OBJECT_NAME_EXISTS && m2 != 0 && m2 != m1,
+              "NtCreateMutant existing name -> OBJECT_NAME_EXISTS + shared handle");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&m3;
+        args[2] = (uint64_t)(uintptr_t)"wubu_named_mtx_29l";
+        r = vsl_nt_syscall_dispatch(&ctx, 127, args, 3);  /* NtOpenMutant */
+        CHECK(r == NT_STATUS_SUCCESS && m3 != 0 && m3 != m1,
+              "NtOpenMutant by name opens existing");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)m1; args[2] = (uint64_t)-1;
+        r = vsl_nt_syscall_dispatch(&ctx, 282, args, 3);  /* wait = lock */
+        CHECK(r == NT_STATUS_SUCCESS, "named mutant locked via creator handle");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)m3;
+        r = vsl_nt_syscall_dispatch(&ctx, 197, args, 1);  /* NtReleaseMutant */
+        CHECK(r == NT_STATUS_SUCCESS,
+              "named mutant released via opened handle (same object)");
+        uint32_t mx = 0;
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)(uintptr_t)&mx;
+        args[2] = (uint64_t)(uintptr_t)"wubu_no_such_mtx_29l";
+        r = vsl_nt_syscall_dispatch(&ctx, 127, args, 3);
+        CHECK(r == NT_STATUS_OBJECT_NAME_NOT_FOUND, "NtOpenMutant unknown name -> NOT_FOUND");
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)m1; vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)m2; vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        memset(args, 0, sizeof(args));
+        args[0] = (uint64_t)m3; vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+    }
+
     /* 30. NtDuplicateObject (72) -- clone a handle */
     {
         uint32_t ev = 0;
@@ -2002,19 +2049,26 @@ int main(void) {
         r = vsl_nt_syscall_dispatch(&ctx, 84, args, 1);
         CHECK(r == NT_STATUS_SUCCESS, "NtFlushKey succeeds");
 
-        /* NtOpenMutant (127) + NtOpenSemaphore (133). */
+        /* NtOpenMutant (127) + NtOpenSemaphore (133): nameless ->
+         * INVALID_PARAMETER; unknown name -> OBJECT_NAME_NOT_FOUND
+         * (semaphores are never registered: bridge create has no
+         * name slot). Was: mint fresh unrelated objects. */
         uint32_t om = 0;
         memset(args, 0, sizeof(args)); args[0] = (uint64_t)(uintptr_t)&om;
         r = vsl_nt_syscall_dispatch(&ctx, 127, args, 1);
-        CHECK(r == NT_STATUS_SUCCESS, "NtOpenMutant mints a handle");
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtOpenMutant nameless rejected");
+        memset(args, 0, sizeof(args)); args[0] = (uint64_t)(uintptr_t)&om;
+        args[2] = (uint64_t)(uintptr_t)"wubu_no_such_mtx";
+        r = vsl_nt_syscall_dispatch(&ctx, 127, args, 3);
+        CHECK(r == NT_STATUS_OBJECT_NAME_NOT_FOUND, "NtOpenMutant unknown name -> NOT_FOUND");
         uint32_t os = 0;
         memset(args, 0, sizeof(args)); args[0] = (uint64_t)(uintptr_t)&os;
         r = vsl_nt_syscall_dispatch(&ctx, 133, args, 1);
-        CHECK(r == NT_STATUS_SUCCESS, "NtOpenSemaphore mints a handle");
-        memset(args, 0, sizeof(args)); args[0] = (uint64_t)om;
-        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
-        memset(args, 0, sizeof(args)); args[0] = (uint64_t)os;
-        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtOpenSemaphore nameless rejected");
+        memset(args, 0, sizeof(args)); args[0] = (uint64_t)(uintptr_t)&os;
+        args[2] = (uint64_t)(uintptr_t)"wubu_no_such_sem";
+        r = vsl_nt_syscall_dispatch(&ctx, 133, args, 3);
+        CHECK(r == NT_STATUS_OBJECT_NAME_NOT_FOUND, "NtOpenSemaphore unknown name -> NOT_FOUND");
     }
 
     /* 36. Blitz-2: registry persist, process/thread control, timers, locks, dir. */
@@ -2093,13 +2147,17 @@ int main(void) {
         vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
         close(lfd); unlink(lf);
 
-        /* NtOpenDirectoryObject (120). */
+        /* NtOpenDirectoryObject (120): no named directories exist in
+         * this bridge -- nameless INVALID_PARAMETER, named NOT_FOUND.
+         * Was: mint a fake directory handle. */
         uint32_t dir = 0;
         memset(args, 0, sizeof(args)); args[0] = (uint64_t)(uintptr_t)&dir;
         r = vsl_nt_syscall_dispatch(&ctx, 120, args, 1);
-        CHECK(r == NT_STATUS_SUCCESS, "NtOpenDirectoryObject mints a handle");
-        memset(args, 0, sizeof(args)); args[0] = (uint64_t)dir;
-        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtOpenDirectoryObject nameless rejected");
+        memset(args, 0, sizeof(args)); args[0] = (uint64_t)(uintptr_t)&dir;
+        args[2] = (uint64_t)(uintptr_t)"BaseNamedObjects";
+        r = vsl_nt_syscall_dispatch(&ctx, 120, args, 3);
+        CHECK(r == NT_STATUS_OBJECT_NAME_NOT_FOUND, "NtOpenDirectoryObject named -> NOT_FOUND");
 
         /* NtQueryMultipleValueKey / NtCompactKeys / NtInitializeRegistry accept. */
         memset(args, 0, sizeof(args)); args[0] = (uint64_t)bk + 1; args[2] = 1;
