@@ -32,7 +32,9 @@
 
 > Note: α/β reflect the desktop shell, Control Panel, EDR disclosure surface, and
 > DOS emulator being functional and tested. γ–ε are honest — the NT syscall bridge
-> is ~20/297 transliterated, Proton/Styx9 integration is stubbed, SteamOS parity is
+> is fully dispatched (505 registrations; `test_vsl_nt` 278/278, verified
+> 2026-12-06; remaining NT work is per-handler depth, not coverage),
+> Proton/Styx9 integration is stubbed, SteamOS parity is
 > unscheduled. These percentages are aspirational baselines, not measured coverage.
 
 ## Recent Sessions (2026-08-15)
@@ -82,7 +84,7 @@
 ## Open Frontier (sprint board top)
 - `system()` ×10: `wubu_image_ops.c`(5), `wubu_netlink.c`, `wubu_demo_record.c`(2), `wubu_codec.c`, `jit.c`.
 - Stub no-ops: `wubu_gamelib_clear_start_menu`, `vsl_gpu_vulkan` memtype, `wubucontainer` register_handler, `term` container session.
-- NT syscall bridge: ~20/297 transliterated.
+- NT syscall bridge: fully dispatched — 505 `tbl[]` registrations across 22 `vsl_nt_*.c` modules (ReactOS proper: 296 per upstream `sysfuncs.lst`; rest are WuBu extensions). Gate `test_vsl_nt`: 278/278 (2026-12-06).
 - Parity integration: Arch daemon → Desktop autostart; holyd REPL → Desktop terminal.
 - SteamOS parity (EPIC E2): unscheduled.
 
