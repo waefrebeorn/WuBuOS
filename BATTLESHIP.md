@@ -1,8 +1,8 @@
-# WuBuOS BATTLESHIP — REAL_GAP Board (v23, 2026-08-15)
+# WuBuOS BATTLESHIP — REAL_GAP Board (v24, 2026-12-06)
 
 ```
 ╔════════════════════════════════════════════════════════════════════════╗
-║  W U B U O S   B A T T L E S H I P   (v23, 2026-08-15)               ║
+║  W U B U O S   B A T T L E S H I P   (v24, 2026-12-06)               ║
 ║  5,067 C/H files · 750,001 LOC · 512 test targets       ║
 ╚════════════════════════════════════════════════════════════════════════╝
 ```
@@ -25,45 +25,61 @@
 3. **`_GNU_SOURCE` elimination** — 215 source files converted to `WUBU_HOSTED`. Created `wubu_gnu_compat.h` (CPU_*, CLONE_NEW*) and `wubu_ftw.h` (FTW_*, DT_*). Build uses `-D_POSIX_C_SOURCE=200809L` exclusively.
 4. **Repository reorganization** — removed 1300+ stale build artifacts, organized `tools/` into subdirs (`bench/`, `dev/`, `isa-test/`, `research/`), moved `research/` → `docs/research/7hop-drivers/`, moved `docs/archive/` → `vault/`.
 
+## Recent sessions (2026-12-06, v24)
+1. **System() eradication** — `wubu_drv_install.c` 4 calls → owners + `wubu_run_program` (`9851fe8a`); `image2doc` `system()`/`popen()` → fork+execvp + `mkstemp` + atomic copy (WuBuOffice `782d67b`), surfacing a pre-existing `-autorotate` ffmpeg bug the old `popen` swallowed.
+2. **Compositor state batch** — window list/focus/close/damage-union/stored-output/real Vulkan instance (`4bba276a`, tests 11-16).
+3. **PTX tensor-core kernel rewritten** (wubunos `89e7748`) — real `mma.m16n8k16` kernel + builtin; EXACT numerics gate.
+4. **Bottles winetricks really invoked** (`871ea8e5`) — marks only on exit 0; stub-binary regression.
+5. **Re-verified stale board items as already-real** — task_preempt, holyd lazy init, cuDNN CPU conv, pkgmgr repo_update. NT gate re-run: 278/278.
+
 ---
 
 ## PART 1 — CODE-LEVEL REAL_GAPs
 
 ### A. Live `system()` calls in production code
 
-| # | File:line | Context | Status |
-|---|-----------|---------|--------|
-| 1 | `src/kernel/wubu_drv_install.c:238` | `system(mkdir_cmd)` — driver install | legitimate (install script) |
-| 2 | `src/kernel/wubu_drv_install.c:264` | `system(clone_cmd)` — git clone | legitimate (install script) |
-| 3 | `src/kernel/wubu_drv_install.c:524` | `system(cmd)` — modprobe | legitimate (install script) |
-| 4 | `src/kernel/wubu_drv_install.c:570` | `system(cmd)` — driver load | legitimate (install script) |
+**CLOSED 2026-12-06 (v24 re-verification).** The four
+`src/kernel/wubu_drv_install.c` calls (mkdir/clone/cc x2) now run via
+`wubu_arch_mkdir_p` / `wubu_fs_rm_rf` / `wubu_run_program` argv exec
+(commit `9851fe8a`; CERT ENV33-C, `--` separator vs CWE-88). The
+`image2doc` tool's `system()`/`popen()` (WuBuOffice submodule
+`782d67b`, gitlink in `bff9f808`) are likewise fork+execvp now.
+Remaining `system()` in `src/` is tests/tools/demos and vendored Lua's
+`os.execute` — no owned production code spawns `/bin/sh`.
 
-> Remaining `system()` calls in `src/` are exclusively in test/demo files (`demo_capture.c`, `test_*.c`, `jit_supremacy_test.c`, `jit_torture_test.c`). These are test harnesses, not production code — they compile only for the test target and don't ship.
+### B. Stub-phrase functions (verified by reading, 2026-12-06)
 
-### B. Stub-phrase functions (verified by reading)
+All eight v23 items re-verified against the tree; every one is either
+real work or was closed this session:
 
-| # | File | Function | Status |
-|---|------|----------|--------|
-| 1 | `src/kernel/tasking.c` | `task_preempt_enable/disable` — arch preemption ctrl | open |
-| 2 | `src/runtime/wubu_holyd_session.c` | `s->compiler = NULL` placeholder | open |
-| 3 | `src/bear/bear_cudnn.c` | cuBLAS handle stubs (non-CUDA path) | open |
-| 4 | `src/runtime/wubu_pkgmgr.c` | `repo_update` TODO fetch remote | open |
-| 5 | `src/compiler/holyc_ptx.c` | PTX matmul TODO comment | open |
-| 6 | `src/gui/wubu_compositor_standalone.c` | draw-quad TODO + wl_shm/xdg TODO | open |
-| 7 | `src/gui/wubu_compositor.c` | 9P server thread TODO | open |
-| 8 | `src/runtime/wubu_bottles.c` | winetricks TODO | open |
+| # | File | Function | v24 status |
+|---|------|----------|------------|
+| 1 | `src/kernel/tasking.c` | `task_preempt_enable/disable` | ✅ REAL — set `g_preemptive` (lines 357-358) |
+| 2 | `src/runtime/wubu_holyd_session.c` | `compiler = NULL` | ✅ REAL lazy init — first eval allocates + lex/parse/gen init (`wubu_holyd_exec.c:285`) |
+| 3 | `src/bear/bear_cudnn.c` | cuBLAS/cuDNN CPU path | ✅ REAL — direct NCHW conv fwd/bwd_data/bwd_filter CPU fallbacks |
+| 4 | `src/gui/wubu_pkgmgr_remote.c` | `repo_update` | ✅ REAL fetch+parse, `test_repo_update_fetch` in `wubu_pkgmgr_test.c` |
+| 5 | `src/compiler/holyd_ptx.c` | PTX matmul | ✅ REWRITTEN (`89e7748`, wubunos) — real m16n8k16 kernel; EXACT vs CPU ref on RTX 5050. Old kernel stored uninitialized regs; `hd_builtin_gpu_matmul` was a `(void)` stub returning 0 |
+| 6 | `src/gui/compositor/wubu_compositor_standalone.c` | draw-quad/wl_shm | ⚠️ PARKED — 411-line nested client, no main/callers; compile gate added (`02ed0ced`), OES VAO names fixed |
+| 7 | `src/gui/compositor/wubu_compositor.c` | 9P/damage/focus/output/GPU | ✅ REAL STATE (`4bba276a`) — window list linked, focus/close tracked, damage UNION rects, ONE stored output, real `vkCreateInstance`; tests 11-16 |
+| 8 | `src/runtime/wubu_bottle_lifecycle.c` | winetricks deps | ✅ REAL (`871ea8e5`) — fork+execvp `winetricks -q <verb>` with `WINEPREFIX`, marks only on exit 0 |
 
-> **Code-level total: ~8 open gaps** (down from ~40 in v22). Most historical stubs were closed in prior sessions.
+> **Code-level total: 0 open from the v23 board.** (Items 6 is parked
+> code with a compile gate, not a stub.) The larger honest debt is the
+> owned-surface manifest: 979 of 4,443 product modules are exercised
+> by a test recipe (`docs/owned-surface.md`).
 
 ---
 
 ## PART 2 — PARITY EPICS (marathons)
 
 ### EPIC E1 — ReactOS NT Emulation (297 syscalls)
-- **Status:** 20+ NT syscall module files (`vsl_nt_*.c`), 29 dispatch registrations,
-  ~610 handler functions (many are stubs). Honest count of fully-implemented
-  syscalls is difficult — the dispatch table has 29 entries, the bridge header
-  defines many more ordinal slots. This is a marathon, not a sprint.
+- **Status (verified 2026-12-06):** 22 `vsl_nt_*.c` modules, **505
+  `tbl[]` dispatch registrations** (ReactOS proper is 296 syscalls per
+  upstream `sysfuncs.lst`; the rest are WuBu extensions). Gate:
+  `make test_vsl_nt` → **278 passed / 0 failed**. STATE.md's "~20/297"
+  line is stale — trust the gate, not the prose. Remaining NT work is
+  depth-checking individual handlers against ReactOS semantics, not
+  dispatch coverage.
 
 ### EPIC E2 — SteamOS Parity (~30 subsystems)
 | Subsystem | Status |
