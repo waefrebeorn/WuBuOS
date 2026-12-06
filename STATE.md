@@ -32,7 +32,7 @@
 
 > Note: α/β reflect the desktop shell, Control Panel, EDR disclosure surface, and
 > DOS emulator being functional and tested. γ–ε are honest — the NT syscall bridge
-> is fully dispatched (505 registrations; `test_vsl_nt` 449/449 after the
+> is fully dispatched (505 registrations; `test_vsl_nt` 467/467 after the
 > 2026-12-06 per-handler depth pass, verified
 > 2026-12-06; remaining NT work is per-handler depth, not coverage),
 > Proton/Styx9 integration is stubbed, SteamOS parity is
@@ -85,7 +85,7 @@
 ## Open Frontier (sprint board top) — rewritten 2026-12-06 after re-verification
 - `system()` ×10 (`wubu_image_ops`, `wubu_netlink`, `wubu_demo_record`, `wubu_codec`, `jit`): ✅ CLOSED — grep-verified zero live calls in those files (2026-12-06); the last production shell-outs (`wubu_drv_install`, `image2doc`) closed the same day.
 - "Stub no-ops" (`wubu_gamelib_clear_start_menu`, `vsl_gpu_vulkan` memtype, `wubucontainer` register_handler, `term` container session): ✅ ALL REAL on inspection — count-zeroing clear, real memory-type scan loop, real handler registry + regression test, real PTY/container spawn+render.
-- NT syscall bridge: fully dispatched — 505 `tbl[]` registrations across 22 `vsl_nt_*.c` modules (ReactOS proper: 296 per upstream `sysfuncs.lst`; rest are WuBu extensions). Gate `test_vsl_nt`: 449/449 (2026-12-06, after per-handler depth batches: flush-write-buffer, mapped-files, IsProcessInJob, DelayExecution, waits, scatter/gather, locale, boot persistence, debug-filter, wakeup registry, profile state machine, multi-object waits, volume info, EA xattrs, discard-sweep honesty batch, write-watch, named sync registry, quota/execution-state). Remaining: more handler depth in misc batches.
+- NT syscall bridge: fully dispatched — 505 `tbl[]` registrations across 22 `vsl_nt_*.c` modules (ReactOS proper: 296 per upstream `sysfuncs.lst`; rest are WuBu extensions). Gate `test_vsl_nt`: 467/467 (2026-12-06, after per-handler depth batches: flush-write-buffer, mapped-files, IsProcessInJob, DelayExecution, waits, scatter/gather, locale, boot persistence, debug-filter, wakeup registry, profile state machine, multi-object waits, volume info, EA xattrs, discard-sweep honesty batch, write-watch, named sync registry, quota/execution-state, APC coherence, event pairs). Remaining: more handler depth in misc batches.
 - Parity integration: Arch daemon → Desktop autostart; holyd REPL → Desktop terminal.
 - SteamOS parity (EPIC E2): unscheduled.
 - Coverage debt: 979 of 4,443 product modules are exercised by a test recipe (`docs/owned-surface.md`).
