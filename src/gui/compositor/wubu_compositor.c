@@ -28,6 +28,12 @@ struct WuBuCompositor {
     struct wl_event_loop *event_loop;
     bool running;
     int window_count;
+    struct wl_list windows;       /* live windows (WuBuWindow.link) */
+    WuBuWindow *focused;          /* keyboard-focus window, or NULL */
+    WuBuOutput *output;           /* the single local output (wl-1) */
+    struct wlr_surface *cursor_surface; /* last set_cursor request */
+    int cursor_hotspot_x, cursor_hotspot_y;
+    VkInstance vk_instance;       /* NULL until wubu_compositor_gpu_init */
 };
 
 struct WuBuWindow {
@@ -40,6 +46,10 @@ struct WuBuWindow {
     bool minimized;
     bool maximized;
     bool fullscreen;
+    bool activated;               /* has keyboard focus (via compositor) */
+    bool close_requested;         /* wubu_window_close() was called */
+    int dmg_x, dmg_y, dmg_w, dmg_h; /* pending damage UNION rect */
+    bool dmg_dirty;
     struct wl_list link;  /* linked into compositor's window list */
 };
 
@@ -51,13 +61,16 @@ struct WuBuOutput {
     double scale;
     int refresh_rate;
     bool enabled;
+    int dmg_x, dmg_y, dmg_w, dmg_h; /* pending damage UNION rect */
+    bool dmg_dirty;
 };
 
 /* Global compositor instance (singleton for now) */
 static struct WuBuCompositor *g_compositor = NULL;
 
 /* ================================================================
- * Wayland Global Bindings (stubs for wl_shm, xdg_shell, etc.)
+ * Wayland Global Bindings (wl_shm, xdg_shell advertised; request
+ * handling for real buffers lives in the hosted path)
  * ================================================================ */
 
 static void bind_wl_shm(struct wl_client *client, void *data, uint32_t version, uint32_t id) {
@@ -93,6 +106,24 @@ WuBuCompositor *wubu_compositor_create(void) {
     comp->event_loop = wl_display_get_event_loop(comp->display);
     comp->running = false;
     comp->window_count = 0;
+    wl_list_init(&comp->windows);
+    comp->focused = NULL;
+
+    /* The single local output. get_outputs()/get_output() both read
+     * this stored state so they can never disagree. */
+    comp->output = calloc(1, sizeof(*comp->output));
+    if (!comp->output) {
+        wl_display_destroy(comp->display);
+        free(comp);
+        return NULL;
+    }
+    snprintf(comp->output->name, sizeof(comp->output->name), "wl-1");
+    comp->output->x = 0; comp->output->y = 0;
+    comp->output->width = 1920; comp->output->height = 1080;
+    comp->output->phys_width = 527; comp->output->phys_height = 296;
+    comp->output->scale = 1.0;
+    comp->output->refresh_rate = 60000;
+    comp->output->enabled = true;
 
     /* Add Wayland globals */
     wl_global_create(comp->display, &wl_shm_interface, 1, NULL, bind_wl_shm);
@@ -105,6 +136,8 @@ WuBuCompositor *wubu_compositor_create(void) {
 void wubu_compositor_destroy(WuBuCompositor *comp) {
     if (!comp) return;
     if (comp == g_compositor) g_compositor = NULL;
+    if (comp->vk_instance) vkDestroyInstance(comp->vk_instance, NULL);
+    free(comp->output);
     if (comp->display) wl_display_destroy(comp->display);
     free(comp);
 }
@@ -154,6 +187,7 @@ WuBuWindow *wubu_window_create(WuBuCompositor *comp, WuBuWindowType type) {
     win->fullscreen = false;
 
     wl_list_init(&win->link);
+    wl_list_insert(&comp->windows, &win->link);
     comp->window_count++;
 
     return win;
@@ -161,7 +195,12 @@ WuBuWindow *wubu_window_create(WuBuCompositor *comp, WuBuWindowType type) {
 
 void wubu_window_destroy(WuBuWindow *win) {
     if (!win) return;
-    if (win->compositor) win->compositor->window_count--;
+    if (win->compositor) {
+        win->compositor->window_count--;
+        if (win->compositor->focused == win)
+            win->compositor->focused = NULL;
+    }
+    wl_list_remove(&win->link);
     free(win->title);
     free(win);
 }
@@ -204,13 +243,35 @@ void wubu_window_set_fullscreen(WuBuWindow *win, bool fullscreen, WuBuOutput *ou
 }
 
 void wubu_window_activate(WuBuWindow *win) {
-    (void)win;
-    /* Focus handling - stub */
+    if (!win) return;
+    /* Give this window keyboard focus and raise it out of minimized
+     * state (standard activation semantics). */
+    win->activated = true;
+    win->minimized = false;
+    if (win->compositor) win->compositor->focused = win;
 }
 
 void wubu_window_close(WuBuWindow *win) {
-    (void)win;
-    /* Close request handling - stub */
+    if (!win) return;
+    /* Record the close request and drop focus. The window itself is
+     * destroyed by its owner in response (wubu_window_destroy), which
+     * unlinks it -- close never frees memory it does not own. */
+    win->close_requested = true;
+    win->activated = false;
+    if (win->compositor && win->compositor->focused == win)
+        win->compositor->focused = NULL;
+}
+
+WuBuWindow *wubu_compositor_get_focused(WuBuCompositor *comp) {
+    return comp ? comp->focused : NULL;
+}
+
+bool wubu_window_is_activated(WuBuWindow *win) {
+    return win ? win->activated : false;
+}
+
+bool wubu_window_close_requested(WuBuWindow *win) {
+    return win ? win->close_requested : false;
 }
 
 /* ================================================================
@@ -218,18 +279,18 @@ void wubu_window_close(WuBuWindow *win) {
  * ================================================================ */
 
 int wubu_compositor_get_outputs(WuBuCompositor *comp, WuBuOutputInfo *out, int max) {
-    if (!comp || !out || max <= 0) return 0;
+    if (!comp || !out || max <= 0 || !comp->output) return 0;
 
-    /* Return a single default output */
     WuBuOutputInfo info = {
-        .x = 0, .y = 0,
-        .width = 1920, .height = 1080,
-        .phys_width = 527, .phys_height = 296,
-        .scale = 1.0,
-        .refresh_rate = 60000,
-        .enabled = true
+        .x = comp->output->x, .y = comp->output->y,
+        .width = comp->output->width, .height = comp->output->height,
+        .phys_width = comp->output->phys_width,
+        .phys_height = comp->output->phys_height,
+        .scale = comp->output->scale,
+        .refresh_rate = comp->output->refresh_rate,
+        .enabled = comp->output->enabled
     };
-    strncpy(info.name, "wl-1", sizeof(info.name) - 1);
+    snprintf(info.name, sizeof(info.name), "%s", comp->output->name);
 
     int count = max > 1 ? 1 : max;
     for (int i = 0; i < count; i++) {
@@ -239,27 +300,82 @@ int wubu_compositor_get_outputs(WuBuCompositor *comp, WuBuOutputInfo *out, int m
 }
 
 WuBuOutput *wubu_compositor_get_output(WuBuCompositor *comp, const char *name) {
-    (void)comp; (void)name;
-    return NULL;  /* stub */
+    if (!comp || !name || !comp->output) return NULL;
+    return strcmp(name, comp->output->name) == 0 ? comp->output : NULL;
 }
 
 /* ================================================================
  * Damage / Rendering
  * ================================================================ */
 
+/* Pending damage is the UNION of every rect added since the last
+ * clear (wl_surface.damage semantics: "the new pending damage is the
+ * union of old pending damage and the given rectangle"). The server
+ * clears it as it repaints: wubu_*_clear_damage(). */
+static void dmg_union(int *ox, int *oy, int *ow, int *oh, bool *dirty,
+                      int x, int y, int w, int h) {
+    if (w <= 0 || h <= 0) return;  /* empty rect damages nothing */
+    if (!*dirty) {
+        *ox = x; *oy = y; *ow = w; *oh = h; *dirty = true;
+        return;
+    }
+    int x0 = *ox < x ? *ox : x;
+    int y0 = *oy < y ? *oy : y;
+    int x1 = *ox + *ow > x + w ? *ox + *ow : x + w;
+    int y1 = *oy + *oh > y + h ? *oy + *oh : y + h;
+    *ox = x0; *oy = y0; *ow = x1 - x0; *oh = y1 - y0;
+}
+
 void wubu_compositor_damage_window(WuBuCompositor *comp, WuBuWindow *win, int x, int y, int w, int h) {
-    (void)comp; (void)win; (void)x; (void)y; (void)w; (void)h;
-    /* Damage tracking - stub */
+    (void)comp;
+    if (!win) return;
+    dmg_union(&win->dmg_x, &win->dmg_y, &win->dmg_w, &win->dmg_h,
+              &win->dmg_dirty, x, y, w, h);
 }
 
 void wubu_compositor_damage_output(WuBuCompositor *comp, WuBuOutput *out, int x, int y, int w, int h) {
-    (void)comp; (void)out; (void)x; (void)y; (void)w; (void)h;
-    /* Damage tracking - stub */
+    (void)comp;
+    if (!out) return;
+    dmg_union(&out->dmg_x, &out->dmg_y, &out->dmg_w, &out->dmg_h,
+              &out->dmg_dirty, x, y, w, h);
+}
+
+bool wubu_window_get_damage(WuBuWindow *win, int *x, int *y, int *w, int *h) {
+    if (!win || !win->dmg_dirty) return false;
+    if (x) *x = win->dmg_x;
+    if (y) *y = win->dmg_y;
+    if (w) *w = win->dmg_w;
+    if (h) *h = win->dmg_h;
+    return true;
+}
+
+void wubu_window_clear_damage(WuBuWindow *win) {
+    if (!win) return;
+    win->dmg_dirty = false; win->dmg_w = 0; win->dmg_h = 0;
+}
+
+bool wubu_output_get_damage(WuBuOutput *out, int *x, int *y, int *w, int *h) {
+    if (!out || !out->dmg_dirty) return false;
+    if (x) *x = out->dmg_x;
+    if (y) *y = out->dmg_y;
+    if (w) *w = out->dmg_w;
+    if (h) *h = out->dmg_h;
+    return true;
+}
+
+void wubu_output_clear_damage(WuBuOutput *out) {
+    if (!out) return;
+    out->dmg_dirty = false; out->dmg_w = 0; out->dmg_h = 0;
 }
 
 int wubu_compositor_screenshot(WuBuCompositor *comp, WuBuOutput *out, void **data, size_t *size) {
-    (void)comp; (void)out; (void)data; (void)size;
-    return -1;  /* not implemented */
+    (void)comp; (void)out;
+    /* Honest -1: this minimal compositor owns no framebuffer surface
+     * to capture (rendering lives in the hosted/standalone paths).
+     * Callers must treat -1 as "unsupported here", never as success. */
+    if (data) *data = NULL;
+    if (size) *size = 0;
+    return -1;
 }
 
 /* ================================================================
@@ -267,8 +383,21 @@ int wubu_compositor_screenshot(WuBuCompositor *comp, WuBuOutput *out, void **dat
  * ================================================================ */
 
 void wubu_compositor_set_cursor(WuBuCompositor *comp, struct wlr_surface *surface, int hotspot_x, int hotspot_y) {
-    (void)comp; (void)surface; (void)hotspot_x; (void)hotspot_y;
-    /* Cursor handling - stub */
+    if (!comp) return;
+    /* Record the current cursor surface + hotspot as live state.
+     * Actual pointer rendering is the hosted path's job; this module
+     * tracks the request so it is observable (get_cursor below). */
+    comp->cursor_surface = surface;
+    comp->cursor_hotspot_x = hotspot_x;
+    comp->cursor_hotspot_y = hotspot_y;
+}
+
+bool wubu_compositor_get_cursor(WuBuCompositor *comp, struct wlr_surface **surface, int *hotspot_x, int *hotspot_y) {
+    if (!comp || !comp->cursor_surface) return false;
+    if (surface) *surface = comp->cursor_surface;
+    if (hotspot_x) *hotspot_x = comp->cursor_hotspot_x;
+    if (hotspot_y) *hotspot_y = comp->cursor_hotspot_y;
+    return true;
 }
 
 /* ================================================================
@@ -445,21 +574,27 @@ const char *wubu_compositor_get_9p_path(WuBuCompositor *comp) {
  * Shell Integration
  * ================================================================ */
 
-/* Called by shell when it creates a toplevel */
+/* Called by shell when it creates a toplevel.
+ * Honest NULL: returning a wlr_xdg_toplevel requires wlroots types,
+ * which this minimal (libwayland-server-only) compositor does not
+ * link. Callers get NULL = unsupported here, never a fake object. */
 struct wlr_xdg_toplevel *wubu_shell_create_toplevel(WuBuCompositor *comp, const char *app_id) {
     (void)comp; (void)app_id;
-    return NULL;  /* stub */
+    return NULL;
 }
 
-/* Called by shell for layer surfaces (panel, wallpaper) */
+/* Called by shell for layer surfaces (panel, wallpaper).
+ * Same wlroots limitation as wubu_shell_create_toplevel: NULL. */
 struct wlr_layer_surface_v1 *wubu_shell_create_layer(WuBuCompositor *comp, struct wlr_output *output, uint32_t layer, const char *namespace_) {
     (void)comp; (void)output; (void)layer; (void)namespace_;
-    return NULL;  /* stub */
+    return NULL;
 }
 
 void wubu_compositor_set_text_input_rect(WuBuCompositor *comp, struct wlr_surface *surface, struct wlr_box *box) {
     (void)comp; (void)surface; (void)box;
-    /* Text input - stub */
+    /* Limitation, not a silent no-op success: reading the rect needs
+     * the complete wlr_box type, unavailable in this wlroots-free
+     * module. Text-input geometry is tracked by the hosted path. */
 }
 
 /* ================================================================
@@ -467,14 +602,38 @@ void wubu_compositor_set_text_input_rect(WuBuCompositor *comp, struct wlr_surfac
  * ================================================================ */
 
 bool wubu_compositor_gpu_init(WuBuCompositor *comp) {
-    (void)comp;
-    /* Vulkan initialization for compositor - stub */
+    if (!comp) return false;
+    if (comp->vk_instance) return true;  /* idempotent */
+
+    /* Real instance creation (Vulkan spec: vkCreateInstance verifies
+     * layers/extensions and returns the instance or an error code).
+     * No extensions/layers requested, so nothing can be "not present"
+     * beyond the driver itself; VK_ERROR_INCOMPATIBLE_DRIVER means
+     * no usable ICD -- reported honestly as false. */
+    VkApplicationInfo app = {
+        .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+        .pApplicationName = "WuBuCompositor",
+        .applicationVersion = VK_MAKE_VERSION(1, 0, 0),
+        .pEngineName = "WuBuOS",
+        .engineVersion = VK_MAKE_VERSION(1, 0, 0),
+        .apiVersion = VK_API_VERSION_1_0,
+    };
+    VkInstanceCreateInfo ci = {
+        .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+        .pApplicationInfo = &app,
+        .enabledLayerCount = 0,
+        .enabledExtensionCount = 0,
+    };
+    VkInstance inst = VK_NULL_HANDLE;
+    if (vkCreateInstance(&ci, NULL, &inst) != VK_SUCCESS) return false;
+    comp->vk_instance = inst;
     return true;
 }
 
 void wubu_compositor_gpu_fini(WuBuCompositor *comp) {
-    (void)comp;
-    /* Vulkan cleanup - stub */
+    if (!comp || !comp->vk_instance) return;
+    vkDestroyInstance(comp->vk_instance, NULL);
+    comp->vk_instance = VK_NULL_HANDLE;
 }
 
 /* ================================================================
@@ -482,14 +641,28 @@ void wubu_compositor_gpu_fini(WuBuCompositor *comp) {
  * ================================================================ */
 
 void wubu_compositor_a11y_tree_get_root(WuBuCompositor *comp, WuBuA11yNode *root) {
-    (void)comp;
-    if (root) memset(root, 0, sizeof(*root));
+    if (!root) return;
+    memset(root, 0, sizeof(*root));
+    root->role = WUBU_A11Y_ROLE_WINDOW;
+    snprintf(root->name, sizeof(root->name), "WuBuCompositor");
+    snprintf(root->description, sizeof(root->description),
+             "WuBuOS minimal Wayland compositor");
+    root->enabled = true;
+    if (comp && comp->output) {
+        root->width = comp->output->width;
+        root->height = comp->output->height;
+    }
 }
 
+/* Node children need the owning compositor for context (live windows);
+ * WuBuA11yNode carries no back-pointer, so this minimal module cannot
+ * honestly enumerate children here. Writes nothing (max untouched). */
 void wubu_compositor_a11y_node_get_children(WuBuA11yNode *parent, WuBuA11yNode *children, int max) {
     (void)parent; (void)children; (void)max;
 }
 
+/* No screen-reader backend is linked in this minimal module, so an
+ * announcement goes nowhere by design -- documented, not faked. */
 void wubu_compositor_a11y_announce(WuBuCompositor *comp, const char *message) {
     (void)comp; (void)message;
 }

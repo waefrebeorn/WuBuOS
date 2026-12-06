@@ -125,6 +125,112 @@ int main(void) {
     bool gpu_ok = wubu_compositor_gpu_init(comp);
     printf("✅ wubu_compositor_gpu_init: %s\n", gpu_ok ? "success" : "failed (expected in test env)");
 
+    /* Test 11: focus + close-request are real state (form=function) */
+    {
+        WuBuWindow *win2 = wubu_window_create(comp, WUBU_WINDOW_TOPLEVEL);
+        if (!win2) { fprintf(stderr, "FAIL: win2 create\n"); return 1; }
+        wubu_window_activate(win2);
+        if (wubu_compositor_get_focused(comp) != win2 ||
+            !wubu_window_is_activated(win2)) {
+            fprintf(stderr, "FAIL: activate did not focus win2\n"); return 1;
+        }
+        wubu_window_close(win2);
+        if (!wubu_window_close_requested(win2) ||
+            wubu_window_is_activated(win2) ||
+            wubu_compositor_get_focused(comp) != NULL) {
+            fprintf(stderr, "FAIL: close did not record request/drop focus\n"); return 1;
+        }
+        if (wubu_compositor_get_focused(NULL) != NULL ||
+            wubu_window_is_activated(NULL) || wubu_window_close_requested(NULL)) {
+            fprintf(stderr, "FAIL: NULL-safety of focus getters\n"); return 1;
+        }
+        wubu_window_destroy(win2);
+        printf("✅ activate/close/focused state real\n");
+    }
+
+    /* Test 12: damage union semantics (wl_surface.damage) */
+    {
+        int x=-1,y=-1,w=-1,h=-1;
+        wubu_window_clear_damage(win);
+        if (wubu_window_get_damage(win,&x,&y,&w,&h)) {
+            fprintf(stderr, "FAIL: damage dirty after clear\n"); return 1;
+        }
+        wubu_compositor_damage_window(comp, win, 10, 10, 100, 50);
+        wubu_compositor_damage_window(comp, win, 50, 40, 100, 50);
+        if (!wubu_window_get_damage(win,&x,&y,&w,&h) ||
+            x!=10 || y!=10 || w!=140 || h!=80) {
+            fprintf(stderr, "FAIL: damage union = %d,%d %dx%d (want 10,10 140x80)\n",x,y,w,h);
+            return 1;
+        }
+        wubu_window_clear_damage(win);
+        wubu_compositor_damage_window(comp, win, 0, 0, 0, 10); /* empty */
+        if (wubu_window_get_damage(win,&x,&y,&w,&h)) {
+            fprintf(stderr, "FAIL: empty rect marked damage\n"); return 1;
+        }
+        wubu_compositor_damage_window(comp, NULL, 0,0,10,10); /* no crash */
+        printf("✅ window damage union/clear real\n");
+    }
+
+    /* Test 13: stored output -- get_output agrees with get_outputs */
+    {
+        WuBuOutput *o = wubu_compositor_get_output(comp, "wl-1");
+        if (!o) { fprintf(stderr, "FAIL: get_output(wl-1) NULL\n"); return 1; }
+        if (wubu_compositor_get_output(comp, "HDMI-9") != NULL) {
+            fprintf(stderr, "FAIL: get_output(unknown) non-NULL\n"); return 1;
+        }
+        if (strcmp(outputs[0].name, "wl-1") != 0 || outputs[0].width != 1920) {
+            fprintf(stderr, "FAIL: get_outputs info mismatch\n"); return 1;
+        }
+        int x,y,w,h;
+        wubu_compositor_damage_output(comp, o, 5, 5, 20, 20);
+        wubu_compositor_damage_output(comp, o, 15, 15, 20, 20);
+        if (!wubu_output_get_damage(o,&x,&y,&w,&h) || x!=5 || y!=5 || w!=30 || h!=30) {
+            fprintf(stderr, "FAIL: output damage union %d,%d %dx%d\n",x,y,w,h); return 1;
+        }
+        wubu_output_clear_damage(o);
+        if (wubu_output_get_damage(o,&x,&y,&w,&h)) {
+            fprintf(stderr, "FAIL: output damage after clear\n"); return 1;
+        }
+        printf("✅ stored output + output damage real\n");
+    }
+
+    /* Test 14: cursor request recorded as observable state */
+    {
+        struct wlr_surface *s=NULL; int hx=-1, hy=-1;
+        if (wubu_compositor_get_cursor(comp,&s,&hx,&hy)) {
+            fprintf(stderr, "FAIL: cursor set before any set_cursor\n"); return 1;
+        }
+        wubu_compositor_set_cursor(comp, (struct wlr_surface *)(void *)win, 3, 4);
+        if (!wubu_compositor_get_cursor(comp,&s,&hx,&hy) ||
+            s != (struct wlr_surface *)(void *)win || hx!=3 || hy!=4) {
+            fprintf(stderr, "FAIL: cursor state mismatch\n"); return 1;
+        }
+        printf("✅ cursor state real\n");
+    }
+
+    /* Test 15: screenshot is honest -1 (no framebuffer in this module) */
+    {
+        void *data = (void *)0x1; size_t size = 12345;
+        WuBuOutput *o = wubu_compositor_get_output(comp, "wl-1");
+        if (wubu_compositor_screenshot(comp, o, &data, &size) != -1 ||
+            data != NULL || size != 0) {
+            fprintf(stderr, "FAIL: screenshot contract\n"); return 1;
+        }
+        printf("✅ screenshot honest -1 with nulled outs\n");
+    }
+
+    /* Test 16: a11y root is populated, not zeroed */
+    {
+        WuBuA11yNode root;
+        wubu_compositor_a11y_tree_get_root(comp, &root);
+        if (!root.enabled || strcmp(root.name,"WuBuCompositor")!=0 || root.width!=1920) {
+            fprintf(stderr, "FAIL: a11y root name=%s enabled=%d w=%d\n",
+                    root.name, root.enabled, root.width);
+            return 1;
+        }
+        printf("✅ a11y root populated\n");
+    }
+
     /* Cleanup */
     wubu_compositor_gpu_fini(comp);
     wubu_window_destroy(win);

@@ -2877,7 +2877,7 @@ test_compositor:
 		-I/usr/include/libdrm -I/usr/include/pixman-1 -DWLR_USE_UNSTABLE \
 		$(GUI)/compositor/wubu_compositor.c $(GUI)/xdg-shell-server-protocol.c $(RT)/styx_names.c $(RT)/styx_enc.c $(RT)/styx_serve.c $(RT)/styx_parse.c $(RT)/styx_fid.c \
 		$(GUI)/compositor/wubu_compositor_test.c \
-		-o $(GUI)/wubu_compositor_test -lwayland-server -lm
+		-o $(GUI)/wubu_compositor_test -lwayland-server -lvulkan -lm
 	timeout 300 $(GUI)/wubu_compositor_test
 
 test_styxfs:

@@ -120,12 +120,22 @@ WuBuOutput *wubu_compositor_get_output(WuBuCompositor *comp, const char *name);
 /* Damage / rendering */
 void wubu_compositor_damage_window(WuBuCompositor *comp, WuBuWindow *win, int x, int y, int w, int h);
 void wubu_compositor_damage_output(WuBuCompositor *comp, WuBuOutput *out, int x, int y, int w, int h);
+bool wubu_window_get_damage(WuBuWindow *win, int *x, int *y, int *w, int *h);
+void wubu_window_clear_damage(WuBuWindow *win);
+bool wubu_output_get_damage(WuBuOutput *out, int *x, int *y, int *w, int *h);
+void wubu_output_clear_damage(WuBuOutput *out);
+
+/* Focus / close state */
+WuBuWindow *wubu_compositor_get_focused(WuBuCompositor *comp);
+bool wubu_window_is_activated(WuBuWindow *win);
+bool wubu_window_close_requested(WuBuWindow *win);
 
 /* Screenshot capability (for 9P) */
 int wubu_compositor_screenshot(WuBuCompositor *comp, WuBuOutput *out, void **data, size_t *size);
 
 /* Cursor */
 void wubu_compositor_set_cursor(WuBuCompositor *comp, struct wlr_surface *surface, int hotspot_x, int hotspot_y);
+bool wubu_compositor_get_cursor(WuBuCompositor *comp, struct wlr_surface **surface, int *hotspot_x, int *hotspot_y);
 
 /* 9P namespace path */
 const char *wubu_compositor_get_9p_path(WuBuCompositor *comp);
