@@ -1597,6 +1597,39 @@ int main(void) {
         args[0] = (uint64_t)m3; vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
     }
 
+    /* 29m. Quota query validates the handle before answering the
+     * honest empty NO_MORE_FILES; execution-state validates range
+     * and returns the stored-state SUCCESS (253). */
+    {
+        memset(args, 0, sizeof(args));
+        uint32_t evh = (uint32_t)vsl_nt_syscall_dispatch(&ctx, 38, args, 1);
+        CHECK(evh != 0, "quota-test event created");
+        memset(args, 0, sizeof(args));
+        args[0] = evh;
+        int64_t r = vsl_nt_syscall_dispatch(&ctx, 175, args, 1);  /* NtQueryQuotaInformationFile */
+        CHECK(r == NT_STATUS_NO_MORE_FILES, "NtQueryQuotaInformationFile valid handle -> NO_MORE_FILES");
+        memset(args, 0, sizeof(args));
+        args[0] = 0xDEAD;
+        r = vsl_nt_syscall_dispatch(&ctx, 175, args, 1);
+        CHECK(r == NT_STATUS_INVALID_HANDLE, "NtQueryQuotaInformationFile bad handle rejected");
+        memset(args, 0, sizeof(args));
+        args[0] = evh;
+        vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+
+        memset(args, 0, sizeof(args));
+        args[0] = 0x80000001ULL;  /* ES_CONTINUOUS | ES_SYSTEM_REQUIRED-ish */
+        r = vsl_nt_syscall_dispatch(&ctx, 253, args, 1);
+        CHECK(r == NT_STATUS_SUCCESS, "NtSetThreadExecutionState valid flags accepted");
+        memset(args, 0, sizeof(args));
+        args[0] = 0;
+        r = vsl_nt_syscall_dispatch(&ctx, 253, args, 1);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtSetThreadExecutionState zero flags rejected");
+        memset(args, 0, sizeof(args));
+        args[0] = 0x80000001ULL + 0x80000000ULL;
+        r = vsl_nt_syscall_dispatch(&ctx, 253, args, 1);
+        CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtSetThreadExecutionState overflow flags rejected");
+    }
+
     /* 30. NtDuplicateObject (72) -- clone a handle */
     {
         uint32_t ev = 0;

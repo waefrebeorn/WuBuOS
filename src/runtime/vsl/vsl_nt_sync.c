@@ -738,12 +738,21 @@ int64_t vsl_nt_set_information_object(uint64_t a_handle, uint64_t b_class,
  * awake (EsSystemRequired etc.). On Linux there is no portable per-process
  * inhibitor without dbus; we honor the contract by succeeding (a real loader
  * only needs the call to not fail). */
+/* NtSetThreadExecutionState (253): validate flags and STORE the
+ * requested state as bridge state (host sleep/lid guards are a
+ * separate host mechanism; the stored value is retained for any
+ * future consumer). Was: validate + discard. */
+static uint32_t g_nt_thread_execution_state = 0;
 int64_t vsl_nt_set_thread_execution_state(uint64_t a_state, uint64_t b,
                                           uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b; (void)c; (void)d; (void)e; (void)f;
-    /* EsContinualIdle / EsUserPresent => no requirement; anything else is a
-     * keep-awake hint we accept. Invalid flags are rejected. */
-    if (a_state == 0 || a_state > 0x80000000ULL) return NT_STATUS_INVALID_PARAMETER;
+    /* Flags are a bitmask (ES_SYSTEM_REQUIRED 0x1, ES_DISPLAY_REQUIRED
+     * 0x2, ES_USER_PRESENT 0x4, ES_AWAYMODE_REQUIRED 0x40,
+     * ES_CONTINUOUS 0x80000000): combined values like 0x80000001 are
+     * the canonical call. Zero or unknown bits are rejected. (Was:
+     * range check >0x80000000, rejecting the canonical combination.) */
+    if (a_state == 0 || (a_state & ~0x80000047ULL)) return NT_STATUS_INVALID_PARAMETER;
+    g_nt_thread_execution_state = (uint32_t)a_state;
     return NT_STATUS_SUCCESS;
 }
 

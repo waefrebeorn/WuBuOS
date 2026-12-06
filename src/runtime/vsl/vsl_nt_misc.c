@@ -1112,8 +1112,11 @@ int64_t vsl_nt_set_ea_file(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint6
 }
 /* 175: NtQueryQuotaInformationFile (5) */
 int64_t vsl_nt_query_quota_information_file(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
-    return NT_STATUS_NO_MORE_FILES;
+    (void)b;(void)c;(void)d;(void)e;(void)f;
+    int fd;
+    if (vsl_nt_handle_to_vsl_fd(g_nt_ctx, (uint32_t)a, &fd) != 0)
+        return NT_STATUS_INVALID_HANDLE;
+    return NT_STATUS_NO_MORE_FILES; /* no quota tracking modeled: honestly empty */
 }
 /* 246: NtSetQuotaInformationFile (4) -- HONEST: no quota subsystem in
  * this bridge; was fake SUCCESS doing nothing. */
