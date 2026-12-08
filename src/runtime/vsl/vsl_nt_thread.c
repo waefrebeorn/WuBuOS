@@ -8,21 +8,35 @@
 
 #include "vsl_nt_internal.h"
 #include <pthread.h>   /* used in this TU, so declared here */
+#include <sys/syscall.h>   /* SYS_gettid for the trampoline ktid record */
 
 /* Shared trampoline for NtCreateThread (defined here, declared in vsl_nt_internal.h). */
 void *vsl_nt_thread_tramp(void *p) {
     vsl_nt_thread_params_t *tp = (vsl_nt_thread_params_t *)p;
+    tp->ktid = (pid_t) syscall(SYS_gettid);
     void *(*start)(void *) = tp->start;
     void *arg = tp->arg;
     if (tp->suspended) {
+        /* Cooperative park: snapshot registers each lap; NtGet/SetContextThread
+         * services tp->ctx while parked (get: read gregs; set: dirty + adopt via
+         * setcontext on the next lap). NtResumeThread sets go + signals. */
         pthread_mutex_lock(&tp->gate_mtx);
-        pthread_cond_wait(&tp->gate_cv, &tp->gate_mtx);
+        while (!tp->go) {
+            getcontext(&tp->ctx);
+            if (tp->go) break;
+            if (tp->ctx_dirty) { tp->ctx_dirty = 0; setcontext(&tp->ctx); }
+            tp->parked = 1;
+            pthread_cond_broadcast(&tp->gate_cv);
+            pthread_cond_wait(&tp->gate_cv, &tp->gate_mtx);
+            tp->parked = 0;
+        }
         pthread_mutex_unlock(&tp->gate_mtx);
     }
     pthread_mutex_destroy(&tp->gate_mtx);
     pthread_cond_destroy(&tp->gate_cv);
+    void *rc = start ? start(arg) : NULL;   /* tp freed at thread exit (was: at gate exit) */
     free(tp);
-    return start ? start(arg) : NULL;
+    return rc;
 }
 
 
@@ -37,6 +51,7 @@ int64_t vsl_nt_create_thread(uint64_t a_thr_out, uint64_t b_access,
     tp->arg   = (void *)(uintptr_t)f_arg;
     /* CREATE_SUSPENDED (0x4 in NT create flags) — block until NtResumeThread. */
     tp->suspended = (b_access & 0x4) ? 1 : 0;
+    tp->parked = 0; tp->go = 0; tp->ctx_dirty = 0; tp->ktid = 0;
     pthread_mutex_init(&tp->gate_mtx, NULL);
     pthread_cond_init(&tp->gate_cv, NULL);
     pthread_t tid;
@@ -47,12 +62,14 @@ int64_t vsl_nt_create_thread(uint64_t a_thr_out, uint64_t b_access,
         return NT_STATUS_UNSUCCESSFUL;
     }
     nt_tid_clear_reaped(tid);  /* recycled pthread_t must not inherit a stale reaped mark */
+    for (int spin = 0; spin < 1000000 && tp->ktid == 0; ++spin) sched_yield();   /* trampoline records ktid first */
     uint32_t h = vsl_nt_allocate_handle(g_nt_ctx, -1, 0, NT_OBJECT_TYPE_THREAD);
     if (h == 0) { pthread_detach(tid); free(tp); return NT_STATUS_UNSUCCESSFUL; }
     for (int i = 0; i < 4096; i++) {
         if (g_nt_ctx->handle_table[i].valid && g_nt_ctx->handle_table[i].nt_handle == h) {
             /* data = params ptr (for NtResumeThread gate); styx_fid = tid (for join). */
             g_nt_ctx->handle_table[i].data = (uint64_t)(uintptr_t)tp;
+            g_nt_ctx->handle_table[i].ktid = (uint64_t) tp->ktid;
             g_nt_ctx->handle_table[i].styx_fid = (uint64_t)(uintptr_t)tid;
             break;
         }

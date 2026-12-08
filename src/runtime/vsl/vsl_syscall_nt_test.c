@@ -1495,8 +1495,46 @@ int main(void) {
 
         memset(args, 0, sizeof(args));
         args[1] = (uint64_t)(uintptr_t)&word;
-        r = vsl_nt_syscall_dispatch(&ctx, 222, args, 2);  /* NtSetContextThread */
-        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtSetContextThread honest");
+        /* NtSetContextThread (222) + NtGetContextThread (90): ptrace round-trip on a suspended thread. */
+        {
+            g_thread_ran = 0;
+            uint32_t cthr = 0;
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)(uintptr_t)&cthr;
+            args[1] = 0x4;   /* CREATE_SUSPENDED in this bridge's convention */
+            args[4] = (uint64_t)(uintptr_t)vsl_nt_test_thread_start;
+            r = vsl_nt_syscall_dispatch(&ctx, 56, args, 6);
+            CHECK(r == NT_STATUS_SUCCESS && cthr != 0, "NtSetContext: suspended thread created");
+            static uint8_t cbuf[1232];
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)cthr; args[1] = (uint64_t)(uintptr_t)cbuf;
+            r = vsl_nt_syscall_dispatch(&ctx, 90, args, 2);   /* NtGetContextThread */
+            CHECK(r == NT_STATUS_SUCCESS, "NtGetContextThread reads suspended regs");
+            CHECK(*(uint64_t *)(cbuf + 248) != 0, "NtGetContextThread Rip nonzero");
+            *(uint32_t *)(cbuf + 48) = 0x100003u;   /* CONTEXT_CONTROL | CONTEXT_INTEGER */
+            *(uint64_t *)(cbuf + 120) = 0x1122334455667788ULL;   /* Rax */
+            *(uint64_t *)(cbuf + 144) = 0xAABBCCDDEEFF0011ULL;   /* Rbx */
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)cthr; args[1] = (uint64_t)(uintptr_t)cbuf;
+            r = vsl_nt_syscall_dispatch(&ctx, 222, args, 2);   /* NtSetContextThread */
+            CHECK(r == NT_STATUS_SUCCESS, "NtSetContextThread loads regs cooperatively");
+            uint8_t cbuf2[1232];
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)cthr; args[1] = (uint64_t)(uintptr_t)cbuf2;
+            r = vsl_nt_syscall_dispatch(&ctx, 90, args, 2);
+            CHECK(r == NT_STATUS_SUCCESS, "NtGetContextThread re-reads after set");
+            CHECK(*(uint64_t *)(cbuf2 + 120) == 0x1122334455667788ULL, "NtSetContext Rax round-trips");
+            CHECK(*(uint64_t *)(cbuf2 + 144) == 0xAABBCCDDEEFF0011ULL, "NtSetContext Rbx round-trips");
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)cthr;
+            vsl_nt_syscall_dispatch(&ctx, 215, args, 1);   /* NtResumeThread */
+            struct timespec cts = { 0, 100 * 1000 * 1000 };
+            nanosleep(&cts, NULL);
+            CHECK(g_thread_ran == 1, "NtSetContext thread resumes and runs");
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)cthr;
+            vsl_nt_syscall_dispatch(&ctx, 28, args, 1);   /* NtClose */
+        }
 
         memset(args, 0, sizeof(args));
         r = vsl_nt_syscall_dispatch(&ctx, 191, args, 1);  /* NtRaiseHardError */

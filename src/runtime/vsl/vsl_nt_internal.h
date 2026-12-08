@@ -22,6 +22,8 @@
 #include <time.h>
 #include <linux/futex.h>
 #include <limits.h>
+#include <ucontext.h>   /* ucontext_t in vsl_nt_thread_params_t (internal.h itself) */
+#include <sys/ucontext.h>   /* greg_t / REG_* indices for context exchange */
 
 /* Matches the NT-bridge function-pointer type defined in vsl_syscall_table.c. */
 typedef int64_t (*vsl_syscall_fn_t)(uint64_t, uint64_t, uint64_t,
@@ -170,6 +172,9 @@ typedef struct {
     void *(*start)(void *);
     void *arg;
     int suspended;
+    pid_t ktid;   /* set by the trampoline as its first action (kernel tid) */
+    ucontext_t ctx;        /* parked register snapshot (cooperative NtGet/SetContextThread) */
+    int parked, go, ctx_dirty;
     pthread_mutex_t gate_mtx;
     pthread_cond_t  gate_cv;
 } vsl_nt_thread_params_t;

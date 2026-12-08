@@ -444,6 +444,7 @@ typedef struct {
         int vsl_fd;           /* VSL file descriptor */
         uint64_t styx_fid;    /* Styx9 fid */
         uint64_t data;        /* opaque payload: pid_t for PROC/THREAD, mmap base for SECTION/VMEM */
+        uint64_t ktid;        /* kernel tid for THREAD handles (ptrace context access) */
         nt_object_type_t type;
         bool valid;
     } handle_table[4096];

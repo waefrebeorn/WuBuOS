@@ -18,7 +18,8 @@ int64_t vsl_nt_resume_thread(uint64_t a_thr, uint64_t b,
     vsl_nt_thread_params_t *tp = (vsl_nt_thread_params_t *)(uintptr_t)d0;
     if (!tp) return NT_STATUS_INVALID_HANDLE;
     pthread_mutex_lock(&tp->gate_mtx);
-    pthread_cond_signal(&tp->gate_cv);
+    tp->go = 1;   /* cooperative gate: trampoline breaks its park loop */
+    pthread_cond_broadcast(&tp->gate_cv);
     pthread_mutex_unlock(&tp->gate_mtx);
     return NT_STATUS_SUCCESS;
 }

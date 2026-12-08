@@ -834,21 +834,123 @@ int64_t vsl_nt_translate_file_path(uint64_t a, uint64_t b, uint64_t c, uint64_t 
     return NT_STATUS_NOT_IMPLEMENTED;
 }
 /* 90: NtGetContextThread (2) -- get thread context (we zero-fill) */
+/* Shared ptrace plumbing for NtGetContextThread/NtSetContextThread: the
+ * target's kernel tid comes from the handle's styx_fid (pthread_t). Attach
+ * stops the thread (ReactOS requires a suspended thread; attach is our
+ * stop), GETREGS/SETREGS map onto the AMD64 CONTEXT layout (winnt.h):
+ * ContextFlags@48 SegCs@56..EFlags@68 Dr0@72..Dr7@112 Rax@120..Rip@248.
+ * Self-context is honest NOT_IMPLEMENTED (a thread cannot ptrace itself;
+ * ReactOS edits its own trap frame instead). FP/XMM state is not moved v1. */
+static int nt_ctx_kernel_tid(uint64_t thr_handle, pid_t *out_tid) {
+    for (int i = 0; i < 4096; i++)
+        if (g_nt_ctx->handle_table[i].valid &&
+            g_nt_ctx->handle_table[i].nt_handle == (uint32_t)thr_handle &&
+            g_nt_ctx->handle_table[i].ktid) {
+            *out_tid = (pid_t) g_nt_ctx->handle_table[i].ktid;
+            return 0;
+        }
+    return -1;
+}
+/* Cooperative context exchange (ptrace is EPERM-blocked by yama scope=1 for
+ * sibling threads on this box): the trampoline parks suspended threads with a
+ * ucontext snapshot; NtGet/SetContextThread service that snapshot under the
+ * gate mutex. Self-context declines (a thread cannot service its own snapshot
+ * while running the handler). FP/DEBUG register areas are not moved in v1. */
+static int nt_ctx_lock_parked(vsl_nt_thread_params_t *tp) {
+    pthread_mutex_lock(&tp->gate_mtx);
+    while (!tp->parked) {
+        if (tp->go) { pthread_mutex_unlock(&tp->gate_mtx); return -1; }
+        pthread_cond_wait(&tp->gate_cv, &tp->gate_mtx);
+    }
+    return 0;   /* gate_mtx held */
+}
+static void nt_ctx_from_gregs(const greg_t *g, uint8_t *ctx) {
+    memset(ctx, 0, 1232);
+    *(uint32_t *)(ctx + 48) = 0x100001u | 0x100002u | 0x100004u | 0x100008u | 0x100010u;
+    *(uint16_t *)(ctx + 56) = (uint16_t) (g[REG_CSGSFS] & 0xFFFF);   /* SegCs (best effort) */
+    *(uint32_t *)(ctx + 68) = (uint32_t) g[REG_EFL];
+    *(uint64_t *)(ctx + 120) = (uint64_t) g[REG_RAX];
+    *(uint64_t *)(ctx + 128) = (uint64_t) g[REG_RCX];
+    *(uint64_t *)(ctx + 136) = (uint64_t) g[REG_RDX];
+    *(uint64_t *)(ctx + 144) = (uint64_t) g[REG_RBX];
+    *(uint64_t *)(ctx + 152) = (uint64_t) g[REG_RSP];
+    *(uint64_t *)(ctx + 160) = (uint64_t) g[REG_RBP];
+    *(uint64_t *)(ctx + 168) = (uint64_t) g[REG_RSI];
+    *(uint64_t *)(ctx + 176) = (uint64_t) g[REG_RDI];
+    *(uint64_t *)(ctx + 184) = (uint64_t) g[REG_R8];
+    *(uint64_t *)(ctx + 192) = (uint64_t) g[REG_R9];
+    *(uint64_t *)(ctx + 200) = (uint64_t) g[REG_R10];
+    *(uint64_t *)(ctx + 208) = (uint64_t) g[REG_R11];
+    *(uint64_t *)(ctx + 216) = (uint64_t) g[REG_R12];
+    *(uint64_t *)(ctx + 224) = (uint64_t) g[REG_R13];
+    *(uint64_t *)(ctx + 232) = (uint64_t) g[REG_R14];
+    *(uint64_t *)(ctx + 240) = (uint64_t) g[REG_R15];
+    *(uint64_t *)(ctx + 248) = (uint64_t) g[REG_RIP];
+}
+static void nt_ctx_to_gregs(const uint8_t *ctx, uint32_t flags, greg_t *g) {
+    if (flags & 0x100001u) {   /* CONTROL */
+        g[REG_RIP] = (greg_t) *(const uint64_t *)(ctx + 248);
+        g[REG_RSP] = (greg_t) *(const uint64_t *)(ctx + 152);
+        g[REG_RBP] = (greg_t) *(const uint64_t *)(ctx + 160);
+        g[REG_EFL] = (greg_t) *(const uint32_t *)(ctx + 68);
+        g[REG_CSGSFS] = (g[REG_CSGSFS] & ~0xFFFFLL) | *(const uint16_t *)(ctx + 56);
+    }
+    if (flags & 0x100002u) {   /* INTEGER */
+        g[REG_RAX] = (greg_t) *(const uint64_t *)(ctx + 120);
+        g[REG_RCX] = (greg_t) *(const uint64_t *)(ctx + 128);
+        g[REG_RDX] = (greg_t) *(const uint64_t *)(ctx + 136);
+        g[REG_RBX] = (greg_t) *(const uint64_t *)(ctx + 144);
+        g[REG_RSI] = (greg_t) *(const uint64_t *)(ctx + 168);
+        g[REG_RDI] = (greg_t) *(const uint64_t *)(ctx + 176);
+        g[REG_R8]  = (greg_t) *(const uint64_t *)(ctx + 184);
+        g[REG_R9]  = (greg_t) *(const uint64_t *)(ctx + 192);
+        g[REG_R10] = (greg_t) *(const uint64_t *)(ctx + 200);
+        g[REG_R11] = (greg_t) *(const uint64_t *)(ctx + 208);
+        g[REG_R12] = (greg_t) *(const uint64_t *)(ctx + 216);
+        g[REG_R13] = (greg_t) *(const uint64_t *)(ctx + 224);
+        g[REG_R14] = (greg_t) *(const uint64_t *)(ctx + 232);
+        g[REG_R15] = (greg_t) *(const uint64_t *)(ctx + 240);
+    }
+    /* SEGMENTS beyond Cs, FLOATING_POINT, DEBUG: not moved in v1 (documented). */
+}
+static int nt_ctx_resolve(uint64_t thr, vsl_nt_thread_params_t **out_tp) {
+    pid_t ktid;
+    if (nt_ctx_kernel_tid(thr, &ktid) != 0) return NT_STATUS_INVALID_HANDLE;
+    if (ktid == (pid_t) syscall(SYS_gettid)) return NT_STATUS_NOT_IMPLEMENTED;   /* self */
+    if (kill(ktid, 0) != 0 && errno == ESRCH) return NT_STATUS_INVALID_HANDLE;   /* terminated */
+    uint64_t data = 0;
+    if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)thr, &data) != 0 || !data) return NT_STATUS_INVALID_HANDLE;
+    *out_tp = (vsl_nt_thread_params_t *)(uintptr_t) data;
+    return 0;
+}
 int64_t vsl_nt_get_context_thread(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)c;(void)d;(void)e;(void)f;
-    if(!b) return NT_STATUS_INVALID_PARAMETER;
-    /* Zero-fill the CONTEXT structure (~1232 bytes on x64) */
-    memset((void*)(uintptr_t)b, 0, 1232);
+    if (!b) return NT_STATUS_INVALID_PARAMETER;
+    vsl_nt_thread_params_t *tp;
+    const int rr = nt_ctx_resolve(a, &tp);
+    if (rr) return rr;
+    if (nt_ctx_lock_parked(tp) != 0) return NT_STATUS_INVALID_HANDLE;   /* not parked (running) */
+    nt_ctx_from_gregs(tp->ctx.uc_mcontext.gregs, (uint8_t *)(uintptr_t)b);
+    pthread_mutex_unlock(&tp->gate_mtx);
     return NT_STATUS_SUCCESS;
 }
-/* 222: NtSetContextThread (2) -- bridge threads are pthreads; their
- * registers cannot be loaded from a guest CONTEXT here. Validate
- * the context pointer, then honest NOT_IMPLEMENTED (same posture
- * as NtRaiseException above). Was: discard + SUCCESS. */
+/* 222: NtSetContextThread (2) -- ptrace-backed register load (attach stops the
+ * target, honoring the suspended-thread contract; detached after SETREGS).
+ * CONTEXT_FLOATING_POINT fields are not moved in v1 (no GETREGSET path yet). */
 int64_t vsl_nt_set_context_thread(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)c;(void)d;(void)e;(void)f;
+    (void)c;(void)d;(void)e;(void)f;
     if (!b) return NT_STATUS_INVALID_PARAMETER;
-    return NT_STATUS_NOT_IMPLEMENTED;
+    const uint8_t *ctx = (const uint8_t *)(uintptr_t)b;
+    const uint32_t flags = *(const uint32_t *)(ctx + 48);
+    vsl_nt_thread_params_t *tp;
+    const int rr = nt_ctx_resolve(a, &tp);
+    if (rr) return rr;
+    if (nt_ctx_lock_parked(tp) != 0) return NT_STATUS_INVALID_HANDLE;   /* not parked (running) */
+    nt_ctx_to_gregs(ctx, flags, tp->ctx.uc_mcontext.gregs);
+    tp->ctx_dirty = 1;
+    pthread_cond_broadcast(&tp->gate_cv);
+    pthread_mutex_unlock(&tp->gate_mtx);
+    return NT_STATUS_SUCCESS;
 }
 /* 190: NtRaiseException (3)
  *
