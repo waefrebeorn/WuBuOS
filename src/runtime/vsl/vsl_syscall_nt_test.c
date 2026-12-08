@@ -91,6 +91,18 @@ static void *notify_key_thread_main(void *arg) {
     return NULL;
 }
 
+typedef struct { uint16_t len, maxlen, pad0, pad1; uint16_t *buf; } test_us_t;   /* UNICODE_STRING (16B) */
+typedef struct { vsl_nt_bridge_ctx_t *ctx; uint32_t mh; uint8_t oa[48]; test_us_t us; uint16_t uname[8]; uint64_t iosb[2]; int64_t rc; } notify_multi_job_t;
+static void *notify_multi_thread_main(void *arg) {
+    notify_multi_job_t *j = (notify_multi_job_t *)arg;
+    uint64_t a9[9];
+    memset(a9, 0, sizeof(a9));
+    a9[0] = j->mh; a9[1] = 1; a9[2] = (uint64_t)(uintptr_t)j->oa;
+    a9[6] = (uint64_t)(uintptr_t)j->iosb; a9[7] = 0x1u; a9[8] = 0;   /* iosb, NAME filter, no tree */
+    j->rc = vsl_nt_syscall_dispatch(j->ctx, 119, a9, 9);
+    return NULL;
+}
+
 int main(void) {
     printf("=== VSL NT transliteration (E1) test ===\n");
     vsl_nt_bridge_ctx_t ctx;
@@ -1616,8 +1628,48 @@ int main(void) {
         CHECK(r == NT_STATUS_INVALID_HANDLE, "NtNotifyChangeKey bad handle rejected");
         memset(args, 0, sizeof(args));
         args[0] = evh;
-        r = vsl_nt_syscall_dispatch(&ctx, 119, args, 1);  /* NtNotifyChangeMultipleKeys */
-        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtNotifyChangeMultipleKeys honest");
+        /* NtNotifyChangeMultipleKeys (119) -- sync form over master+subordinate watches. */
+        {
+            uint32_t mh = 0, sh = 0;
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)(uintptr_t)"\\Registry\\Machine\\Software\\WuBuMulti";
+            args[4] = (uint64_t)(uintptr_t)&mh;
+            r = vsl_nt_syscall_dispatch(&ctx, 44, args, 5);
+            CHECK(r == NT_STATUS_SUCCESS && mh != 0, "NtNotifyMultiple: master key created");
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)(uintptr_t)"\\Registry\\Machine\\Software\\WuBuMulti\\Sub";
+            args[4] = (uint64_t)(uintptr_t)&sh;
+            r = vsl_nt_syscall_dispatch(&ctx, 44, args, 5);
+            CHECK(r == NT_STATUS_SUCCESS && sh != 0, "NtNotifyMultiple: subordinate key created");
+            notify_multi_job_t *mj = (notify_multi_job_t *)calloc(1, sizeof(*mj));
+            mj->ctx = &ctx; mj->mh = mh;
+            mj->uname[0] = 'S'; mj->uname[1] = 'u'; mj->uname[2] = 'b'; mj->uname[3] = 0;
+            mj->us.len = 6; mj->us.maxlen = 8; mj->us.buf = mj->uname;
+            *(uint32_t *)(mj->oa + 0) = 48;                                  /* Length */
+            *(uint64_t *)(mj->oa + 8) = mh;                                  /* RootDirectory */
+            *(uint64_t *)(mj->oa + 16) = (uint64_t)(uintptr_t)&mj->us;       /* ObjectName */
+            pthread_t mth;
+            CHECK(pthread_create(&mth, NULL, notify_multi_thread_main, mj) == 0, "NtNotifyMultiple: waiter spawned");
+            struct timespec mts = { 0, 200 * 1000 * 1000 };
+            nanosleep(&mts, NULL);
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)sh;
+            args[1] = (uint64_t)(uintptr_t)"WatchVal";
+            args[2] = 3;
+            args[3] = (uint64_t)(uintptr_t)"z";
+            args[4] = 1;
+            vsl_nt_syscall_dispatch(&ctx, 257, args, 5);   /* NtSetValueKey on subordinate */
+            pthread_join(mth, NULL);
+            CHECK(mj->rc == NT_STATUS_SUCCESS, "NtNotifyMultiple: subordinate change completes sync wait");
+            CHECK(mj->iosb[0] == NT_STATUS_SUCCESS && mj->iosb[1] == 0, "NtNotifyMultiple: iosb");
+            free(mj);
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)sh;
+            vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)mh;
+            vsl_nt_syscall_dispatch(&ctx, 28, args, 1);
+        }
 
         memset(args, 0, sizeof(args));
         args[0] = evh;

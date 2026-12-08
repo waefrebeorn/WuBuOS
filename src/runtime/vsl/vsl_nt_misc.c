@@ -1511,12 +1511,82 @@ int64_t vsl_nt_notify_change_key(uint64_t a, uint64_t b, uint64_t c, uint64_t d,
     return (int64_t) iosb[0];
 }
 
+/* NtNotifyChangeMultipleKeys (119) -- SYNCHRONOUS form, multi-watch inotify.
+ * Bridge mapping: a=MasterKey b=Count c=SubordinateObjects[] d=Event
+ * e=ApcRoutine f=ApcContext; ext[0]=IoStatusBlock ext[1]=CompletionFilter
+ * ext[2]=WatchTree. Buffer/BufferSize/Asynchronous (args 10-12) are beyond
+ * the bridge stash: sync completion is assumed (Event/APC ignored per spec
+ * for Asynchronous=FALSE), buffer treated as NULL (LAST_SET-only watches
+ * therefore complete STATUS_NOTIFY_ENUM_DIR per the NtDoc owned-watch rule).
+ * OBJECT_ATTRIBUTES parsed at the real x64 layout (Length, RootDirectory,
+ * ObjectName{Length,MaximumLength,Buffer}); relative names resolve under
+ * the root handle's key dir. WatchTree!=0: NOT_IMPLEMENTED (not modeled). */
 int64_t vsl_nt_notify_change_multiple_keys(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)b;(void)c;(void)d;(void)e;(void)f;
-    uint64_t data = 0;
-    if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)a, &data) != 0)
+    (void)d; (void)e; (void)f;   /* Event/ApcRoutine/ApcContext: ignored in sync form */
+    uint64_t *iosb = (uint64_t *)(uintptr_t) vsl_nt_syscall_ext_arg(0);
+    if (!iosb) return NT_STATUS_INVALID_PARAMETER;
+    const uint32_t filter = (uint32_t) vsl_nt_syscall_ext_arg(1);
+    if (vsl_nt_syscall_ext_arg(2)) return NT_STATUS_NOT_IMPLEMENTED;   /* WatchTree */
+    uint32_t mask = 0;
+    if (filter & 0x1u) mask |= IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO;
+    if (filter & 0x2u) mask |= IN_ATTRIB;
+    if (filter & 0x4u) mask |= IN_MODIFY | IN_CLOSE_WRITE;
+    if (filter & 0x8u) mask |= IN_ATTRIB;
+    if (!mask) return NT_STATUS_NOT_IMPLEMENTED;
+    uint64_t mdata = 0;
+    if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)a, &mdata) != 0 || !mdata)
         return NT_STATUS_INVALID_HANDLE;
-    return NT_STATUS_NOT_IMPLEMENTED;
+    const int ifd = inotify_init1(IN_CLOEXEC);
+    if (ifd < 0) return NT_STATUS_UNSUCCESSFUL;
+    char (*dirs)[512] = NULL;
+    const uint32_t count = (uint32_t)b;
+    dirs = (char (*)[512]) calloc(count + 1, sizeof(*dirs));
+    if (!dirs) { close(ifd); return NT_STATUS_UNSUCCESSFUL; }
+    snprintf(dirs[0], sizeof(dirs[0]), "%s", (const char *)(uintptr_t)mdata);
+    int ndirs = 1, bad = 0;
+    const uint8_t *subs = (const uint8_t *)(uintptr_t)c;
+    for (uint32_t i = 0; i < count && !bad; ++i) {
+        const uint8_t *oa = subs + (size_t) i * 48;   /* x64 OBJECT_ATTRIBUTES */
+        const uint64_t root = *(const uint64_t *)(oa + 8);
+        const uint64_t namep = *(const uint64_t *)(oa + 16);
+        char base[512];
+        base[0] = '\0';
+        if (root) {
+            uint64_t rd = 0;
+            if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)root, &rd) != 0 || !rd) { bad = 1; break; }
+            snprintf(base, sizeof(base), "%s", (const char *)(uintptr_t)rd);
+        }
+        if (namep) {
+            const uint16_t *us = (const uint16_t *)(uintptr_t)namep;   /* UNICODE_STRING */
+            const uint16_t slen = us[0];
+            const uint16_t *wbuf = *(const uint16_t *const *)(us + 4);   /* Buffer at +8 bytes */
+            char rel[256];
+            size_t rn = 0;
+            if (wbuf) for (uint16_t k = 0; k + 1 < slen && rn + 1 < sizeof(rel); k += 2) {
+                const uint16_t wc = wbuf[k / 2];
+                rel[rn++] = (wc == '\\') ? '/' : (char) wc;
+            }
+            rel[rn] = '\0';
+            if (base[0]) snprintf(dirs[ndirs], sizeof(dirs[0]), "%s/%s", base, rel);
+            else snprintf(dirs[ndirs], sizeof(dirs[0]), "%s", rel);
+        } else {
+            snprintf(dirs[ndirs], sizeof(dirs[0]), "%s", base[0] ? base : (const char *)(uintptr_t)mdata);
+        }
+        ++ndirs;
+    }
+    for (int i = 0; i < ndirs && !bad; ++i)
+        if (inotify_add_watch(ifd, dirs[i], mask) < 0) { bad = 1; if (getenv("IN2_NOTIFY_DBG")) fprintf(stderr, "NCMULTI add_watch fail dir=%s errno=%d\n", dirs[i], errno); }
+    free(dirs);
+    if (bad) { close(ifd); if (getenv("IN2_NOTIFY_DBG")) fprintf(stderr, "NCMULTI bad ndirs=%d count=%u\n", ndirs, count); return NT_STATUS_INVALID_HANDLE; }
+    char evbuf[4096];
+    ssize_t nrd;
+    do { nrd = read(ifd, evbuf, sizeof(evbuf)); } while (nrd < 0 && errno == EINTR);
+    close(ifd);
+    if (nrd < 0) return NT_STATUS_UNSUCCESSFUL;
+    const int enum_dir = (filter == 0x4u);   /* buffer unreachable via bridge: treated NULL/0 */
+    iosb[0] = enum_dir ? 0x0000010CL : NT_STATUS_SUCCESS;
+    iosb[1] = 0;
+    return (int64_t) iosb[0];
 }
 /* 290: NtCreateKeyedEvent (4) -- real keyed event, backed by wubu_ntsync.
  * SteamOS's ntsync take: an exact key matches one release to one waiter on that
