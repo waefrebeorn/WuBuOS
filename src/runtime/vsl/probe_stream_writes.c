@@ -23,6 +23,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <errno.h>
+#include <sys/wait.h>
+#include <fcntl.h>
 #include <sys/syscall.h>
 #include "vsl_exec_engine.h"
 
@@ -68,13 +71,32 @@ static size_t cap_end(char *buf, size_t cap) {
 }
 
 /* Native-build host oracle for the exact guest source. */
+static int run_quiet(char *const argv[], const char *stdout_path) {
+    const pid_t pid = fork();
+    if (pid == 0) {
+        const int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0) dup2(devnull, 2);
+        if (stdout_path) {
+            const int o = open(stdout_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            if (o >= 0) dup2(o, 1);
+        }
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    if (pid < 0) return -1;
+    int st = 0;
+    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    return (WIFEXITED(st) && WEXITSTATUS(st) == 0) ? 0 : -1;
+}
+
 static size_t host_oracle(const char *dir, char *buf, size_t cap) {
-    char cmd[1024];
-    snprintf(cmd, sizeof(cmd),
-             "gcc -O0 %s/guest_fwrite.c -o /tmp/vsl_fwrite_oracle 2>/dev/null && "
-             "/tmp/vsl_fwrite_oracle > /tmp/vsl_fwrite_oracle.out 2>/dev/null",
-             dir);
-    if (system(cmd) != 0) return 0;
+    char src[1024], binp[1024];
+    snprintf(src, sizeof(src), "%s/guest_fwrite.c", dir);
+    snprintf(binp, sizeof(binp), "/tmp/vsl_fwrite_oracle");
+    char *const gcc_argv[] = { "gcc", "-O0", src, "-o", binp, NULL };
+    if (run_quiet(gcc_argv, NULL) != 0) return 0;
+    char *const run_argv[] = { binp, NULL };
+    if (run_quiet(run_argv, "/tmp/vsl_fwrite_oracle.out") != 0) return 0;
     FILE *f = fopen("/tmp/vsl_fwrite_oracle.out", "rb");
     if (!f) return 0;
     size_t got = fread(buf, 1, cap - 1, f);
