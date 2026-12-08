@@ -1312,9 +1312,18 @@ int main(void) {
         CHECK(r == NT_STATUS_INVALID_PARAMETER_2,
               "NtSetIntervalProfile bad source -> INVALID_PARAMETER_2");
 
-        memset(args, 0, sizeof(args));
-        r = vsl_nt_syscall_dispatch(&ctx, 270, args, 1);
-        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtTraceEvent honest");
+        /* NtTraceEvent: no loggers registered -> INVALID_HANDLE per contract. */
+        {
+            uint8_t thdr[64]; memset(thdr, 0, sizeof(thdr));
+            memset(args, 0, sizeof(args));
+            args[0] = 0x1234; args[2] = (uint64_t)sizeof(thdr); args[3] = (uint64_t)(uintptr_t)thdr;
+            r = vsl_nt_syscall_dispatch(&ctx, 270, args, 4);
+            CHECK(r == NT_STATUS_INVALID_HANDLE, "NtTraceEvent no-logger -> INVALID_HANDLE");
+            memset(args, 0, sizeof(args));
+            args[0] = 0x1234; args[2] = (uint64_t)sizeof(thdr); args[3] = 0;
+            r = vsl_nt_syscall_dispatch(&ctx, 270, args, 4);
+            CHECK(r == NT_STATUS_INVALID_PARAMETER, "NtTraceEvent NULL Fields -> INVALID_PARAMETER");
+        }
 
         memset(args, 0, sizeof(args));
         args[0] = (uint64_t)prof;

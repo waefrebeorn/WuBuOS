@@ -811,10 +811,17 @@ int64_t vsl_nt_test_alert(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64
     if (st && st->pending > 0) st->alerted = 1;
     return NT_STATUS_SUCCESS;
 }
-/* 270: NtTraceEvent (4) -- HONEST: no ETW provider machinery in
- * this bridge (was fake SUCCESS discarding the event). */
+/* 270: NtTraceEvent (4) -- no ETW loggers exist in this bridge, so per the
+ * documented contract (Geoff Chappell: TraceHandle is a 16-bit logger ID;
+ * "If the TraceHandle does not select a running logger, the function returns
+ * STATUS_INVALID_HANDLE") every well-formed call fails INVALID_HANDLE.
+ * Fields==NULL or FieldSize==0 is INVALID_PARAMETER. Was: blanket
+ * NOT_IMPLEMENTED (wrong status for a conformant no-logger system). */
 int64_t vsl_nt_trace_event(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)a;(void)b;(void)c;(void)d;(void)e;(void)f; return NT_STATUS_NOT_IMPLEMENTED;
+    (void)b; (void)e; (void)f;
+    if (!d || !c) return NT_STATUS_INVALID_PARAMETER;   /* Fields / FieldSize required */
+    (void)a;   /* TraceHandle: no logger registered under any ID */
+    return NT_STATUS_INVALID_HANDLE;
 }
 /* 271: NtTranslateFilePath (4) -- translate NT path to DOS path */
 int64_t vsl_nt_translate_file_path(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
