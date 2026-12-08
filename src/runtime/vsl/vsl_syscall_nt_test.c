@@ -79,6 +79,18 @@ static void *notify_thread_main(void *arg) {
     return NULL;
 }
 
+typedef struct { vsl_nt_bridge_ctx_t *ctx; uint32_t kh; uint64_t iosb[2]; uint32_t filter; uint8_t cbuf[64]; int64_t rc; } notify_key_job_t;
+static void *notify_key_thread_main(void *arg) {
+    notify_key_job_t *j = (notify_key_job_t *)arg;
+    uint64_t a9[9];
+    memset(a9, 0, sizeof(a9));
+    a9[0] = j->kh; a9[4] = (uint64_t)(uintptr_t)j->iosb; a9[5] = j->filter;
+    a9[6] = 0; a9[7] = (uint64_t)(uintptr_t)j->cbuf; a9[8] = sizeof(j->cbuf);
+    if (j->filter == 0x4u) { a9[7] = 0; a9[8] = 0; }   /* LAST_SET-only + NULL buffer: ENUM_DIR nuance */
+    j->rc = vsl_nt_syscall_dispatch(j->ctx, 118, a9, 9);
+    return NULL;
+}
+
 int main(void) {
     printf("=== VSL NT transliteration (E1) test ===\n");
     vsl_nt_bridge_ctx_t ctx;
@@ -1554,8 +1566,50 @@ int main(void) {
         }
         memset(args, 0, sizeof(args));
         args[0] = evh;
-        r = vsl_nt_syscall_dispatch(&ctx, 118, args, 1);  /* NtNotifyChangeKey */
-        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtNotifyChangeKey honest");
+        /* NtNotifyChangeKey (118) -- sync form over the real key dir (inotify). */
+        {
+            uint32_t kh = 0;
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)(uintptr_t)"\\Registry\\Machine\\Software\\WuBuNotify";
+            args[4] = (uint64_t)(uintptr_t)&kh;
+            r = vsl_nt_syscall_dispatch(&ctx, 44, args, 5);
+            CHECK(r == NT_STATUS_SUCCESS && kh != 0, "NtNotifyChangeKey: key created");
+            notify_key_job_t *kj = (notify_key_job_t *)calloc(1, sizeof(*kj));
+            kj->ctx = &ctx; kj->kh = kh; kj->filter = 0x4u;   /* LAST_SET only */
+            pthread_t kth;
+            CHECK(pthread_create(&kth, NULL, notify_key_thread_main, kj) == 0, "NtNotifyChangeKey: waiter spawned");
+            struct timespec kts = { 0, 200 * 1000 * 1000 };
+            nanosleep(&kts, NULL);
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)kh;
+            args[1] = (uint64_t)(uintptr_t)"WatchVal";
+            args[2] = 3;
+            args[3] = (uint64_t)(uintptr_t)"x";
+            args[4] = 1;
+            vsl_nt_syscall_dispatch(&ctx, 257, args, 5);   /* NtSetValueKey trigger */
+            pthread_join(kth, NULL);
+            CHECK(kj->rc == 0x10C, "NtNotifyChangeKey LAST_SET+NULL buf completes NOTIFY_ENUM_DIR");
+            CHECK(kj->iosb[0] == 0x10C && kj->iosb[1] == 0, "NtNotifyChangeKey enum-dir iosb");
+            free(kj);
+            /* NAME filter with a real buffer completes SUCCESS. */
+            notify_key_job_t *kj2 = (notify_key_job_t *)calloc(1, sizeof(*kj2));
+            kj2->ctx = &ctx; kj2->kh = kh; kj2->filter = 0x1u;   /* NAME */
+            pthread_create(&kth, NULL, notify_key_thread_main, kj2);
+            nanosleep(&kts, NULL);
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)kh;
+            args[1] = (uint64_t)(uintptr_t)"WatchVal2";
+            args[2] = 3;
+            args[3] = (uint64_t)(uintptr_t)"y";
+            args[4] = 1;
+            vsl_nt_syscall_dispatch(&ctx, 257, args, 5);
+            pthread_join(kth, NULL);
+            CHECK(kj2->rc == NT_STATUS_SUCCESS && kj2->iosb[0] == NT_STATUS_SUCCESS, "NtNotifyChangeKey NAME completes SUCCESS");
+            free(kj2);
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)kh;
+            vsl_nt_syscall_dispatch(&ctx, 28, args, 1);   /* NtClose */
+        }
         memset(args, 0, sizeof(args));
         args[0] = 0xDEAD;
         r = vsl_nt_syscall_dispatch(&ctx, 118, args, 1);

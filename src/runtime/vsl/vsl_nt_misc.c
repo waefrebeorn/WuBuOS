@@ -1472,16 +1472,45 @@ int64_t vsl_nt_notify_change_directory_file(uint64_t a, uint64_t b, uint64_t c, 
     if (result == NT_STATUS_SUCCESS) { iosb[0] = NT_STATUS_SUCCESS; iosb[1] = written; }
     return result;
 }
-/* 118: NtNotifyChangeKey (2) -- validate key handle, then honest
- * NOT_IMPLEMENTED (no registry change-watch delivery modeled). */
+/* 118: NtNotifyChangeKey -- SYNCHRONOUS form backed by inotify on the key dir.
+ * Args: a=KeyHandle b=Event c=ApcRoutine d=ApcContext e=IoStatusBlock
+ * f=CompletionFilter; ext[0]=Asynchronous ext[1]=ChangeBuffer ext[2]=Length
+ * (WatchSubtree is arg 10: unreachable via the 6+3 bridge stash -- subtree
+ * watches are not modeled, direct key-dir changes only). Async (TRUE) form
+ * is honest NOT_IMPLEMENTED (pending form not modeled). NtDoc nuance: a
+ * LAST_SET-only watch with NULL/empty buffer completes STATUS_NOTIFY_ENUM_DIR. */
+extern uint64_t vsl_nt_syscall_ext_arg(int idx);
 int64_t vsl_nt_notify_change_key(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)b;(void)c;(void)d;(void)e;(void)f;
+    (void)b; (void)c; (void)d;
     uint64_t data = 0;
     if (vsl_nt_handle_to_data(g_nt_ctx, (uint32_t)a, &data) != 0)
         return NT_STATUS_INVALID_HANDLE;
-    return NT_STATUS_NOT_IMPLEMENTED;
+    const char *dir = (const char *)(uintptr_t)data;
+    if (!dir) return NT_STATUS_INVALID_HANDLE;
+    uint64_t *iosb = (uint64_t *)(uintptr_t)e;
+    if (!iosb) return NT_STATUS_INVALID_PARAMETER;
+    if (vsl_nt_syscall_ext_arg(0)) return NT_STATUS_NOT_IMPLEMENTED;   /* Asynchronous=TRUE: pending form */
+    const uint32_t filter = (uint32_t)f;
+    uint32_t mask = 0;
+    if (filter & 0x1u) mask |= IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO;   /* NAME */
+    if (filter & 0x2u) mask |= IN_ATTRIB;                                             /* ATTRIBUTES */
+    if (filter & 0x4u) mask |= IN_MODIFY | IN_CLOSE_WRITE;                            /* LAST_SET */
+    if (filter & 0x8u) mask |= IN_ATTRIB;                                             /* SECURITY (approx) */
+    if (!mask) return NT_STATUS_NOT_IMPLEMENTED;
+    const int ifd = inotify_init1(IN_CLOEXEC);
+    if (ifd < 0) return NT_STATUS_UNSUCCESSFUL;
+    if (inotify_add_watch(ifd, dir, mask) < 0) { close(ifd); return NT_STATUS_UNSUCCESSFUL; }
+    char evbuf[4096];
+    ssize_t nrd;
+    do { nrd = read(ifd, evbuf, sizeof(evbuf)); } while (nrd < 0 && errno == EINTR);
+    close(ifd);
+    if (nrd < 0) return NT_STATUS_UNSUCCESSFUL;
+    const int enum_dir = (filter == 0x4u) && (!vsl_nt_syscall_ext_arg(1) || vsl_nt_syscall_ext_arg(2) == 0);
+    iosb[0] = enum_dir ? 0x0000010CL : NT_STATUS_SUCCESS;
+    iosb[1] = 0;
+    return (int64_t) iosb[0];
 }
-/* 119: NtNotifyChangeMultipleKeys (2) */
+
 int64_t vsl_nt_notify_change_multiple_keys(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
     (void)b;(void)c;(void)d;(void)e;(void)f;
     uint64_t data = 0;
