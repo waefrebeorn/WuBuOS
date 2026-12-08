@@ -67,6 +67,18 @@ static void *vsl_nt_test_apc_thread(void *arg) {
     return NULL;
 }
 
+/* NtNotifyChangeDirectoryFile sync-wait thread: blocks in dispatch(117) until a change lands. */
+typedef struct { vsl_nt_bridge_ctx_t *ctx; uint32_t fh; uint64_t iosb[2]; uint8_t buf[512]; uint32_t bufsize; int64_t rc; } notify_job_t;
+static void *notify_thread_main(void *arg) {
+    notify_job_t *j = (notify_job_t *)arg;
+    uint64_t a9[9];
+    memset(a9, 0, sizeof(a9));
+    a9[0] = j->fh; a9[4] = (uint64_t)(uintptr_t)j->iosb; a9[5] = (uint64_t)(uintptr_t)j->buf;
+    a9[6] = j->bufsize; a9[7] = 0x1u; a9[8] = 0;   /* size, FILE_NOTIFY_CHANGE_FILE_NAME, no tree */
+    j->rc = vsl_nt_syscall_dispatch(j->ctx, 117, a9, 9);
+    return NULL;
+}
+
 int main(void) {
     printf("=== VSL NT transliteration (E1) test ===\n");
     vsl_nt_bridge_ctx_t ctx;
@@ -1489,10 +1501,57 @@ int main(void) {
         r = vsl_nt_syscall_dispatch(&ctx, 287, args, 1);  /* NtWriteRequestData */
         CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtWriteRequestData honest");
 
-        memset(args, 0, sizeof(args));
-        args[0] = evh;
-        r = vsl_nt_syscall_dispatch(&ctx, 117, args, 1);  /* NtNotifyChangeDirectoryFile */
-        CHECK(r == NT_STATUS_NOT_IMPLEMENTED, "NtNotifyChangeDirectoryFile honest");
+        /* NtNotifyChangeDirectoryFile (117) -- sync form, real inotify wait. */
+        {
+            char ndir[128];
+            snprintf(ndir, sizeof(ndir), "/tmp/wubu_nt_notify_%d", (int)getpid());
+            mkdir(ndir, 0755);
+            uint32_t dh = 0;
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)(uintptr_t)&dh;
+            args[2] = (uint64_t)(uintptr_t)ndir;
+            r = vsl_nt_syscall_dispatch(&ctx, 40, args, 5);
+            CHECK(r == NT_STATUS_SUCCESS && dh != 0, "NtNotify: directory handle opened");
+            notify_job_t *job = (notify_job_t *)calloc(1, sizeof(*job));
+            job->ctx = &ctx; job->fh = dh; job->bufsize = sizeof(job->buf);
+            pthread_t th;
+            CHECK(pthread_create(&th, NULL, notify_thread_main, job) == 0, "NtNotify: waiter thread spawned");
+            struct timespec ts = { 0, 200 * 1000 * 1000 };
+            nanosleep(&ts, NULL);
+            char npath[256];
+            snprintf(npath, sizeof(npath), "%s/hello.txt", ndir);
+            const int cfd = open(npath, O_WRONLY | O_CREAT, 0644);
+            CHECK(cfd >= 0, "NtNotify: trigger file created");
+            if (cfd >= 0) close(cfd);
+            pthread_join(th, NULL);
+            CHECK(job->rc == NT_STATUS_SUCCESS, "NtNotify: sync wait completes SUCCESS");
+            CHECK(job->iosb[0] == NT_STATUS_SUCCESS && job->iosb[1] > 12, "NtNotify: iosb filled");
+            const uint32_t act = *(uint32_t *)(job->buf + 4);
+            const uint32_t nlen = *(uint32_t *)(job->buf + 8);
+            CHECK(act == 1, "NtNotify: FILE_ACTION_ADDED reported");
+            CHECK(nlen == 18, "NtNotify: name length is hello.txt in UTF-16");
+            CHECK(job->buf[12] == 'h' && job->buf[14] == 'e' && job->buf[16] == 'l', "NtNotify: name widened");
+            free(job);
+            /* too-small buffer: second change with a 4-byte buffer completes NOTIFY_ENUM_DIR */
+            notify_job_t *job2 = (notify_job_t *)calloc(1, sizeof(*job2));
+            job2->ctx = &ctx; job2->fh = dh; job2->bufsize = 4;
+            pthread_create(&th, NULL, notify_thread_main, job2);
+            nanosleep(&ts, NULL);
+            snprintf(npath, sizeof(npath), "%s/second.txt", ndir);
+            const int cfd2 = open(npath, O_WRONLY | O_CREAT, 0644);
+            if (cfd2 >= 0) close(cfd2);
+            pthread_join(th, NULL);
+            CHECK(job2->rc == 0x10C, "NtNotify: small buffer completes STATUS_NOTIFY_ENUM_DIR");
+            CHECK(job2->iosb[0] == 0x10C && job2->iosb[1] == 0, "NtNotify: enum-dir iosb");
+            free(job2);
+            memset(args, 0, sizeof(args));
+            args[0] = (uint64_t)dh;
+            vsl_nt_syscall_dispatch(&ctx, 28, args, 1);   /* NtClose */
+            unlink(npath);
+            snprintf(npath, sizeof(npath), "%s/hello.txt", ndir);
+            unlink(npath);
+            rmdir(ndir);
+        }
         memset(args, 0, sizeof(args));
         args[0] = evh;
         r = vsl_nt_syscall_dispatch(&ctx, 118, args, 1);  /* NtNotifyChangeKey */

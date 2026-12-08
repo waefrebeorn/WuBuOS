@@ -9,6 +9,8 @@
 #include <pthread.h>   /* used in this TU, so declared here */
 #include <signal.h>   /* SIGUSR1 handler for APC delivery */
 #include <sys/xattr.h>   /* setxattr/getxattr/listxattr for NtSetEaFile storage */
+#include <sys/inotify.h> /* NtNotifyChangeDirectoryFile backing */
+#include <poll.h>        /* zero-timeout drain poll for notification batches */
 #include "../../egojar_net.h"
 #include "vsl_nt_internal.h"
 #include "wubu_ntsync.h"
@@ -1365,15 +1367,110 @@ int64_t vsl_nt_secure_connect_port(uint64_t a, uint64_t b, uint64_t c, uint64_t 
     (void)a;(void)b;(void)c;(void)d;(void)e;(void)f;
     return NT_STATUS_NOT_IMPLEMENTED;
 }
-/* 117: NtNotifyChangeDirectoryFile -- validate, then honest
- * NOT_IMPLEMENTED: async change notification (inotify + pending
- * completion) is not modeled; the old body claimed "inotify-based"
- * while only validating the handle behind SUCCESS. */
+/* 117: NtNotifyChangeDirectoryFile -- SYNCHRONOUS form backed by inotify.
+ * NT signature is 9 args; the 6-register bridge delivers (handle, event,
+ * apc, apc_ctx, iosb, buffer) and dispatch stashes (bufsize, filter,
+ * watchtree) for vsl_nt_syscall_ext_arg. Event/APC (pending) forms and
+ * WatchTree are honest NOT_IMPLEMENTED in v1. Buffer-too-small completes
+ * STATUS_NOTIFY_ENUM_DIR (0x10C, MS-ERREF) per NtDoc. FILE_NOTIFY_* filter
+ * bits map to inotify masks; name events outside the filter are dropped. */
+#define NT_NOTIFY_ENUM_DIR 0x0000010CL
+extern uint64_t vsl_nt_syscall_ext_arg(int idx);
 int64_t vsl_nt_notify_change_directory_file(uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f) {
-    (void)b;(void)c;(void)d;(void)e;(void)f;
+    (void)d;
     int vsl_fd;
     if(vsl_nt_handle_to_vsl_fd(g_nt_ctx,(uint32_t)a,&vsl_fd)!=0) return NT_STATUS_INVALID_HANDLE;
-    return NT_STATUS_NOT_IMPLEMENTED;
+    if (b || c) return NT_STATUS_NOT_IMPLEMENTED;   /* Event/APC pending form not modeled (honest) */
+    uint64_t *iosb = (uint64_t *)(uintptr_t)e;
+    if (!iosb) return NT_STATUS_INVALID_PARAMETER;
+    const uint32_t bufsize = (uint32_t) vsl_nt_syscall_ext_arg(0);
+    const uint32_t filter = (uint32_t) vsl_nt_syscall_ext_arg(1);
+    if (vsl_nt_syscall_ext_arg(2)) return NT_STATUS_NOT_IMPLEMENTED;   /* WatchTree not modeled */
+    const int host_fd = vsl_fd;   /* handle table stores the host fd directly (allocate_handle callers pass open() results) */
+    if (host_fd < 0) return NT_STATUS_INVALID_HANDLE;
+    struct stat st;
+    if (fstat(host_fd, &st) != 0 || !S_ISDIR(st.st_mode)) return NT_STATUS_INVALID_HANDLE;
+    uint32_t mask = 0;
+    if (filter & 0x1u) mask |= IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO;    /* FILE_NAME */
+    if (filter & 0x2u) mask |= IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO;    /* DIR_NAME (ISDIR-gated at pack) */
+    if (filter & 0x4u) mask |= IN_ATTRIB;                                              /* ATTRIBUTES */
+    if (filter & 0x8u) mask |= IN_MODIFY;                                              /* SIZE */
+    if (filter & 0x10u) mask |= IN_MODIFY | IN_CLOSE_WRITE;                            /* LAST_WRITE */
+    if (filter & 0x20u) mask |= IN_ACCESS;                                             /* LAST_ACCESS */
+    if (filter & 0x40u) mask |= IN_CREATE;                                             /* CREATION */
+    if (!mask) return NT_STATUS_NOT_IMPLEMENTED;   /* EA/SECURITY/STREAM/READ_DATA have no inotify equiv */
+    char procfd[64];
+    snprintf(procfd, sizeof(procfd), "/proc/self/fd/%d", host_fd);
+    const int ifd = inotify_init1(IN_CLOEXEC);
+    if (ifd < 0) return NT_STATUS_UNSUCCESSFUL;
+    if (inotify_add_watch(ifd, procfd, mask) < 0) { close(ifd); return NT_STATUS_UNSUCCESSFUL; }
+    uint8_t *out = (uint8_t *)(uintptr_t)f;
+    uint32_t written = 0;
+    int64_t result = NT_STATUS_SUCCESS;
+    int done = 0;
+    while (!done) {
+        struct pollfd pfd = { ifd, POLLIN, 0 };
+        if (poll(&pfd, 1, written ? 0 : -1) < 0 && errno == EINTR) continue;
+        if (written && !(pfd.revents & POLLIN)) break;   /* drain complete */
+        uint8_t evbuf[4096];
+        const ssize_t nrd = read(ifd, evbuf, sizeof(evbuf));
+        if (nrd < 0) { if (errno == EINTR) continue; result = NT_STATUS_UNSUCCESSFUL; break; }
+        for (ssize_t off = 0; off + (ssize_t)sizeof(struct inotify_event) <= nrd; ) {
+            const struct inotify_event *ev = (const struct inotify_event *)(evbuf + off);
+            off += (ssize_t)sizeof(struct inotify_event) + (ssize_t)ev->len;
+            if (ev->mask & IN_IGNORED) {   /* watch removed: directory went away */
+                iosb[0] = 0x0000010BL; iosb[1] = written;   /* STATUS_NOTIFY_CLEANUP */
+                result = (int64_t) 0x0000010BL; done = 1; break;
+            }
+            if (ev->len == 0) continue;   /* self events carry no name: skipped v1 */
+            const int isdir = (ev->mask & IN_ISDIR) != 0;
+            if (isdir && !(filter & 0x2u) && (filter & 0x1u) && !(ev->mask & (IN_ATTRIB | IN_MODIFY | IN_CLOSE_WRITE))) continue;
+            if (!isdir && !(filter & 0x1u) && (ev->mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO)) && !(ev->mask & (IN_ATTRIB | IN_MODIFY | IN_CLOSE_WRITE))) continue;
+            uint32_t action;
+            if (ev->mask & IN_CREATE) action = isdir ? 6 : 1;
+            else if (ev->mask & IN_DELETE) action = isdir ? 7 : 2;
+            else if (ev->mask & IN_MOVED_FROM) action = 4;
+            else if (ev->mask & IN_MOVED_TO) action = 5;
+            else if (ev->mask & IN_ATTRIB) action = isdir ? 8 : 3;
+            else action = 3;   /* MODIFY / CLOSE_WRITE / ACCESS */
+            const uint32_t name_bytes = (uint32_t) strlen(ev->name);
+            const uint32_t reclen = (12u + name_bytes * 2u + 3u) & ~3u;
+            if (!out || written + reclen > bufsize) {
+                iosb[0] = NT_NOTIFY_ENUM_DIR; iosb[1] = 0;
+                result = (int64_t) NT_NOTIFY_ENUM_DIR; done = 1; break;
+            }
+            uint8_t *dst = out + written;
+            const uint32_t next = written + reclen;
+            uint32_t nextoff = 0;   /* patched after: 0 = last (fixed up below) */
+            memcpy(dst, &nextoff, 4);
+            memcpy(dst + 4, &action, 4);
+            const uint32_t nlen = name_bytes * 2u;
+            memcpy(dst + 8, &nlen, 4);
+            for (uint32_t k = 0; k < name_bytes; ++k) {
+                const uint16_t wc = (uint8_t) ev->name[k];
+                dst[12 + k * 2] = (uint8_t) wc; dst[13 + k * 2] = (uint8_t) (wc >> 8);
+            }
+            for (uint32_t k = 12 + nlen; k < reclen; ++k) dst[k] = 0;
+            if (nextoff == 0 && written > 0) { /* nothing: previous entry patched at loop end */ }
+            written = next; (void) nextoff;
+            if (written == bufsize) { done = 1; break; }
+        }
+        if (written == 0) continue;          /* batch had only skipped events: keep waiting */
+        /* fix NextEntryOffset chain: entries are contiguous; last stays 0 */
+        uint32_t pos = 0;
+        while (pos < written) {
+            const uint32_t nl = *(const uint32_t *)(out + pos + 8);
+            const uint32_t rl = (12u + nl + 3u) & ~3u;
+            const uint32_t nx = (pos + rl < written) ? rl : 0;
+            memcpy(out + pos, &nx, 4);
+            pos += rl;
+        }
+        iosb[0] = NT_STATUS_SUCCESS; iosb[1] = written;
+        result = NT_STATUS_SUCCESS; done = 1;
+    }
+    close(ifd);
+    if (result == NT_STATUS_SUCCESS) { iosb[0] = NT_STATUS_SUCCESS; iosb[1] = written; }
+    return result;
 }
 /* 118: NtNotifyChangeKey (2) -- validate key handle, then honest
  * NOT_IMPLEMENTED (no registry change-watch delivery modeled). */

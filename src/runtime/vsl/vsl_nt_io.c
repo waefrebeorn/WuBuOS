@@ -245,6 +245,7 @@ int64_t vsl_nt_create_file_nt(uint64_t a_handle_out, uint64_t b_access,
     const char *path = (const char *)c_obj_attr;
     if (!path) return NT_STATUS_INVALID_PARAMETER;
     int fd = open(path, O_RDWR | O_CREAT, 0644);
+    if (fd < 0 && errno == EISDIR) fd = open(path, O_RDONLY);   /* directory handle (notify/enumerate) */
     if (fd < 0) return vsl_errno_to_nt_status(errno);
     uint32_t h = vsl_nt_allocate_handle(g_nt_ctx, fd, 0, NT_OBJECT_TYPE_FILE);
     if (h == 0) { close(fd); return NT_STATUS_UNSUCCESSFUL; }

@@ -559,6 +559,9 @@ nt_object_type_t vsl_nt_object_type_from_name(const char *nt_type_name) {
     return NT_OBJECT_TYPE_UNKNOWN;
 }
 
+static _Thread_local uint64_t g_nt_ext[3];
+static _Thread_local int g_nt_ext_n;
+
 /* ----------------------------------------------------------------------
  * NT -> VSL syscall dispatch (the bridge entry point)
  * -------------------------------------------------------------------- */
@@ -597,6 +600,10 @@ int64_t vsl_nt_syscall_dispatch(vsl_nt_bridge_ctx_t *ctx,
     vsl_syscall_fn_t fn = g_nt_dispatch[nt_syscall_num - 1];
     if (fn == NULL || fn == vsl_sys_nosys) return NT_STATUS_NOT_IMPLEMENTED;
 
+    /* Extended args (7..9) stashed at file scope (g_nt_ext below) for handlers
+     * whose NT signature exceeds the 6-register bridge convention. */
+    g_nt_ext_n = (n_args > 6) ? (n_args - 6 > 3 ? 3 : n_args - 6) : 0;
+    for (int i = 0; i < g_nt_ext_n; ++i) g_nt_ext[i] = args[6 + i];
     uint64_t a = (n_args > 0) ? args[0] : 0;
     uint64_t b = (n_args > 1) ? args[1] : 0;
     uint64_t c = (n_args > 2) ? args[2] : 0;
@@ -609,6 +616,12 @@ int64_t vsl_nt_syscall_dispatch(vsl_nt_bridge_ctx_t *ctx,
      * a negative errno into the equivalent NT status. */
     if (ret < 0) return vsl_errno_to_nt_status((int)(-ret));
     return ret;
+}
+
+/* Extended-argument access for >6-arg handlers (thread-local stash set by dispatch). */
+uint64_t vsl_nt_syscall_ext_arg(int idx)
+{
+    return (idx >= 0 && idx < g_nt_ext_n) ? g_nt_ext[idx] : 0;
 }
 
 /* ----------------------------------------------------------------------
