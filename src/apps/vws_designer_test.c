@@ -8,7 +8,7 @@
 #include "../apps/vws_designer.h"
 
 #include "../gui/wet/wet.h"
-#include "../gui/vws/vws_lua.h"
+#include "../gui/vws/vws_wua.h"
 
 #include <stdio.h>
 #include <string.h>

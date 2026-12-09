@@ -10,8 +10,8 @@
  */
 #include "../gui/wm.h"
 #include "../gui/wet/wet.h"
-#include "../gui/wet/wet_lua.h"
-#include "../gui/vws/vws_lua.h"
+#include "../gui/wet/wet_wua.h"
+#include "../gui/vws/vws_wua.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,8 +29,8 @@ static const char *const SCRIPT_PATHS[] = {
 
 typedef struct {
     WetApp  *app;
-    WetLua  *wl;     /* wet.*  */
-    VwsLua  *vl;     /* vws.*  */
+    WetWua  *wl;     /* wet.*  */
+    VwsWua  *vl;     /* vws.*  */
 } VwsDesigner;
 
 static VwsDesigner g_vd;
@@ -84,8 +84,8 @@ static void designer_mouse(DosGuiWindow *win, int x, int y, int btn, int kind) {
 
 static void designer_reset(void) {
     /* One interpreter, one document: free both faces, then the app. */
-    if (g_vd.vl) { vws_lua_free(g_vd.vl); g_vd.vl = NULL; }
-    if (g_vd.wl) { wet_lua_free(g_vd.wl);  g_vd.wl  = NULL; }
+    if (g_vd.vl) { vws_wua_free(g_vd.vl); g_vd.vl = NULL; }
+    if (g_vd.wl) { wet_wua_free(g_vd.wl);  g_vd.wl  = NULL; }
     if (g_vd.app) { wet_app_free(g_vd.app); g_vd.app = NULL; }
     g_err[0] = '\0';
 }
@@ -102,15 +102,15 @@ DosGuiWindow *launch_vws_designer(void) {
     g_vd.app = wet_app_new(900, 620);
     if (!g_vd.app) { free(src); snprintf(g_err, sizeof g_err, "app alloc failed"); return NULL; }
 
-    g_vd.wl = wet_lua_new(g_vd.app, g_err, sizeof g_err);
+    g_vd.wl = wet_wua_new(g_vd.app, g_err, sizeof g_err);
     if (!g_vd.wl) { free(src); return NULL; }
 
     /* The VWS document shares the interpreter the .WET applet runs in. */
-    g_vd.vl = vws_lua_open(wet_lua_state(g_vd.wl), "Form1", 400, 300,
+    g_vd.vl = vws_wua_open(wet_wua_state(g_vd.wl), "Form1", 400, 300,
                            g_err, sizeof g_err);
     if (!g_vd.vl) { free(src); return NULL; }
 
-    const char *e = wet_lua_run(g_vd.wl, src, "designer.wet");
+    const char *e = wet_wua_run(g_vd.wl, src, "designer.wet");
     free(src);
     if (e) {
         snprintf(g_err, sizeof g_err, "%s", e);

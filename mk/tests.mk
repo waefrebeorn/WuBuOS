@@ -473,7 +473,7 @@ test_high_bridge: runtime test_bridge test_bridge_flip test_syscall test_vsl_ker
 	@echo "✅ High Tier (Bridge) complete"
 
 # HIGH TIER: Hosted / GUI (WM, desktop, startmenu, explorer, terminal, clipboard, compositor, shell)
-test_high_gui: gui runtime test_gui_fluent test_wm_snap test_greeter test_synth test_wubu_sound test_cp_sound test_cp_applets test_hwdetect test_colonel test_wm test_guests_panel test_lua_gui test_ui test_lua_gui test_wet test_wet_lua test_wet_applet test_vws_designer test_first_run test_tutorial test_taskbar_tasks test_dos_guest_view test_startmenu test_explorer test_term test_clipboard test_screenshot test_compositor test_shell test_wallpaper test_image_ffmpeg test_control test_calc test_regedit test_comfy test_settings test_era_apps test_exec_games test_hosted_pe
+test_high_gui: gui runtime test_gui_fluent test_wm_snap test_greeter test_synth test_wubu_sound test_cp_sound test_cp_applets test_hwdetect test_colonel test_wm test_guests_panel test_lua_gui test_ui test_lua_gui test_wet test_wet_wua test_wet_applet test_vws_designer test_first_run test_tutorial test_taskbar_tasks test_dos_guest_view test_startmenu test_explorer test_term test_clipboard test_screenshot test_compositor test_shell test_wallpaper test_image_ffmpeg test_control test_calc test_regedit test_comfy test_settings test_era_apps test_exec_games test_hosted_pe
 	@echo "✅ High Tier (Hosted/GUI) complete"
 
 # HIGH TIER: Bear RL / JIT / Compiler (JIT, memory, tasking, input, HolyC, PTX)
@@ -6788,6 +6788,14 @@ VWS      := $(GUI)/vws
 # Self-contained: $(WET) is defined a line BELOW this, and := expands immediately, so
 # using $(WET) here silently produced "/externals/wua/src" and a cc1 "No such file".
 VWSWUA   := $(GUI)/wet/externals/wua/src
+# The wet/vws bindings compile against ONE wb_lv: the copy vendored in
+# WET (externals/wua), wildcarded so a new wb_lv_*.c (wb_lv_bc.c arrived
+# with the cf-pointer API) cannot drift out of a hand list here.  Current
+# Wua charges its arena to the vendored hive budget, so wb_budget.c and
+# its include dir ride along.  (LUAGUI_LV_SRCS stays WWW's copy, for
+# test_lua_gui, which does not touch wet.)
+WETLV_SRCS := $(wildcard $(VWSWUA)/wb_lv_*.c) $(GUI)/wet/externals/wua/thirdparty/wubuhive/src/wb_budget.c
+WETLV_INC  := -I$(GUI)/wet/externals/wua/thirdparty/wubuhive/include
 WET      := $(GUI)/wet
 WET_SRCS := $(WET)/wet_widget.c $(WET)/wet_layout.c $(WET)/wet_render.c \
 		$(WET)/wet_backend_vbe.c $(WET)/wet_controls.c $(WET)/wet_app.c \
@@ -6799,21 +6807,21 @@ test_wet: $(WET)/wet_selftest.c $(WET_SRCS)
 		$(WET)/wet_selftest.c $(WET_SRCS) -lm -o $(TEST_BIN)/test_wet
 	$(TEST_BIN)/test_wet
 
-test_wet_lua: $(WET)/wet_lua_test.c $(WET)/wet_lua.c $(WET_SRCS) \
-		$(LUAGUI_LV_SRCS)
+test_wet_wua: $(WET)/wet_wua_test.c $(WET)/wet_wua.c $(WET_SRCS) \
+		$(WET)/hosted/vbe_shim.c $(WETLV_SRCS)
 	@mkdir -p $(TEST_BIN)
 	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -I$(WET) -I$(GUI) -I$(RT)/lua  -Iinclude  $(RT_ALWAYS) \
-		-I$(LUAWWW) -I$(KERNEL) \
-		$(WET)/wet_lua_test.c $(WET)/wet_lua.c $(WET_SRCS) \
-		$(LUAGUI_LV_SRCS) -lm -o $(TEST_BIN)/test_wet_lua
-	$(TEST_BIN)/test_wet_lua
+		-I$(VWSWUA) $(WETLV_INC) -I$(KERNEL) \
+		$(WET)/wet_wua_test.c $(WET)/wet_wua.c $(WET_SRCS) $(WET)/hosted/vbe_shim.c \
+		$(WETLV_SRCS) -lm -o $(TEST_BIN)/test_wet_wua
+	$(TEST_BIN)/test_wet_wua
 
 test_wet_applet: $(APPS)/wet_applet_test.c $(APPS)/wet_applet.c
 	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -DVBE_HOSTED -DWUBU_NO_LIBM  -Iinclude  $(RT_ALWAYS) \
 		-I$(APPS) -I$(WET) -I$(KERNEL) -I$(GUI) -I$(RT) -I$(RT) -I$(COMP) -I$(JIT) \
-		-I$(LUAWWW) \
+		-I$(VWSWUA) $(WETLV_INC) \
 		$(APPS)/wet_applet_test.c $(APPS)/wet_applet.c $(GUI)/vws/vws_templates.c \
-		$(WET)/wet_lua.c $(WET_SRCS) $(LUAGUI_LV_SRCS) \
+		$(WET)/wet_wua.c $(WET_SRCS) $(WETLV_SRCS) \
 		$(GUI)/shell/window_chrome.c $(GUI)/compositor/gui_dbuf.c \
 		$(RT)/wubu_effect.c \
 		$(KERNEL)/vbe.c $(KERNEL)/vbe_font.c $(KERNEL)/memory.c $(KERNEL)/wubu_math.c \
@@ -6872,19 +6880,15 @@ test_first_run: $(APPS)/first_run_test.c $(APPS)/getting_started.c $(APPS)/wubu_
 		-o $(TEST_BIN)/test_first_run -lm -lz
 	$(TEST_BIN)/test_first_run
 
-test_tutorial: $(APPS)/tutorial_test.c $(APPS)/wubu_tutorial.c $(VWS)/vws_lua.c
+test_tutorial: $(APPS)/tutorial_test.c $(APPS)/wubu_tutorial.c $(VWS)/vws_wua.c
 	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -DVBE_HOSTED -DWUBU_NO_LIBM  -Iinclude  $(RT_ALWAYS) \
 		-I$(APPS) -I$(WET) -I$(VWS) -I$(WET) -I$(KERNEL) -I$(GUI) -I$(RT) \
-		-I$(RT) -I$(COMP) -I$(JIT) -I$(VWSWUA) \
-		$(APPS)/tutorial_test.c $(APPS)/wubu_tutorial.c $(VWS)/vws_lua.c \
+		-I$(RT) -I$(COMP) -I$(JIT) -I$(VWSWUA) $(WETLV_INC) \
+		$(APPS)/tutorial_test.c $(APPS)/wubu_tutorial.c $(VWS)/vws_wua.c \
 		$(VWS)/vws_form.c $(VWS)/vws_emit.c $(VWS)/vws_load.c \
 		$(VWS)/vws_templates.c \
-		$(WET)/wet_lua.c $(WET_SRCS) \
-		$(VWSWUA)/wb_lv_arena.c $(VWSWUA)/wb_lv_coro.c \
-		$(VWSWUA)/wb_lv_eval.c $(VWSWUA)/wb_lv_host.c \
-		$(VWSWUA)/wb_lv_lex.c $(VWSWUA)/wb_lv_parse.c \
-		$(VWSWUA)/wb_lv_value.c $(VWSWUA)/wb_lv_stdlib.c \
-		$(VWSWUA)/wb_lv_string.c \
+		$(WET)/wet_wua.c $(WET_SRCS) \
+		$(WETLV_SRCS) \
 		$(GUI)/shell/window_chrome.c $(GUI)/compositor/gui_dbuf.c \
 		$(RT)/wubu_effect.c \
 		$(KERNEL)/vbe.c $(KERNEL)/vbe_font.c $(KERNEL)/memory.c $(KERNEL)/wubu_math.c \
@@ -6907,19 +6911,15 @@ test_tutorial: $(APPS)/tutorial_test.c $(APPS)/wubu_tutorial.c $(VWS)/vws_lua.c
 		-o $(TEST_BIN)/test_tutorial -lm -lz
 	$(TEST_BIN)/test_tutorial
 
-test_vws_designer: $(APPS)/vws_designer_test.c $(APPS)/vws_designer.c $(VWS)/vws_lua.c
+test_vws_designer: $(APPS)/vws_designer_test.c $(APPS)/vws_designer.c $(VWS)/vws_wua.c
 	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -DVBE_HOSTED -DWUBU_NO_LIBM  -Iinclude  $(RT_ALWAYS) \
 		-I$(APPS) -I$(WET) -I$(VWS) -I$(WET) -I$(KERNEL) -I$(GUI) -I$(RT) \
-		-I$(RT) -I$(COMP) -I$(JIT) -I$(VWSWUA) \
-		$(APPS)/vws_designer_test.c $(APPS)/vws_designer.c $(VWS)/vws_lua.c \
+		-I$(RT) -I$(COMP) -I$(JIT) -I$(VWSWUA) $(WETLV_INC) \
+		$(APPS)/vws_designer_test.c $(APPS)/vws_designer.c $(VWS)/vws_wua.c \
 		$(VWS)/vws_form.c $(VWS)/vws_emit.c $(VWS)/vws_load.c \
 		$(VWS)/vws_templates.c \
-		$(WET)/wet_lua.c $(WET_SRCS) \
-		$(VWSWUA)/wb_lv_arena.c $(VWSWUA)/wb_lv_coro.c \
-		$(VWSWUA)/wb_lv_eval.c $(VWSWUA)/wb_lv_host.c \
-		$(VWSWUA)/wb_lv_lex.c $(VWSWUA)/wb_lv_parse.c \
-		$(VWSWUA)/wb_lv_value.c $(VWSWUA)/wb_lv_stdlib.c \
-		$(VWSWUA)/wb_lv_string.c \
+		$(WET)/wet_wua.c $(WET_SRCS) \
+		$(WETLV_SRCS) \
 		$(GUI)/shell/window_chrome.c $(GUI)/compositor/gui_dbuf.c \
 		$(RT)/wubu_effect.c \
 		$(KERNEL)/vbe.c $(KERNEL)/vbe_font.c $(KERNEL)/memory.c $(KERNEL)/wubu_math.c \

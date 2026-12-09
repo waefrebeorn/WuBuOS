@@ -7,7 +7,7 @@
 #include "../apps/wet_applet.h"
 
 #include "../gui/wet/wet.h"
-#include "../gui/wet/wet_lua.h"
+#include "../gui/wet/wet_wua.h"
 #include "../gui/shell/window_chrome.h"
 #include "../runtime/wubu_effect.h"
 #include "vws/vws_templates.h"

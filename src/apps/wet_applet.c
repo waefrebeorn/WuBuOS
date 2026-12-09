@@ -15,7 +15,7 @@
 #include "wet_applet.h"
 
 #include "../gui/wet/wet.h"
-#include "../gui/wet/wet_lua.h"
+#include "../gui/wet/wet_wua.h"
 #include "../gui/wet/externals/wua/src/wb_lv.h"
 #include "../runtime/wubu_effect.h"
 
@@ -48,7 +48,7 @@ static const char *DEMO =
 
 typedef struct {
     WetApp  *app;
-    WetLua  *lua;
+    WetWua  *wua;
     char    *src;        /* owned copy of the script */
     char     path[256];
 
@@ -193,7 +193,7 @@ static char *read_file(const char *path) {
 }
 
 static void applet_reset(void) {
-    if (g_wa.lua) { wet_lua_free(g_wa.lua); g_wa.lua = NULL; }
+    if (g_wa.wua) { wet_wua_free(g_wa.wua); g_wa.wua = NULL; }
     /* The app owns the tree but not the Lua state; free the app after. */
     if (g_wa.app) { wet_app_free(g_wa.app); g_wa.app = NULL; }
     free(g_wa.src);
@@ -227,9 +227,9 @@ static int applet_load(const char *path, char *err, size_t err_cap) {
         if (err) snprintf(err, err_cap, "applet alloc failed");
         return -1;
     }
-    g_wa.lua = wet_lua_new(g_wa.app, err, err_cap);
-    if (!g_wa.lua) return -1;
-    register_wet_effect(wet_lua_state(g_wa.lua));
+    g_wa.wua = wet_wua_new(g_wa.app, err, err_cap);
+    if (!g_wa.wua) return -1;
+    register_wet_effect(wet_wua_state(g_wa.wua));
 
     const char *e = wet_app_load(g_wa.app, g_wa.src,
                                  path ? path : "demo.wet");
@@ -269,6 +269,6 @@ DosGuiWindow *launch_wet_applet(const char *path) {
 
 /* ---- inspection (for tests) ------------------------------------------ */
 
-int wet_applet_ok(void)              { return g_wa.app && g_wa.lua; }
+int wet_applet_ok(void)              { return g_wa.app && g_wa.wua; }
 WetApp *wet_applet_app(void)         { return g_wa.app; }
 const char *wet_applet_error(void)   { return wet_app_last_error(g_wa.app); }
