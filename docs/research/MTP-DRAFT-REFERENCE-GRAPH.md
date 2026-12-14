@@ -97,3 +97,40 @@ running the block through the trunk's head count does.
 
 Next: parameterise the attention geometry per layer (draft block: n_head=16, n_kv=2, hd=256, rope_dim=64)
 and re-gate on rank. The oracle top5 gives the exact target: 279 rank 1, 6684 rank 2, 7642 rank 3.
+
+## Cost of a draft in the Vulkan engine — measured, and it is the logits pass
+
+Segment profile over 8 decode steps with the draft enabled (`Q4RUN_PROFILE=1`):
+
+```
+dense       344.7 ms  6864 disp
+expert      411.5 ms  6482 disp
+mtp           6.3 ms   240 disp     <- the draft BLOCK itself: 0.79 ms per token
+tail         63.7 ms    98 disp
+```
+
+Wall clock, 31 tokens: 30.2 tok/s without the draft, 26.7 tok/s with it - a **+13.2% wall cost, 4.35 ms per
+token**, while the block accounts for only 0.79 ms of that. The missing ~3.5 ms is the draft's **own
+q5k_logits pass**: `output.weight` is `[2048, 248320]` Q5_K = ~350 MB, and a draft needs its own argmax, so it
+reads the entire LM head a second time. That is unavoidable per draft token - it is the dominant draft cost,
+not the block.
+
+Arithmetic this implies for a k-draft chain (verify = 1 trunk pass ≈ 24 ms, acceptance p per step):
+
+```
+k=1: 24 + 4.3  = 28.3 ms for 1 + p tokens
+k=3: 24 + 12.9 = 36.9 ms for 1 + p + p^2 + p^3 tokens
+p=0.75:  k=1 -> 1.75 tok / 28.3 ms = 62 tok/s
+         k=3 -> 2.73 tok / 36.9 ms = 74 tok/s
+```
+
+So the draft only pays once the chain is real and the verify is ONE pass over k tokens. Two concrete
+prerequisites, neither of which exists yet:
+
+1. **A M=k verify pass.** Today decode is M=1; accepting k drafts needs the trunk to forward k tokens in one
+   pass (prefill-style) and return k sets of logits.
+2. **`kcache[nlay]` reset per chain.** The draft block currently accumulates its own KV across decode steps,
+   so draft t attends to every earlier draft's stale KV. Correctness of a chain, not just speed.
+
+Measured acceptance so far is one step deep: 6/8 rank-1. The p^2/p^3 terms in that table are a projection from
+p=0.75, not measured - the chain has to exist before those numbers mean anything.
