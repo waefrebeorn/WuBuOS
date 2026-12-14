@@ -486,3 +486,48 @@ transfer is shorter than the launch.
 Target check: 104.7 tok/s = 9.55 ms/token against 6.27 ms of unavoidable traffic, i.e.
 **66% of roofline**. Our 27% -> 66% is the whole job, and it is achieved by fewer, longer
 running kernels over the same bytes - not by moving fewer bytes.
+kernel      ms/tok  share   min_bytes_GB  eff_GBs  %roofline
+q4k_mv        4.47  19.5%       0.55       122.6    31.9%
+q8_0_mv       3.51  15.3%       0.32        92.1    24.0%
+q6k_mv3       3.02  13.2%       0.43       142.2    37.0%
+iq2xs_mv      2.25   9.8%       0.10        43.0    11.2%
+iq2s_mv       1.97   8.6%       0.06        32.8     8.5%
+iq2xxs_mv     1.67   7.3%       0.10        62.1    16.2%
+sum listed = 16.90 ms/token of 22.93
+expert group (iq2xs+iq2s+iq2xxs) = 5.89 ms for 8/256 of 9.76 GB = 0.30 GB
+
+## Efficiency by kernel - nobody is near roofline, and the experts are worst
+
+Each row: ms/token from the tape, the minimum bytes that kernel *must* move, and the
+resulting effective bandwidth against the 384 GB/s roofline.
+
+    kernel      ms/tok  share   min GB   eff GB/s   %roofline
+    q4k_mv        4.47  19.5%     0.55     122.6      31.9%
+    q8_0_mv       3.51  15.3%     0.32      92.1      24.0%
+    q6k_mv3       3.02  13.2%     0.43     142.2      37.0%
+    iq2xs_mv      2.25   9.8%     0.10      43.0      11.2%
+    iq2s_mv       1.97   8.6%     0.06      32.8       8.5%
+    iq2xxs_mv     1.67   7.3%     0.10      62.1      16.2%
+    ------------------------------------------------  16.90 ms of 22.93
+
+So this is not one bad kernel. **Every group runs at 8-37% of roofline**, and the expert
+group is worst: 5.89 ms to move 0.30 GB = 51 GB/s = **13%**.
+
+The mechanism is uniform and has nothing to do with which quant type:
+
+- `iq2s_mv` at 8.5% is moving 0.06 GB in 1.97 ms - that is 60 MB/s per... no, 33 GB/s,
+  i.e. **per-dispatch latency dominates the transfer entirely**. A 0.8 MB expert matrix at
+  384 GB/s takes 2 µs; the dispatch costs 6+ µs. The launch is 3x the transfer.
+- `q8_0_mv` at 24% across 272 dispatches of ~1.4 MB is the same story with bigger matrices.
+
+Therefore the destination is structural, and it is the same shape as `mk_gdn` but applied
+where the work actually is: **one persistent/resident kernel per layer that loops over that
+layer's matrices internally**, holding its activation in shared memory, so the 6 µs
+launch/drain is paid once per layer instead of ~55 times. `mk_gdn` proved the machinery
+works (bit-exact, 240 WGs co-resident, 0.5 µs barrier); it was applied to the 30-dispatch
+trunk and therefore could not show a win. Applied per layer, the arithmetic is
+1,638 launches -> ~30.
+
+Sanity check against the bar: 6.27 ms of unavoidable traffic + 30 launches x 6 µs = 0.2 ms
+=> ~6.5 ms = **154 tok/s of headroom**. The 104.7 bar needs 9.55 ms, so a per-layer
+persistent kernel at even 65% roofline clears it.
