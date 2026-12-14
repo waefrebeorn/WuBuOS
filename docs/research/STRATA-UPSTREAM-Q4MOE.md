@@ -100,3 +100,30 @@ Getting the shader to load took one non-obvious step: `moe_q_probe.comp` compile
 `glslangValidator -V` emits `buffer` blocks as storage class *Uniform* (Vulkan 1.0 BufferBlock), and
 vk_rt's `reflect_bindings` only recognises storage class 12, so it reported `declared=0` and refused
 the dispatch. Build with `--target-env vulkan1.3`, as tools/build_fa_upstream.sh already does.
+
+## The queue is worth 3.90x on real Q4_K arithmetic (q4k_mv_q)
+
+`shaders/q4/q4k_mv_q.comp` is `q4k_mv`'s dot/reduce body verbatim, wrapped in the queue: 16-row
+units are pulled from a counter, each describing {matrix, row0} into a DESC table of
+{w_byte_off, y_row_off, rows, n_blocks}. `tests/q4k_q_test.cpp`, 4 matrices of 64/32/48/16 rows,
+n_in 512, 160 output rows:
+
+    reference   4 dispatches   0.055 ms
+    queued      1 dispatch     0.014 ms    3.90x
+    bit-identical: YES (0/160 differ), counters back to 0/0
+
+Same bytes in, same bytes out - this is not an approximate fusion.
+
+### What blocks wiring it into decode today
+
+The measured 3.90x needs several matrices writing into ONE output buffer, because the shader has a
+single `Y` binding. The places that qualify are already batched (`gemv_x` with IDX+YOFF for MoE
+gate/up/down, which is why those are one dispatch per kind). The dense trunk's GEMVs write to
+DIFFERENT buffers - `qkvz`, `ba`, `block`, `buf*` - so fusing them needs a Y descriptor array
+(`layout(buffer, set=0, binding=0) buffer Y[]` + `NonUniformResourceIndex`). That is the same
+`vk::Arg::BArr` plumbing already in production for 25 dl-wrap pieces, so it is a bounded change:
+extend q4k_mv_q to index Y, then fuse a layer's dense q4k set (qkv_gate, beta_alpha, ssm_out,
+ffn) into one dispatch.
+
+Recorded because it is the difference between "queue is a nice idea" and "queue is worth measuring":
+the arithmetic is identical, the speedup is 3.90x, and the only blocker is output-buffer plumbing.
