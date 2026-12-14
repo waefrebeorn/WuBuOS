@@ -630,3 +630,48 @@ that says never keep a second copy of anything.
 Fallback if the port is too large for one leg: keep Q4FA_OFF=1 (780.6 tok/s, correct)
 and land the upstream shader behind an env flag, gated on the {63,64,65,128,1024}
 table, before it becomes default.
+
+## FOUND the missing commit: #18938 "support FA GQA/split_k with small batches"
+
+Fetched the #18938 diff (33f890e57). Its `flash_attn_cm2.comp` hunk is four offset
+lines, every one of which adds a `gqa_iq1` row term:
+
+```diff
+-    uint32_t q_offset = iq2*p.nb02+iq3*p.nb03;
++    uint32_t q_offset = gqa_iq1*p.nb01*4/*sizeof(float)*/ + iq2*p.nb02+iq3*p.nb03;
+-    uint32_t m_offset = 0;
++    uint32_t m_offset = gqa_iq1*KV * 2 /*sizeof(float16_t)*/;
+-        m_offset = ((iq3 % p.nem3) * p.nem2 + (iq2 % p.nem2)) * ... ;
++        m_offset += ((iq3 % p.nem3) * p.nem2 + (iq2 % p.nem2)) * ... ;
+-    uint32_t o_offset = HSV * p.ne1 * (split_k_index + iq3 * p.k_num);
++    uint32_t o_offset = HSV * p.ne1 * (split_k_index + p.k_num * (gqa_iq1 + p.ne2 * iq3));
+-    uint32_t o_offset = iq3*p.ne2*p.ne1*HSV;
++    uint32_t o_offset = gqa_iq1*p.ne1*HSV + iq3*p.ne2*p.ne1*HSV;
+```
+
+Our file is the **pre-patch text on all four**, verified by line number:
+
+    fa_cm2.comp:119  q_offset = iq2*p.nb02+iq3*p.nb03;          pre-#18938
+    fa_cm2.comp:146  m_offset = 0;                               pre-#18938
+    fa_cm2.comp:148  m_offset = ((iq3 % p.nem3) * ...           pre-#18938 ('=' not '+=')
+    fa_cm2.comp:333  o_offset = iq3*p.ne2*p.ne1*HSV;             pre-#18938
+
+And `gqa_iq1` does not exist anywhere in our tree - not in `fa_cm2.comp`, not in the
+vendored `flash_attn_base.glsl` (which also has no `GQA_TOK`). So our port predates
+the entire GQA-row-mapping feature, not just the offsets.
+
+That is the bug. Qwen4-35B-A3B is GQA 2:1 (NVH=32, NKH=16), which is exactly the
+configuration #18938 exists to fix - query rows beyond the first GQA group are
+loaded and stored at the wrong row offsets, while the first group is right. It
+explains why rows 0-14 are clean and everything after degrades, why the error is
+independent of the batch tail, and why six local hypotheses (KV tile, mask stride,
+stride dim, store block, clamp, mask bounds) all came back identical: the offsets
+were wrong *before* any of those mechanisms got a say.
+
+### Fix path
+
+Port `gqa_iq1` + the four hunks, which means taking upstream's
+`flash_attn_base.glsl` `init_indices()` (where `gqa_iq1`/`GQA_TOK` are defined)
+alongside the `fa_cm2.comp` offsets. That is a real port, not a one-liner - and it
+is the first time this session the target is code known to be correct upstream.
+Gate on {63,64,65,128,1024} with FA on, require 6.7e-06, then take the ~14%.
