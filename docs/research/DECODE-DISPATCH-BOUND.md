@@ -449,3 +449,40 @@ we reading that a bar-hitting implementation does not?"** Candidates worth measu
 order: (a) dense tensors re-read every token that could be resident (the 1.66 GiB dense set
 alone is 1.78 GB/token if fully streamed); (b) expert slots reread for the same expert
 across layers; (c) the PLE table and lm_head chunking.
+
+## MEASURED GEOMETRY: the traffic is FINE - we are at ~27% of achievable bandwidth (retracts "2.4x too much traffic")
+
+Parsed the GGUF header directly (stdlib reader, no gguf lib) instead of inferring:
+
+    shard 1: 911 tensors, 11.87 GB
+      dense   2.10 GB
+      experts 9.76 GB   (IQ2_XXS 3.32 / IQ2_XS 3.10 / IQ2_S 2.06 across 40 layers)
+
+Per token, the minimum any implementation must stream is
+
+    dense (streamed in full)                2.10 GB
+    experts: 8 of 256 per layer x 30 layers 0.31 GB
+                                           --------
+                                            2.41 GB
+
+At the 384 GB/s roofline that is **6.27 ms/token = 159.6 tok/s**. The 104.7 bar needs
+3.67 GB, and we need only 2.41 GB - **so the bar is comfortably inside the bandwidth
+budget**, exactly as the user said. The earlier "8.81 GB implied / 2.4x too much traffic"
+entry is **retracted**: it inferred traffic from time, which assumed roofline operation -
+circular.
+
+The real statement is the other one:
+
+    minimum bytes   2.41 GB   ->  6.27 ms at roofline
+    our kernel time              22.93 ms
+    => effective bandwidth       105 GB/s  = 27% of the roofline
+
+So we do **not** have a traffic problem and we do **not** have a hardware problem. We have a
+**utilization** problem: the same 2.41 GB takes us 3.65x longer than it should. And that is
+where the 1,638-dispatch structure finally has a defensible mechanism - 272 q8_0_mv at
+1.4 MB each cannot reach roofline with a ~6 µs launch/drain per dispatch, because the
+transfer is shorter than the launch.
+
+Target check: 104.7 tok/s = 9.55 ms/token against 6.27 ms of unavoidable traffic, i.e.
+**66% of roofline**. Our 27% -> 66% is the whole job, and it is achieved by fewer, longer
+running kernels over the same bytes - not by moving fewer bytes.
