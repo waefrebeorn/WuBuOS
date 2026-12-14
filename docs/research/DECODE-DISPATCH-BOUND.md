@@ -1029,3 +1029,25 @@ noise; not worth a default change on that evidence.
 Which means the dense 21.7 ms is not recoverable by flipping an existing switch: the 1,554 dense dispatches have
 to become fewer dispatches, or the per-dispatch 10 us of overhead has to go some other way (fewer barriers,
 wider kernels, or a persistent-thread work graph). That is a real build, not a flag.
+
+## Dispatch COUNTS per pipeline (16-token run incl. prompt) - the fusion target
+
+```
+4352  q8_0_mv          2432  iq2xs_mv        2176  iq2s_mv        1760  q4k_mv
+1344  hc_norm_gamma    1296  hc_mix_collapse  1296  hc_silu_split  1280  hc_combine
+1280  wacc             1280  silu_mul         1120  q6k_mv3        792   iq2xxs_mv
+ 640  moe_route         640  dot1_sig
+```
+
+Two very different populations, both costing ~10 us of launch/barrier each:
+
+1. **GEMVs** (~700 dispatches/token): q8_0_mv alone is ~256/token = 6.4 per layer.
+2. **Tiny elementwise chain** (~450 dispatches/token): hc_norm_gamma, hc_mix_collapse, hc_silu_split,
+   hc_combine, wacc, silu_mul - ~2 each per layer, and their COMBINED measured time is ~1 ms/token while they
+   consume ~450 dispatch slots. At ~10 us of overhead per dispatch that is ~4.5 ms of pure launch cost, i.e.
+   ~18% of the token, spent on kernels that together do 1 ms of work.
+
+So the first fusion to build is the hc_* chain, not the GEMVs: one kernel doing norm -> silu split -> combine ->
+wacc for a layer turns ~6 dispatches/layer into 1-2 and needs no quant math (pure f32 elementwise on buffers the
+pass already owns). Second is q8_0_mv, where ~6.4 dispatches per layer means a per-head or per-projection split
+that could be one wider dispatch.
