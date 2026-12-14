@@ -58,6 +58,36 @@ anything past a handful of tokens. The 513-token exact run also measured 184
 tok/s (2.789 s), i.e. the exact path at large M is 4x *slower* than the 758 tok/s
 we already get at M=512, so "just use the exact path" is not the answer either.
 
+## First bisect: the M-dependence is not monotone, it is modular
+
+Token 0 and token 1 of the same synthetic stream (token 1 = 347 for every M > 8),
+coopmat pass, relRMS against exact decode:
+
+| M | tok0 | tok1 |
+|---|---|---|
+| 8 | 0.0203 | (different token: 25) |
+| 16 | 0.0203 | 0.131 |
+| 64 | 0.035 | 0.123 |
+| 256 | 0.0097 | 0.00344 |
+| 513 | 0.0203 | 0.131 |
+
+Same token, same weights, same code: 0.131 at M=16/64/513 and 0.0034 at M=256.
+That is not noise, it is two different code paths. The cm2 cooperative-matrix
+gates in `q4_runner.cpp` require `M % 128 == 0 && N % 128 == 0 && K % 32 == 0`
+(line 1209, repeated on the q4k/q6k/q8/cm2gu/iq2 sites at 1237-1292, 1447, 1571,
+1918); **M=256 is the only batch of the five that satisfies `M % 128 == 0`**, so
+it is the only one running the pure cm2 path, and it is the accurate one.
+Everything else falls through to a mixed/mis-batched path ~4-40x noisier.
+
+The expert pool is not the variable either: every run reports the same
+`expert pool cap=2001 slots (2.00 GiB budget)`.
+
+So the bug is in the *fallback* path taken when M is not a multiple of 128 -
+which is exactly what real prompts are - and the cheap next experiment is to pad
+the batch up to the next multiple of 128 instead of falling back, then re-measure
+both the relRMS table and the tok/s (M=1024 already being 128-aligned is also
+why it was the fast, accurate point).
+
 Next: bisect the per-stage relRMS at M=256 (the harness already prints it per
 token; it needs it per stage) to find which kernel introduces the divergence,
 then either fix that kernel at large M or route those stages to the exact path
