@@ -206,3 +206,23 @@ Baseline recorded honestly: **30.4 tok/s** on this run (40-token gate, cold pipe
 against the 35.8 best recorded earlier on the same card and 104.7 demonstrated. The spread
 between 30.4 and 35.8 is measurement-to-measurement, not a regression - the only code
 change since LEG207 is the gated fa_up path, which decode never enters.
+
+## Our tree ALREADY fuses the experts - so #33270's advice is partly done, and 1691 is elsewhere
+
+Read the decode expert path (`src/q4_runner.cpp:1125-1145`, "leg76: one gemv_x dispatch
+for all KUSE slots via GPU slot table"): gate, up, `silu_mul`, down - **4 dispatches per
+layer** with the expert ids coming from a GPU slot table, not a host loop. That is
+exactly the shape #33270 recommends. So the expert-fusion lever is already spent in this
+tree, which retroactively explains why `mk_gdn` (fusing the GDN trunk) was bit-exact and
+neutral: the low-hanging fusions were already taken.
+
+Arithmetic that redirects the search: **1691 dispatches/token over 30 layers = ~56
+dispatches per layer**, against 4 for experts. So ~52 dispatches/layer are dense-path
+bookkeeping: rmsnorm/add pairs per sub-block, rope, kv_store, fa, the GDN chain
+(`conv`, `prep_l2`, `step`, `prepb`, `cm2`, `norm_gate`), the shared-expert mlp, and
+`moe_route`.
+
+That is where the next 70 tok/s lives - not in the experts. The candidate with the
+largest count is the norm/add/mul family, and the cheapest structural attack is to fold
+those into their neighbouring kernel's epilogue (the same trick upstream's fusion uses,
+just applied to the remnants rather than the GEMVs).
