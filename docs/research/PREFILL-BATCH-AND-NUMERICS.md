@@ -742,3 +742,33 @@ This list is the thing to code against, and it is why the port is a real port.
 **Gate:** `Q4FA_UPSTREAM=1` selects the ported pipeline; it becomes default only when
 {63, 64, 65, 128, 1024} all read 6.7e-06 with FA enabled. `Q4FA_OFF=1` (780.6 tok/s)
 stays the correct default until then.
+
+## Compile probe: the upstream shader needs its own include set, and 1 define
+
+Ran the pinned upstream `flash_attn_cm2.comp` through glslang against the fetched
+include set. Each failure named exactly one missing file, so the dependency chain is
+now known rather than guessed:
+
+    1. #include without the extension  -> ggml's generator PREPENDS
+       `#extension GL_GOOGLE_include_directive : enable`; our tree declares it in
+       the source, upstream does not. fetch script now emits a `_probe.comp` with it.
+    2. types.glsl -> OK (upstream's, not ours)
+    3. flash_attn_base.glsl:114 needs **fa_types.glsl** (45 lines)
+    4. fa_types.glsl:4 needs **ggml_type_ids.glsl** (34 lines, defines GGML_TYPE_*)
+    5. dequant_funcs_cm2.glsl pulls **dequant_funcs.glsl** (783 lines)
+    6. remaining error: `flash_attn_base.glsl:342`, `O_TYPEV4` undeclared in
+       `gqaStore(... const in O_TYPEV4 elems, ...)`.
+
+Point 6 is the only open item and it is a generator define, not a code problem:
+ggml's shader generator supplies `O_TYPEV4` for the f32-output variant (our compile
+line supplies D_TYPEV4 and DATA_A_F32 but not O_TYPEV4; passing `-DO_TYPEV4=vec4`
+directly collided with fa_types.glsl's own O_TYPE define, so the correct route is to
+let fa_types.glsl define it and find which guard selects the vec4 form).
+
+**Cost estimate is therefore concrete: 7 files, ~25k lines of reference, 1 unresolved
+define.** No semantic incompatibility with our engine was found - the upstream shader
+does not care that we run it from a hand-rolled runner. That is a port, and a
+bounded one.
+
+`tools/fetch_fa_upstream.sh` now fetches all 7 files, generates the probe copy, and
+prints the exact glslang line.
