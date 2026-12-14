@@ -320,3 +320,28 @@ Next: fix the FA kernel for the M % 64 == 0 shape (the tiling/masking path it
 takes only on that alignment), then re-run this table with FA on and require
 6.7e-06 across {63,64,65,128,1024}. Until then `Q4FA_OFF=1` is the correct
 configuration and 780.6 tok/s is the honest prefill figure.
+
+## FA follow-up: the mask is fine, the 16-row M-tile in fa_cm2 is not
+
+At M=64 with FA on, tokens 0-14 are clean (4.7e-05 .. 9.7e-05) and the first
+spike is **tok15** - the same 16-row boundary seen everywhere else in this file.
+
+That rules out the obvious mask bug. `q4_runner.cpp:1833` builds a causal f16 mask
+`mp[t*fa_kv + j] = (j <= pos0 + t) ? 0 : 0xfc00`; if the mask were ignored or
+strided wrong, **token 0** would be the worst token in the batch, because it is
+the one that must not see 63 future keys. Token 0 is 4.7e-05. The mask lands.
+
+So the error enters at row 15 -> the M dimension is tiled in 16s inside `fa_cm2`
+and something goes wrong once a second M-tile exists: either the per-tile online
+softmax rescale (max/sum carry between M tiles) or the cooperative-matrix load of
+the mask/A tile for tile>0. Note the mask cache is keyed on `fa_kv` only, not on
+pos0, which cannot explain a per-row cliff but is a latent bug worth fixing
+regardless.
+
+Important framing correction: `fa_ok` requires `M % 64 == 0`, so **FA is only ever
+executed on aligned shapes**. There is no evidence that FA is correct at any other
+M - it simply never runs there. "Broken for M % 64 == 0" means "broken", full stop.
+
+Next: read `fa_cm2.comp` for the M-tile loop (16 rows) and check the running
+( max, sum ) carry across tiles; the pattern to look for is a rescale applied per
+tile but accumulated per block.
