@@ -888,3 +888,34 @@ signature of 1,647 tiny dispatches that each under-fill the SMs plus a barrier p
 le229 (one submit per layer) is kept: it is +11% and seq-clean. But the next real work is GPU-side efficiency:
 raise per-dispatch occupancy/width (batch the 8 experts of a layer into one GEMM instead of 8 GEMVs), and
 re-examine the per-dispatch barrier now that tapes are per-layer rather than per-half-layer.
+
+## GPU-time ranking (STRATA_VK_TIME_TAPE, decode run with prompt prefill)
+
+```
+ 81.0 ms 21.9% n=880   q4k_mv       92 us per dispatch
+ 69.4 ms 18.8% n=560   q6k_mv3     124 us
+ 64.6 ms 17.5% n=2176  q8_0_mv      30 us
+ 45.3 ms 12.3% n=8     q5k_logits 5700 us  <- the LM head, once per token
+ 21.5 ms  5.8% n=1216  iq2xs_mv     18 us
+ 18.0 ms  4.9% n=694   iq2xxs_mv
+ 18.0 ms  4.9% n=1088  iq2s_mv
+ 14.0 ms  3.8% n=240   gdn_step
+ 10.6 ms  2.9% n=16    bf16_mv
+  4.6 ms  1.2% n=320   moe_route
+```
+
+Top three families are 58% of all GPU time, and every one of them is far above its memory time:
+
+- `q5k_logits`: 350 MB / 384 GB/s = **0.91 ms ideal**, measured **5.7 ms** per call - 6x off roofline.
+- `q4k_mv`: 92 us per dispatch at n=880, where a 2 MB GEMV should take ~5 us - ~18x off.
+
+The durations here are intervals between timestamps, so they include whatever the GPU waits on between
+dispatches. A per-dispatch interval 6-18x its memory time, on kernels that are individually correct and
+bit-exact, points at the barrier/drain between dispatches rather than at the kernels themselves.
+
+Next lever, in priority order:
+1. `q5k_logits` - 20% of the run for 8 tokens, 6x off roofline. Check its workgroup layout: at 248320 rows it
+   should saturate bandwidth trivially, so a 6x gap is a launch/config problem, not a bandwidth one.
+2. Barrier policy: SMARTBAR proved the barrier is load-bearing (7,539 of 48,973 skipped changed the
+   sequence), but that was measured with per-half-layer tapes. Retest with per-layer tapes and a dependency
+   rule (barrier only when a dispatch reads a buffer an earlier dispatch in the same tape wrote).
