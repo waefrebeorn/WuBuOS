@@ -988,3 +988,28 @@ No delta. **Expert staging is no longer a cost when the hot set is resident** - 
 
 Remaining budget per token at 35.4 tok/s: ~28 ms, of which ~9-10 ms is kernel time and the rest is the gaps
 around ~56 submissions. That is the only thing left between here and the roofline.
+
+## Definitive per-token breakdown with the hot set in place (N=48, pos 48)
+
+```
+dense    1042.0 ms / 74,597 disp    21.7 ms/token   1554 disp/token
+expert     37.5 ms /  1,226 disp     0.78 ms/token    26 disp/token
+tail      139.1 ms /  1,580 disp     2.90 ms/token    33 disp/token
+embed       1.4 ms /     48 disp
+submits   51/token    pool hits=15178 miss=182 (98.8% hit)
+```
+
+Total 25.4 ms/token, and it agrees with `wait=1.22s/48` to the tenth of a millisecond - so the profiler's
+segment waits ARE the token time, and there is no hidden bucket left.
+
+Two facts that settle earlier arguments:
+- expert is now 0.78 ms/token, down from 39.8 ms/step before the hot set. Staging is gone as a cost, confirmed
+  twice (skipstage delta zero, and the 98.8% hit rate).
+- **dense is 85% of the token: 1,554 dispatches at ~14 us each.** The dense GEMVs are individually small
+  (1-2 MB per dispatch = 3-5 us of memory time), so ~10 us per dispatch is launch/barrier/tail overhead.
+
+That is where the bar lives: fusing the per-layer dense GEMV groups (q/k/v/o, GDN, hc) into wider dispatches
+would take 1,554 -> a few hundred dispatches. At 5 us each that is 21.7 -> ~8 ms, i.e. ~87 tok/s. Fusion was
+called "falsified" earlier in the session, but that was measured before the hot set, before the leg229 tape
+merge, and on a powersave governor - all three of which changed the cost structure, so it deserves a retest
+rather than a citation.
