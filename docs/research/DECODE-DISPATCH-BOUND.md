@@ -806,3 +806,40 @@ profiled" for this Vulkan app even with --target-processes all and no kernel fil
 not available yet, and the next step is to make profiling work (or measure the drain directly by
 putting N identical kernels in one command buffer with and without the runtime's per-dispatch
 barrier).
+
+## Retraction and correction (measured with the recording timer)
+
+The "14.5 us per dispatch" figure this note was built on is WRONG for the current engine. Instrumented
+`record_graph` with a host timer (`rec_host`, printed under Q4RUN_PROFILE):
+
+```
+rec_host: 1.5 - 2.7 us/disp      (tapes of 8, 12, 21, 22 dispatches)
+```
+
+So recording is ~3.3 ms/token for 1,647 dispatches, not 24 ms. The gap is elsewhere.
+
+What the tape sizes show: the engine records ~20-dispatch tapes and issues **~80 of them per token**
+(`flush()` at the per-layer segment boundary + one per expert-staging decision). Arithmetic that fits the
+measured wall clock:
+
+```
+33 ms/token - 8.6 ms of kernel time = ~24 ms
+24 ms / 80 submissions             = ~300 us per submit+fence
+```
+
+So this is SUBMISSION-bound, not dispatch-bound. Title stands only in the sense that per-dispatch work is
+irrelevant to the bottleneck.
+
+Two configs measured and rejected the same day (both worse than the 30.2 tok/s default):
+
+```
+Q4ROUTE_ASYNC=1              27.2 tok/s
+Q4ROUTE_ASYNC=1 Q4ARENA=0    20.7 tok/s
+```
+
+Arena stays on. The async-route overlap does not pay in its current shape, and it is not mutually exclusive
+with the submission problem, so it is not the lever.
+
+Next: cut submissions. (1) skip the seg1/seg2 split when Q4RUN_PROFILE is off; (2) double-buffer expert
+slots so layer i+1 stages while layer i executes, which removes the per-layer flush - the single largest
+structural win available and the prerequisite for a one-tape-per-token step.
