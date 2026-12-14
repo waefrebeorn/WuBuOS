@@ -837,3 +837,37 @@ this tree. What is left is *host* work, not shader work: wire it behind
 
 Tracked in git (`shaders/q4/upstream/fa_up.comp`, `fa_up.spv`); the 25k lines of
 reference around them stay ignored and are refetched by SHA.
+
+## The 18 spec constants, read off the built shader
+
+| id | name | default | meaning |
+|---|---|---|---|
+| 0 | WorkGroupSize | 128 | local size (we pass 128) |
+| 1 | Br | 1 | rows per tile — we pass 64 |
+| 2 | Bc | 32 | keys per tile — 64 at HD=128, 32 at HD>=256 |
+| 3 | HSK | 32 | K head size (we pass HD=128) |
+| 4 | HSV | 32 | V head size (we pass HD=128) |
+| 5 | Clamp | 0 | 0 = aligned variant |
+| 6 | D_split | 16 | split-K heads |
+| 7 | row_split | 1 | **new vs our 7-constant set** |
+| 8 | SubGroupSize | 32 | **new** — must match the device subgroup size (32) |
+| 9 | SHMEM_STAGING | 0 | **new** — shared-memory staging of K/V |
+| 10 | Flags | 0 | **new** |
+| 11 | LIMIT_OCCUPANCY_SHMEM | 0 | **new** — occupancy cap from shmem budget |
+| 12 | FaTypeK | 0 | **new** — GGML type id of K; 0 = F32 |
+| 13 | FaTypeV | 0 | **new** — 0 = F32 |
+| 14 | FaBlockBytesK | 2 | **new** — 2 bytes/elem for F32... note: F32 is 4 |
+| 15 | FaBlockBytesV | 2 | **new** |
+| 16 | BiasBins | 0 | **new** — compact bias (Inkling), 0 = off |
+| 17 | GQA_TOK | 1 | **new** — GQA tokens per row tile |
+
+So the host side needs 18 values, eleven of which did not exist in our 7-constant
+pipeline. `SubGroupSize` must come from the device (we already query
+subgroupSizeControl), `FaTypeK/V` + `FaBlockBytes*` must describe our f32 KV cache
+(0 and **4**, not the shader's 2-byte default - the default is for f16 KV and would
+mis-decode), and `GQA_TOK=1` keeps the non-collapsed row model that matches our
+grid (grid.x over Br blocks, grid.y over heads).
+
+That last point is the reconciliation of the earlier #18938 retraction: with
+GQA_TOK=1 upstream takes the `qrow = i * Br` path, the same row model our dispatch
+already uses, so the port does not change our grid.
