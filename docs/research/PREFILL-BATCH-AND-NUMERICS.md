@@ -1088,3 +1088,22 @@ Candidates, in order:
 Nothing here is shader work. It is all host state across two passes - and the
 `pf_famask_kv` cache is the one that has already been identified as latent and is now
 demonstrably exercised twice with different cache state.
+
+## PF_GEMV does not disable attention (rules out "the pass skipped our kernel")
+
+`grep PF_GEMV src/q4_runner.cpp` shows it only gates the cm2/GEMM matmul paths
+(:1222 `cm2_on && ... && !getenv("PF_GEMV")`, :1229 `use_gemm`, :1250-1305 the per-type
+cm2 dispatch conditions, :1460, :1584). Nothing in the attention path consults it, so
+pass 1 does reach the `fa_up` dispatch. The unwritten snapshot is therefore not
+"attention was skipped" - it is either (a) the store landing in a buffer the pass-1
+comparison does not read, or (b) the store predicated off by a push value that differs
+between passes.
+
+(a) is testable without touching the shader: print the buffer handle and byte size that
+`pf_attnout` has at dispatch time in each pass, and the handle `pf_streams_ptr()` walks.
+If they differ between pass 1 and pass 2, that is the whole bug. If they are identical,
+the store itself is predicated off and the next suspect is `nem1`(=M) against a pass
+whose `M` is the number of *decode* steps replayed rather than the prefill batch.
+
+Recorded because it converts "why is pass 1 NaN" into a one-print experiment with a
+binary outcome, instead of another colour of the same guess.
