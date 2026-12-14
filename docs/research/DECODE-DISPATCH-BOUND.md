@@ -185,3 +185,24 @@ So the two research-backed levers for our 3x decode gap, in order of expected va
 
 Both are dispatch-count attacks, consistent with the corrected framing (dispatch /
 dependency-chain bound, not bandwidth).
+
+## Measured: decode does ZERO buffer allocations per run - #27734 does not apply to us
+
+Ran the decode gate and counted the loader's allocation lines:
+
+    alloc_device calls in a full decode run: 0
+    decode: 30.4 tok/s      (full40: token 310 -> argmax 279)
+
+Zero. The `alloc_device ... -> heap 0` stream I remembered is a **prefill** phenomenon
+(prefill buffers are grown per batch shape), not a decode one. So #27734's mechanism -
+per-token descriptor binding over dozens of sub-buffers - is **not** our decode cost, and
+lever 2 is retracted before anything was changed to chase it.
+
+That leaves lever 1 alone: the dispatch count, 1691/token, and #33270's recommendation to
+fuse a layer's experts into one dispatch with the activation in LDS and the epilogue
+fused. That is now the single research-backed attack on the 30.4 -> 104.7 gap.
+
+Baseline recorded honestly: **30.4 tok/s** on this run (40-token gate, cold pipe cache),
+against the 35.8 best recorded earlier on the same card and 104.7 demonstrated. The spread
+between 30.4 and 35.8 is measurement-to-measurement, not a regression - the only code
+change since LEG207 is the gated fa_up path, which decode never enters.
