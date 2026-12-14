@@ -589,3 +589,44 @@ because those are passed at pipeline creation.
 
 Six FA suspects now dead by measurement: KV tile, mask stride units, stride index-1
 vs upstream, store row-block term, clamp mode, GQA mask bounds/height.
+
+## The port is 40 upstream commits behind - here is the list
+
+Pulled the real commit history for `flash_attn_cm2.comp` from the GitHub API. Our
+header says the port is the "PR **#10206** era, ollama v0.13.4 vendored set", and
+#10206 (2024-12-05) is the **initial** coopmat2 FA commit. Everything since is
+missing. The correctness-relevant ones, oldest first:
+
+| date | PR | what it fixed |
+|---|---|---|
+| 2025-01-18 | **#11281** | coopmat2 FA for **non-contiguous** inputs |
+| 2025-01-20 | **#11284** | coopmat2 **validation failures** (bad loads) |
+| 2025-04-06 | #12776 | NaN: use -FLT_MAX/2 not -inf  *— we have this* |
+| 2025-04-09 | #12783 | fp16 for the P*V multiply |
+| 2025-04-12 | **#12853** | **rewrite the mask-stride logic**, aligned mask loads |
+| 2025-07-01 | #14449 | FA batch and broadcast |
+| 2025-08-24 | #15537 | any multiple-of-8 head size |
+| 2025-10-03 | **#16316** | **bounds check against nem1**, stop relying on GGML_KQ_MASK_PAD |
+| 2025-11-30 | **#17606** | mask load into a **shadowed** `mv` (declared `mv, mvmax` together) *— we already have the fix* |
+| 2026-01-21 | **#18938** | **GQA/split_k with small batches** |
+| 2026-02-06 | #19376 | fp16 accumulators for the final result |
+| 2026-02-06 | #19309 | mask/softcap enables as spec constants |
+| 2026-11-30 | #30190 | fold verify tokens and GQA heads into one FA row tile |
+
+Three of these are unambiguously row/correctness bugs of the class we measure
+(#12853 mask stride, #16316 nem1 bounds, #18938 GQA small batches), and we have
+none of them. The mask-bounds area in particular is exactly where six local
+hypotheses died.
+
+### Decision
+
+Stop tuning a 347-line divergent half-copy against a 680-line reference that has had
+40 correctness commits. **Replace `fa_cm2.comp` with upstream master's
+`flash_attn_cm2.comp`** and adapt our seven spec constants (WGS/Br/Bc/HSK/HSV/Clamp/
+D_split) and the push-constant layout to ggml's current
+`vk_flash_attn_push_constants`. That is reuse over reimplementation - the same rule
+that says never keep a second copy of anything.
+
+Fallback if the port is too large for one leg: keep Q4FA_OFF=1 (780.6 tok/s, correct)
+and land the upstream shader behind an env flag, gated on the {63,64,65,128,1024}
+table, before it becomes default.
