@@ -294,3 +294,33 @@ That last number is the one to respect: it says the GEMV aggregation is *not* wh
 tok/s is hiding, and it is consistent with the earlier finding that q8_0 GEMV costs 7 µs
 isolated vs 16.3 µs in-stream - the gap is the *dependency chain between* dispatches, not
 the dispatches' own work.
+kernel_ms_per_token=22.93 wall_ms_per_token=32.89 gap=9.96
+gap_per_dispatch_us=6.08
+barrier_cost_at_0.5us_over_1638=0.82ms_of_the_gap
+
+## The gap is 6.08 us per dispatch and barriers explain only 8% of it
+
+    kernel time    22.93 ms/token   (tape sum / 32)
+    wall           32.89 ms/token   (30.4 tok/s)
+    gap             9.96 ms/token   = 30% of wall
+    per dispatch        6.08 us     (gap / 1638)
+    barriers at 0.5 us x 1638 = 0.82 ms  -> only 8% of the gap
+
+So **9.1 ms/token is neither kernel work nor barriers.** At 6.08 µs per dispatch and
+1,638 dispatches, the shape is host-side: recording that many dispatches into a command
+buffer on the CPU costs microseconds each, and that recording is **serial with GPU
+execution** unless something hides it.
+
+That is the single most useful number this ledger has produced, because it explains the
+history of failed attempts without appeal to hardware:
+
+- `mk_gdn` (fewer dispatches, bit-exact) -> neutral: it removed 30 boundaries from a
+  1,638-dispatch stream, i.e. 1.8% of the gap.
+- barrier/persistent-kernel work -> correct but capped at 0.82 ms of 9.96.
+- q4k_mv8 / q4k_mv_sh / group-of-16 -> touched kernel work, which is the 23 ms that is
+  already near bandwidth.
+
+The discriminating measurement is one wall-clock pair around `record_graph` vs
+`vkQueueSubmit`+wait in a single-token run: if record time ~= 10 ms/token, the fix is
+recording-side (secondary command buffers, or recording while the previous token's GPU
+work runs - a CPU/GPU pipeline), not more kernel fusion.
