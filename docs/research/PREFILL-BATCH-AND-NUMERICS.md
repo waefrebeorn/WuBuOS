@@ -442,3 +442,27 @@ subgroup rather than being uniform.
 
 Next concrete check: diff our `fa_cm2.comp` against llama.cpp's
 `flash_attn_cm2.comp` at a revision AFTER #11281 and port the stride handling.
+
+### #11281 lead RETRACTED - upstream master sets stride index 1 only too
+
+Fetched `flash_attn_cm2.comp` from ggml-org/llama.cpp master (680 lines) and diffed
+the stride setup: upstream lines 365-367 are
+
+    setTensorLayoutStrideNV(tensorLayoutQ, q_stride, 1);   // K, V likewise
+
+i.e. **identical to ours**. Setting only stride index 1 is the current, correct
+pattern, so the pre-#11281 hypothesis is dead and #11281 is not our bug.
+
+What the diff did surface is bigger: **upstream is 680 lines, our port is 347**.
+Upstream carries a whole additional path we do not have -
+`data_qf32` with `row_tok(r)` / `row_head(r)` scalar accessors (line 277), a GQA
+row-split (`GQA_TOK`, `gqa_iq1*p.nb01*4` folded into `q_offset` at line 372,
+`m_offset` at 406), and a second output-offset form at 607/610/667. Qwen4-35B-A3B
+is GQA 2:1 (NVH=32, NKH=16), so a port that dropped the GQA-split path is exactly
+where rows past the first subgroup would go wrong.
+
+Our `fa_cm2.comp` does reference `p.gqa_ratio` (156, 176, 336) but keeps a single
+`q_offset = iq2*p.nb02 + iq3*p.nb03` with no gqa term, and folds rows through
+`sliceTensorLayoutNV(..., i*Br, Br, ...)` instead of upstream's per-row helpers.
+Whether that is equivalent is now THE question, and it needs a real line-by-line
+diff of 347 vs 680 lines - not an eyeball at the end of a context window.
