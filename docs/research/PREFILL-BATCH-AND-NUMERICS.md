@@ -556,3 +556,36 @@ with `m_height = p.nem1` unconditionally and see whether the tok15 cliff moves.
 Running tally of FA suspects killed by measurement, so none is retried: KV tile
 (FA_BC), mask stride units, stride index-1 pattern vs upstream, store row-block
 term, clamp mode. All five dead.
+
+## Sixth null (a REAL one this time) + the shader-rebuild trap that makes fakes
+
+Tested the `m_height` suspect properly. Rebuilding only the runner does **not**
+recompile the shader: `CMakeLists.txt` has no rule for `.comp -> .spv`, the only
+mention is a comment. My first attempt at this test therefore ran the OLD SPIR-V
+(`fa_cm2.spv` mtime 16:35 the previous day) and produced a meaningless "null".
+
+With the shader genuinely rebuilt (mtime 04:55:20, size 28456 vs 28652) and
+`m_height = p.nem1` forced unconditionally:
+
+    max 1.49e-01, 46 spikes, first 15,16,20,21,22,23   <- identical to before
+
+So the GQA mask-bounds shortcut is exonerated too. Reverted to upstream's
+`gqa_ratio > 1 ? ~0 : p.nem1` and recompiled (28652 bytes, matching original).
+
+### The trap, recorded because it has almost certainly burned this project before
+
+Every `.spv` in this tree is compiled by hand. The command is documented at the top
+of each shader; for fa_cm2:
+
+    glslangValidator -V --target-env vulkan1.3 -DACC_TYPE=float -DACC_TYPEV4=vec4 \
+      -DDATA_A_F32=1 -DQ_TYPE=float -DD_TYPE=float -DDEQUANTFUNC=dequantFuncF32 \
+      -DBLOCK_SIZE=4 fa_cm2.comp -o fa_cm2.spv
+
+`cmake --build` will silently succeed and the runner will load yesterday's SPIR-V.
+A shader experiment is not run until `ls -la` shows a new .spv mtime. Any past
+conclusion drawn from a shader edit without that check is suspect; the ones in this
+file drawn from *runner-side* spec constants (FA_BC, FA_CLAMP, Q4FA_OFF) are fine,
+because those are passed at pipeline creation.
+
+Six FA suspects now dead by measurement: KV tile, mask stride units, stride index-1
+vs upstream, store row-block term, clamp mode, GQA mask bounds/height.
