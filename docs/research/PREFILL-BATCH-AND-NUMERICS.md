@@ -370,3 +370,38 @@ each subgroup performs on its own 16 rows. That is a far smaller search space th
 Immediate cheap check that would confirm it without reading the kernel: set
 `FA_BC=32` (halves the KV tile, keeps Br=64). If the cliff stays at 15/16 the row
 split is confirmed as the variable; if it moves, it is the KV dimension after all.
+
+## FA: the aligned-stride trick is applied to our mask stride, which is 1
+
+`fa_cm2.comp:102-111`:
+
+```glsl
+// hint to the compiler that strides are aligned for the aligned variant
+if (Clamp != gl_CooperativeMatrixClampModeConstantNV) {
+    q_stride &= ~7; k_stride &= ~7; v_stride &= ~7; m_stride &= ~7;
+}
+```
+
+`&= ~7` is a *promise* that the stride is already a multiple of 8 - it rounds
+down silently. The runner passes `fac.u(5, 0)` for Clamp (0 = aligned variant), so
+this branch is taken, and it inspects these pushed strides
+(`q4_runner.cpp:1846-1850`):
+
+    Q:    V(NH*HD), V(HD*4), V(0)     -> 512, 512, 0     (multiples of 8, fine)
+    K/V:  V(NKV*HD/4), V(HD*4), V(0)  -> 512, 512, 0     (fine)
+    mask: V(M), V(1), V(1)            -> 64, 1, 1        <-- 1 & ~7 == 0
+
+The mask stride of **1** becomes **0** under `&= ~7`. A zero row stride makes every
+row read the same mask row. That is a concrete, one-line-class defect, and it is
+the only pushed stride in this call that is not already 8-aligned.
+
+This is a hypothesis, not a confirmed cause: a stride-0 mask should break row 0
+too, and row 0 is clean (4.7e-05). Two ways it resolves, both cheap to test:
+1. if the mask is f16 and the stride must be in bytes, ours is wrong by 2x
+   regardless of the `&= ~7` (64 elements vs 128 bytes) - test by passing
+   `V(M*2)` and `V(2u)` and seeing whether the cliff moves;
+2. if the mask path is only used for the Clamp=Constant variant, then our Clamp=0
+   selection is itself the bug: build with `fac.u(5, 1)` and compare.
+
+Both are single env/constant changes, no kernel rewrite. Whichever one closes
+{63,64,65} to 6.7e-06 keeps FA's ~14% and makes 892 tok/s legitimate.
