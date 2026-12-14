@@ -1,5 +1,15 @@
 # Decode is dispatch-bound, not bandwidth-bound — evidence and dead ends
 
+## NEXT SESSION - START HERE
+
+1. Floor measured: 2.41 GB/token minimum (GGUF geometry) = 6.27 ms = **159.6 tok/s** at 384 GB/s.
+2. Present: **27% of roofline** (30.4 tok/s = 22.93 ms kernels + 9.96 ms launch/drain across 1,638 dispatches).
+3. Target: **66% of roofline** (104.7 tok/s = 9.55 ms/token). Bytes do not need to fall; launches must.
+4. Mechanism: a 0.8 MB expert matrix is 2 us of transfer against 6+ us of launch per boundary.
+5. Fix: one dispatch per layer over a descriptor array of weight buffers. The plumbing EXISTS
+   (`vk_rt.h:95` `Arg::BArr`, 25-element array already in production). Missing: one kernel and its
+   gate, modelled on `tests/gq8_mv_test.cpp`. Correctness first, timing second.
+
 Status: measured on the Strata Vulkan decode lane (`engine/vulkan`, RTX 5050 Laptop,
 8 GB GDDR7, 384 GB/s), LEG207/LEG208. This note exists so the next session does not
 re-run the same five experiments.
