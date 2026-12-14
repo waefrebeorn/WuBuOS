@@ -97,6 +97,34 @@ synchronisation per layer — against the ~9 us per dependent dispatch paid toda
 ~1700 times a token. The primitive is cheap; the work is rewriting a layer's op
 sequence as a persistent kernel with activation tiles resident in shared memory.
 
+## The megakernel was built, and it is not faster
+
+`mk_gdn.comp` carries the whole GDN trunk tail (depthwise conv, conv-state shift,
+q/k L2, delta-rule step, grouped RMSNorm+gate) in one persistent dispatch with
+four grid barriers, grid-striding 240 resident workgroups of 128 threads. It is
+**bit-identical** to the five-kernel path: `mk_gdn_test` compares every buffer a
+stage owns against the reference kernel run in the same order and reports
+`max_rel=0.000e+00` on all seven (conv qkv, shift state, l2 qkv, step y, step
+oout, delta state, gate y). End to end it also keeps `token 310 -> argmax 279`
+and `last=653`.
+
+It is also *slower*: 33.4 tok/s against 34.6 for the five-dispatch path at 128
+tokens, 33.4 vs 33.2 at 64 tokens (i.e. neutral at best). Four dispatch
+boundaries removed per layer x 30 layers bought nothing, and the grid barriers
+plus 240 workgroups idling through the head-wide stages (32 of 240 have work in
+the L2/step/gate stages) cost about what the boundaries cost. Same verdict as
+every other fusion attempt in this file: the dispatch boundary is not where the
+time goes.
+
+Where it does go: the GDN delta state alone is `NVH*DV*DK*4 = 2 MiB` read plus
+2 MiB written *per token* (4 MiB), and `gdn_step` measures 26.9 ms of the 706 ms
+GPU total at 31 tokens - ~29 us per layer for a kernel whose arithmetic is
+negligible. Per-token traffic is ~1.7 GiB of weights + 4 MiB of recurrent state;
+at 28.6 ms/token that is an effective ~61 GB/s against a 384 GB/s roofline, while
+the same kernels measured alone reach 119-223 GB/s. That gap - not launch
+overhead - is the remaining problem, and it is a memory-pipeline question, not a
+fusion question.
+
 ## What this implies
 
 The gap is one fixed cost per dependent dispatch (~9 µs), and it cannot be recovered
