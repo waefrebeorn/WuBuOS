@@ -695,3 +695,31 @@ either it was an outlier or it depended on state that no longer holds. The numbe
 run and not a best-of.
 
 Against the 104.7 bar that is a **3.49x** gap, not the 2.9x the optimistic 35.8 implied.
+
+## Grid sizes are ample, so the kernel slowness is latency, not occupancy - and the fusion plan survives on a corrected mechanism
+
+Checked the actual dispatch geometry in `Runner::gemv` (`q4_runner.cpp:131-135`):
+
+    q8_0_mv            grid = (rows+7)/8     tg=256   -> 256 WGs at rows=2048
+    q6k_mv3 (default)  grid = rows           tg=128   -> 2048 WGs
+    q4k_mv             grid = (rows+15)/16   tg=256   -> 128 WGs
+    iq2xxs/xs/s_mv     grid = (rows+15)/16   tg=256   -> 128 WGs
+
+All far above the 20 SMs. **Occupancy starvation is ruled out.** So a 1.4 MB Q8_0 GEMV
+spread over 256 WGs gives each WG ~5.5 KB - a couple of cache lines per thread - and the
+kernel completes before the memory system reaches steady state. That is **memory latency
+per dispatch, not bandwidth and not launch**: 272 of them per token, each ~13 us, none able
+to overlap with the next because each consumes the previous result.
+
+So the corrected mechanism, consistent with every measurement now in this file:
+
+- launch cost per dispatch: 0.91 us (measured) -> 1.5 ms/token, small;
+- traffic: 2.41 GB minimum (measured) -> 6.27 ms at roofline;
+- kernels: latency-bound, ~13 us each vs 3.6 us of transfer at roofline -> ~22.9 ms;
+- they cannot overlap because of the dependency chain.
+
+**The fusion plan therefore survives, with its justification repaired**: fusing independent
+matrices of one layer into a single dispatch does not primarily save launch cost (0.9 us) -
+it lets ~55 memory latencies overlap instead of serialising, which is the whole 22.9 ms ->
+near-6.27 ms opportunity. Same kernel design as before (one dispatch per layer over a
+descriptor array of weight buffers), better reason.
