@@ -69,3 +69,34 @@ grid over a queue of row-units, `ExpertDesc` array in an SSBO, per-expert counte
 gate/up -> down dependency. Gate it against our existing per-matrix kernels on one real layer
 (bit-exact within the existing tolerance), then time it. That replaces 366 dispatches with 1
 per layer and is the same 2.4x mechanism we already measured, not a new hypothesis.
+
+## Measured on our GPU: the queue scheduler works (moe_q_probe)
+
+Before writing a fused MoE kernel, prove the *scheduler* on this driver. `shaders/q4/moe_q_probe.comp`
++ `tests/moe_q_test.cpp` implement queue + per-expert counters + end-of-dispatch reset with no dot
+arithmetic, so a double-visit or a deadlock is unmissable. 8 expert slots, 16 gate/up units and 8
+down units each (192 units), 3 consecutive dispatches.
+
+    blocks  flip  ms     ns/unit  units seen  spin rounds  counters after
+      80     0    0.054   94.1    576/576      0            queue=0 blocks=0 experts=0
+       8     0    0.151  262.6    576/576      0            queue=0 blocks=0 experts=0
+       4     0    0.196  340.8    576/576      0            queue=0 blocks=0 experts=0
+      80     1    0.127  221.1    576/576   1708            queue=0 blocks=0 experts=0
+
+`flip=1` hands the down units out first, so a down unit genuinely has to wait for gate/up work
+another block is running - that is the dependency path, and it cost 1,708 spin rounds and 2.4x the
+time. Every unit was still visited exactly once per dispatch and all counters returned to zero, so
+the reset-at-last-block pattern upstream uses (once per layer, preparing the next call) is sound here.
+
+The caveat that matters, researched rather than assumed: **Vulkan gives no forward-progress
+guarantee between workgroups** (Khronos Vulkan-Docs issue #2233; the well-known "prefix sum on
+Vulkan spins and is allowed to deadlock" discussion). A queue whose units wait on other workgroups
+is therefore only sound when every workgroup is co-resident. That is why the probe is run at
+80 blocks (20 SMs x 4) and why a genuinely blocking configuration (fewer blocks than waiting units)
+was *not* run: it would legally hang the device. Upstream carries the same assumption, and CUDA makes
+no stronger promise - they just launch a grid that fits.
+
+Getting the shader to load took one non-obvious step: `moe_q_probe.comp` compiled with plain
+`glslangValidator -V` emits `buffer` blocks as storage class *Uniform* (Vulkan 1.0 BufferBlock), and
+vk_rt's `reflect_bindings` only recognises storage class 12, so it reported `declared=0` and refused
+the dispatch. Build with `--target-env vulkan1.3`, as tools/build_fa_upstream.sh already does.
