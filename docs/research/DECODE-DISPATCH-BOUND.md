@@ -642,3 +642,44 @@ So 8.5 ms/token of the wall is **still unaccounted for**, and it is neither kern
 The next instrument must bound kernel time independently of the tape - e.g. compare the tape
 sum against a run whose dispatches are removed, or timestamp with TOP_OF_PIPE both before and
 after each dispatch so inter-dispatch idle is attributed explicitly instead of being invisible.
+
+## Follow-ups to the 0.91 us measurement: descriptor churn is free, the tape is not the slowdown, and the benchmark is noisy
+
+**Descriptor churn costs nothing.** Phase 2 of `launch_lat_test` dispatches with a different
+(valid, aligned) buffer per dispatch so the descriptor-set cache cannot hit:
+
+    buffer varies - cache miss:  0.896 us at N=1024, 1.077 at 256, 0.991 at 64
+
+Statistically identical to the fixed-buffer phase (0.911 / 0.919 / 0.908). So vk_rt's
+per-dispatch descriptor marshalling is already cheap and caching is effective - binding
+changes are not the cost either.
+
+*(An earlier phase-2 attempt bound distinct byte offsets into one buffer and produced
+151 ms per dispatch; that was a broken experiment, not a finding - offsetting the counter
+buffer made the barrier kernel spin its full 2,000,000-iteration budget.)*
+
+**The tape does not slow the run.** Four runs, alternating:
+
+    tape OFF: 30.8, 26.3 tok/s     tape ON: 29.9, 29.0 tok/s
+
+No systematic penalty for timestamp queries - but note the spread: 26.3 to 30.8 is **±8%**,
+so several earlier conclusions drawn from single runs (including the 30.4 vs 35.8 "spread is
+run-to-run" note) rest on differences smaller than this benchmark's noise. Any A/B from here
+needs repeats.
+
+**And the 8.5 ms "unaccounted" is probably an instrumenting artefact, not a mystery.**
+Decode syncs only twice per token (`q4_runner.cpp:600` `ctx.wait_keep(graph_rec)` and the
+segment wait at `:915`), so one submit + one fence per token cannot cost 8.5 ms. But decode
+runs **multiple tapes per token** (segment waits exist), and the timestamp query pool is
+attached per tape - so the tape sum of 22.93 ms plausibly instruments only part of the GPU
+work. That reading fits everything: GPU is busy ~33 ms/token, the tape sees 22.93 of it, and
+there is no missing host or launch term at all.
+
+Which lands the investigation back on the kernels themselves, with clean arithmetic:
+
+    2.41 GB minimum traffic / 33 ms per token = 73 GB/s = 19% of roofline
+
+The kernels are slow, full stop - and the earlier datum that a q8_0 GEMV runs at 7 us
+isolated versus 16.3 us in-stream (2.3x) is the phenomenon to explain. Candidate: memory
+dependency between consecutive dispatches (each waits for the previous kernel's output to
+land in L2/DRAM) rather than launch arbitrage.
