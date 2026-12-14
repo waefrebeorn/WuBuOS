@@ -773,3 +773,36 @@ Different seeds give different sequences, and 464/13 produce long non-repeating 
 decoding from a single arbitrary token is a degenerate prompt - the cycle is what the model
 does with it, not a state bug. Recorded so nobody "fixes" it later: the gate compares against
 a golden sequence for regression, it does not judge plausibility.
+
+## Tape decomposition, and what the last two experiments falsified
+
+`STRATA_VK_TIME_TAPE=1` on a full run:
+
+    kernels: 760.3 ms over 52,430 dispatches -> 14.5 us per dispatch
+    decode wall: 1,045 ms for 31 tokens (29.7 tok/s)
+    => kernels are ~72% of wall, ~28% is inter-dispatch drain/barrier/dispatch cost
+
+1,691 dispatches per token (52,430 / 31). At the 384 GB/s roofline the 2.41 GB/token floor would be
+6.27 ms; the kernels alone take 24.3 ms, i.e. ~26% of roofline *in situ*.
+
+Two clean falsifications, both recorded rather than spun:
+
+- **Fusing independent dense dispatches does not help.** qkv_gate (Q4_K, 768 units) + beta_alpha
+  (Q8_0, 4 units) in one queue dispatch: correct (full40 279, golden sequence) but 29.7/30.8 tok/s
+  vs 30.0 baseline. Reason measured: qkv already fills the 20 SMs, so the 4 small units have nothing
+  to overlap with. The 2.4x per-dispatch speedup from launch_lat_test phase 3 came from *small*
+  matrices that underfill the GPU.
+- **Per-thread ILP does not transfer.** q4k_mv_ilp (two superblocks in flight) is bit-identical and
+  +4.0% in the bench, 0.7% in the tape (139.6 -> 138.6 ms over 3,520 dispatches).
+
+And one instrument correction: the standalone bench was re-reading a 14 MB matrix that fits in L2.
+A cold-streaming mode (16 distinct matrices, 226 MB) shows q4k_mv at 141.8 GB/s vs 147.1 hot - so L2
+was NOT the explanation either. The kernel gets ~37-38% of roofline in isolation at both 12288 and
+2048 rows, but only ~26% inside decode.
+
+That leaves inter-dispatch drain (the ~28%) plus a small-kernel efficiency gap as the honest target,
+and it needs a profiler to attribute. `ncu` exists at /usr/bin/ncu but reports "No kernels were
+profiled" for this Vulkan app even with --target-processes all and no kernel filter - so counters are
+not available yet, and the next step is to make profiling work (or measure the drain directly by
+putting N identical kernels in one command buffer with and without the runtime's per-dispatch
+barrier).
