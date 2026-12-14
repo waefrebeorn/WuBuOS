@@ -605,3 +605,40 @@ activation resident in shared memory so it is read once per layer.
 That is a bounded, testable increment with a proven harness pattern already in the tree
 (`tests/gq8_mv_test.cpp` for a new GEMV variant): correctness first against the existing
 per-matrix kernels, then one timing comparison at M=1 to show the per-boundary saving.
+
+## MEASURED: per-dispatch cost is 0.91 us, NOT 6.08 us - the per-boundary model is REFUTED
+
+Built `tests/launch_lat_test.cpp` (new, in CMake) to measure the thing everything else was
+derived from: dispatch a near-empty kernel N times in **one tape** so submission is constant
+and the slope is the marginal cost per dispatch.
+
+         N    total_ms     us/disp    slope_us
+         1       0.040      40.121       0.000
+         4       0.017       4.126      -7.872
+        16       0.026       1.652       0.827
+        64       0.070       1.094       0.908
+       256       0.246       0.963       0.919
+      1024       0.933       0.911       0.893
+
+**Marginal cost per dispatch: 0.89-0.92 us.** (The N=1 and N=4 rows are noise - 40 us and
+-7.9 us are the fixed submit/fence cost dominating a single tape; the slope settles from
+N=16 up.) That measurement includes vk_rt's own per-dispatch descriptor marshalling, not
+just vkCmdDispatch.
+
+Consequences, all of which retract earlier entries in this file:
+
+- 1,638 dispatches x 0.91 us = **1.49 ms**, not 9.96 ms. **Launch overhead is ~5% of the
+  32.89 ms wall, not 30%.**
+- The "6.08 us per boundary" figure was derived as (wall - taped sum)/dispatches and assumed
+  every microsecond not in a kernel was launch. That assumption is now measured false; the
+  derived number and everything built on it is **withdrawn**.
+- The per-layer fusion plan loses most of its motive: it would recover ~1.5 ms of 32.89 (4.6%),
+  not 30%. Not a 3x lever, and it should not be started on this basis.
+- `mk_gdn`'s neutrality is no longer explained by "it removed 1.8% of the overhead" - it is
+  now simply consistent with launch cost being a small term in the first place.
+
+So 8.5 ms/token of the wall is **still unaccounted for**, and it is neither kernel time
+(tape), nor launch (measured), nor traffic (GGUF geometry says 2.41 GB = 6.27 ms at roofline).
+The next instrument must bound kernel time independently of the tape - e.g. compare the tape
+sum against a run whose dispatches are removed, or timestamp with TOP_OF_PIPE both before and
+after each dispatch so inter-dispatch idle is attributed explicitly instead of being invisible.
