@@ -938,3 +938,26 @@ pipeline creation stayed (it is verified) and `full40` is green again at
 Note for the next leg: the failure mode here is a clean abort with a named pipeline,
 which is the good kind. The bad kind would be a silently mis-bound push that still
 produces plausible attention.
+
+## Unbound pipeline, second attempt: the name list is not the registry the graph uses
+
+Registered `fa_up` in `names[]` (line 244) and excluded it from the spec-less creation
+loop (line 247), rebuilt, and dispatched again. Same abort:
+
+    strata-vk: run_graph: dispatch of unbound pipeline: fa_up
+
+Both default and `Q4FA_UPSTREAM=1` runs still pass `full40` (decode never dispatches
+FA), and the creation message still prints - so the pipeline object exists in `pipe`
+and the graph still cannot find it. Conclusion: `run_graph` validates dispatches
+against a **separate** registry from the `pipe` map the runner populates (the name
+list feeds pipeline *compilation*, not the graph's bound-pipeline table).
+
+That is a vk_rt internal (`Context::run_graph` around vk_rt.cpp:3045, `record_graph`
+3087), and it is where the next leg starts - read how the graph records and binds
+pipelines by name, then register `fa_up` the same way `fa_cm2` is registered. Nothing
+about the ported shader, its spec constants, its bindings or the 33-field push is in
+question: all four have been read off the shader and two of them verified by the
+driver already.
+
+Gated dispatch reverted again so no broken path remains. `full40` green on both the
+default and `Q4FA_UPSTREAM=1` runs.
