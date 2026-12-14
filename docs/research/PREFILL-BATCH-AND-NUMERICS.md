@@ -961,3 +961,39 @@ driver already.
 
 Gated dispatch reverted again so no broken path remains. `full40` green on both the
 default and `Q4FA_UPSTREAM=1` runs.
+
+## fa_up NaN: the ne* fields are NOT the cause (fixed from ggml's own asserts, no change)
+
+Read the semantics off the pinned `ggml-vulkan.cpp` instead of guessing, from asserts
+the upstream code itself makes at :9370-9392:
+
+    GGML_ASSERT(neq0 == HSK);          -> ne0 = head size
+    GGML_ASSERT(neq1 == N);            -> ne1 = TOKEN count, not head count
+    GGML_ASSERT(nev1 == nek1);         -> K and V agree on dim1
+    qk_ratio = neq2 / nek2;            -> neq2 = q-heads, nek2 = KV-heads
+    workgroups_x = neq1; workgroups_y = neq2;
+
+so ggml's tensor order for this op is `[head_size, tokens, heads, batch]`. Corrected
+the push to `N=M, KV=fa_kv, ne1=M, ne2=NH, ne3=1, neq2=NH, n_kv_cache=fa_kv,
+nek2=NKV, nek3=1, nev2=NKV, nev3=1, nem1=M, nem2=1, nem3=1`.
+
+Result: **still NaN on all 64 tokens** (`relRMS=nan nonfinite=8192 argmax pf=0`,
+identical to before the fix). So the ne* block is not the cause, and neither is the
+field count, the descriptor count, the spec constants or the module registration - all
+five of those have been independently cleared.
+
+What that leaves, in order of suspicion now that the metadata is right:
+
+1. **strides** - `nb01..nb03` are the only push values still filled by analogy to
+   `fa_cm2` rather than read off ggml's own `nb[1]/4` assignment for a heads-major Q;
+2. **scale** - we pass 1/16.0f; `QSCALE` in this engine is 0.08838834764831845, i.e.
+   1/sqrt(128), not 1/16. A wrong scale cannot make NaN, but it is wrong, and it is
+   the kind of wrong that silently costs accuracy once NaN is fixed;
+3. **mask buffer shape** - `nem1=M` assumes the f16 mask is `[KV, M]`; the fa_cm2 mask
+   is built in 256-position blocks, and `n_kv_cache=fa_kv` must agree with that layout;
+4. **bindings 8-9 (BT/BI)** - passed as dummies with `BiasBins=0`; if the shader reads
+   `data_bias_idx` unconditionally the dummy is garbage. Cheap test: pass zeroed
+   dedicated buffers instead of aliases.
+
+Point 2 is a genuine defect I introduced, not a hypothesis: `1.0f/16.0f` is not this
+model's attention scale.
