@@ -958,3 +958,33 @@ So: the barrier is load-bearing and not the gap; DMA staging loses badly; a 75% 
 Remaining idea with evidence behind it: give each layer a resident hot set chosen up front (frequency table
 built from a short calibration run, or the model's own expert order) so the 8 experts a layer uses are usually
 already there - that converts staging from a per-token cost into a one-time load.
+
+## Controlled A/B (interleaved, performance governor) - and staging is now SOLVED
+
+The governor was `powersave` on this bench. Set to `performance` (cpufreq), then measured interleaved, 3 rounds,
+N=48, same call, alternating configurations:
+
+```
+        plain     hot (Q4HOTLOAD KEEP=64)
+r1      28.6      34.5
+r2      30.5      35.8
+r3      30.2      35.4
+median  30.2      35.4        +17%
+```
+
+So the honest gain is +17%, not the +25% I quoted when the baseline came from a different minute. Cross-run
+comparison is not valid on this machine; interleaved same-call comparison is.
+
+Then the decisive check on whether staging still matters, with the hot set in place:
+
+```
+        hot     hot + Q4SKIPSTAGE (wrong data, timing only)
+r1      35.7    36.6
+r2      35.9    34.9
+```
+
+No delta. **Expert staging is no longer a cost when the hot set is resident** - it went from +8.9 tok/s of headroom
+(before the preload) to zero. That closes the largest line item found this session.
+
+Remaining budget per token at 35.4 tok/s: ~28 ms, of which ~9-10 ms is kernel time and the rest is the gaps
+around ~56 submissions. That is the only thing left between here and the roofline.
