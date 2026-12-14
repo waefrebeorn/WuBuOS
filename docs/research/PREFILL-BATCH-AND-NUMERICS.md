@@ -221,3 +221,29 @@ C=1 sequential loop, comparing against a float64 host model of the recurrence.
 If the C=16 kernel tracks the host model to ~1e-6 then the reformulation is sound
 and the residual is f32 order-of-summation; if it does not, the chunk algebra has
 a real defect and tok106 is the witness.
+
+## Bisect part 7: the spikes follow the CONTENT, not the index
+
+Added `Q4PF_SEED` so the synthetic stream can be varied, then ran M=128 exact
+twice. Spike sets (>5e-03):
+
+    seed 0   : 15 16 20 21 22 23 24 25 26 27 28 29 ...   (110 tokens)
+    seed 401 : 37 38 40 41 54 59 60 61 62 63 64 65 ...   ( 74 tokens)
+
+The spike *locations move with the token stream*. There is no fixed-offset
+indexing defect (that would sit at the same indices in both runs). Both runs
+still begin spiking at the first token after chunk 0 (15 and 37 respectively), so
+the chunk boundary is where the divergence can start, and after that it is the
+magnitude of the carried delta state - content dependent - that decides how large
+it gets. That is consistent with the C=16 reformulation and with nothing else we
+have tested: every GEMM knob is inert, attention is f32 single-block at M<=256,
+and the expert pool and grouped MoE are ruled out.
+
+Also worth recording: 110 of 128 tokens exceed 5e-03 on seed 0 once the stream is
+taken mod 1000 (the original stream ran to 1309 and produced only 12). Prefill
+noise is therefore stream-dependent and was previously under-sampled by a lucky
+token pattern - one more reason the M=8 gate never saw any of this.
+
+Remaining unknown: whether tok106's 1.48e-01 (seed 0, original stream) is the tail
+of that distribution or a second, distinct defect. The gdn_step closure test
+(chunked vs C=1 vs float64 host model) answers it and is specced above.
