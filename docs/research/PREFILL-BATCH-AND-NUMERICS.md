@@ -705,3 +705,40 @@ measurement or against the dispatch facts. Port upstream's `flash_attn_cm2.comp`
 `flash_attn_base.glsl` + the spec-constant 17 (`GQA_TOK`) and push layout, behind
 `Q4FA_UPSTREAM=1`, and gate on {63,64,65,128,1024}. Stop theorising about which
 line in the half-copy is wrong.
+
+## Port contract for fa_upstream (fetched and pinned, not yet ported)
+
+`tools/fetch_fa_upstream.sh` (in the engine repo) pins ggml
+`c17655bcec2c6449a66f945aa88243a1e8cee0d3` - 2026-12-02, "add support for kv rows to
+Flash Attention (#33172)", the last commit touching `flash_attn_cm2.comp` as of
+2026-12-14 - and fetches the reference text into `shaders/q4/upstream/`
+(git-ignored; reproducible by SHA, not by "master"). Verified present:
+
+    flash_attn_cm2.comp        680 lines
+    flash_attn_base.glsl       346 lines
+    types.glsl                1130 lines
+    dequant_funcs_cm2.glsl    1508 lines
+    ggml-vulkan.cpp          18797 lines  (for the push layout)
+
+Against ours: fa_cm2 347, base 220, types 1478, dequant 734.
+
+**Spec constants:** upstream declares up to **`constant_id = 17`** (`GQA_TOK`);
+ours stop at **6**. So the port needs an 18-entry `vk::Constants`, not 7.
+
+**Push constants (from `ggml_vulkan.cpp:9936`, 31 fields):**
+
+    N, KV,
+    ne1, ne2, ne3, neq2, nek1, nek2, nek3, nev2, nev3, nem1, nem2, nem3,
+    q_stride, nbq2, nbq3,
+    k_stride, nbk2, nbk3,
+    v_stride, nbv2, nbv3,
+    scale, max_bias, logit_softcap,
+    mask_n_head_log2, m0, m1,
+    gqa_ratio, split_kv, split_k
+
+Order matters and differs from ours; our current dispatch interleaves the strides.
+This list is the thing to code against, and it is why the port is a real port.
+
+**Gate:** `Q4FA_UPSTREAM=1` selects the ported pipeline; it becomes default only when
+{63, 64, 65, 128, 1024} all read 6.7e-06 with FA enabled. `Q4FA_OFF=1` (780.6 tok/s)
+stays the correct default until then.
