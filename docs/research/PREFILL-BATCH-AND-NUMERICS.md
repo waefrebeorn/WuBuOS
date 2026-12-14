@@ -530,3 +530,29 @@ Remaining untested via env: clamping mode. The runner builds fa_cm2 with
 `fac.u(5, 0)` (Clamp=0, "aligned"), and the shader takes the `&= ~7` stride branch
 only when Clamp != Constant. Building with `fac.u(5, 1)` is a one-line change and is
 the last cheap discriminator between "aligned-variant numerics" and "gqa/mask path".
+
+## Fifth null: clamp mode is not it either. New suspect: GQA disables mask bounds
+
+Added `FA_CLAMP` (was hardcoded `fac.u(5, 0)`) and ran M=64 both ways:
+
+    clamp=0 : max 1.49e-01, 46 spikes, first 15,16,20,21,22,23
+    clamp=1 : max 1.49e-01, 46 spikes, first 15,16,20,21,22,23   <- identical
+
+So the aligned-stride branch, the stride promise, and the clamp variant are all
+exonerated. The env knob stays (defaults to 0) for future sweeps.
+
+Live suspect, found while there - both are `gqa_ratio > 1` special cases:
+
+    fa_cm2.comp:156  bool nem1_bounds_check = !(p.gqa_ratio > 1) && (p.nem1 % Br) != 0;
+    fa_cm2.comp:176  uint32_t m_height = p.gqa_ratio > 1 ? ~0 : p.nem1;
+
+For a GQA model - Qwen4-35B-A3B is 2:1 - **both the mask bounds check and the mask
+height are disabled**, on the assumption that N is always a multiple of Br. It is
+(T=64 here), so this is not obviously wrong, but it means every out-of-range mask
+read is unchecked garbage rather than zero, and the rows it would hit are precisely
+the tail rows of each 16-row subgroup. Worth testing before anything else: build
+with `m_height = p.nem1` unconditionally and see whether the tok15 cliff moves.
+
+Running tally of FA suspects killed by measurement, so none is retried: KV tile
+(FA_BC), mask stride units, stride index-1 pattern vs upstream, store row-block
+term, clamp mode. All five dead.
