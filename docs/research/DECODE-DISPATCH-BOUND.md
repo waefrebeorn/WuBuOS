@@ -378,3 +378,38 @@ Everything needed to write that instrument is now named: the sites, the env flag
 expected magnitudes (recording ~9.96 ms/token if the hypothesis holds, ~0 if not), and the
 decision rule (recording-bound -> parallelise with secondary command buffers; not ->
 re-open the dependency-chain question).
+
+## RETRACTION: decode recording is already amortised - persistent command buffers exist (leg163)
+
+`src/vk_rt.h:290`:
+
+    Recorded record_graph(const std::vector<Dispatch>& ds, size_t count = -1,
+                          bool persistent = false);   // leg163: persistent CBs replay via submit+wait_keep
+
+and `src/q4_runner.cpp:600` calls `ctx.wait_keep(graph_rec);` - decode already records into
+a **persistent** command buffer and replays it via submit + wait_keep. So the 1,638
+dispatches are **not** re-recorded per token, and the "host-side recording is the 9.96 ms"
+hypothesis is **retracted**. Vulkan's secondary-command-buffer advice is already moot for
+this path: the capability it recommends was built here in leg163 and is in use.
+
+What that leaves, and it fits every number:
+
+- The tape measures **per-dispatch durations**, which by construction exclude the **idle
+  gaps between dispatches**. So the 9.96 ms/token gap is GPU *idle*, not CPU and not kernel
+  work.
+- 9.96 ms / 1,638 = 6.08 µs per dispatch of drain. That is the same 6-8 µs latency class
+  as the previously recorded per-barrier drain (0.5 µs instruction cost + pipeline drain
+  measured earlier at 9-16 µs in-stream vs 7 µs isolated for q8_0).
+- With a persistent CB there is exactly one submit per token, so submission is not it
+  either.
+
+Therefore the remaining lever is the one the first framing named and the middle framing
+lost: **fewer dispatches and lighter synchronisation between them** - because the cost is
+per-boundary, and there are 1,638 boundaries. `mk_gdn` removed 30 of them (1.8%) and was
+correctly neutral.
+
+The measurement that would confirm it needs no CPU timer at all: count
+`vkCmdPipelineBarrier` calls per token, and separately test a tape that drops redundant
+barriers where consecutive dispatches already have an execution dependency (the earlier
+`STRATA_VK_NOBAR` probe broke correctness because it dropped *all* of them, not the
+provably-redundant ones).
