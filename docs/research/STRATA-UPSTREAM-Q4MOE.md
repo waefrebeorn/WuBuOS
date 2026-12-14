@@ -1,0 +1,71 @@
+# The real Strata upstream already has the per-layer persistent MoE that our decode is missing
+
+## Provenance, corrected
+
+Our engine's remote is `origin = joshuaswarren/Strata`, which is a **fork** of
+**https://github.com/Niko1221/Strata** (MIT, 63,117 stars, C++, HEAD `53f58154`). The real
+upstream is Niko1221, not the fork.
+
+Checked the histories: **there is no merge-base.** Upstream has 11,439 commits we do not
+have, we have 259 upstream does not, and they share no common ancestor. So this is not a
+branch we can merge - it is a codebase we read and port from, exactly as we did with
+`flash_attn_cm2.comp` from llama.cpp. The HF packs are theirs:
+`strata-engine/Qwen4-35B-A3B-Strata` (993 likes, 1.77 M downloads/month).
+
+Upstream has **no Vulkan backend at all** (backends: CUDA `.cu`, HIP, Metal, SYCL, spark).
+`engine/vulkan` and `vk_rt` are ours; what upstream gives us is the reference semantics and a
+test suite (`engine/tests/q4lite/`, `engine/tests/qwen4/`, `engine/tests/gdn/`).
+
+## What their decode actually does (`engine/src/q4lite/q4_moe.cu`, 2,434 lines)
+
+    :1   "One warp computes a row of a weight matrix: lane l owns the 8 weights 8l .. 8l+7 of
+          every 256-weight superblock ... accumulates s = fma chain over its 8 products,
+          acc = fma(eff, s, acc) over the superblocks"
+    :319 k_gemv(const uint8_t* sec4, const ExpertDesc* desc, int layer_base,
+                const int* idx, int top_k, int rows, int K, int I, ...)
+    :373 "A persistent grid takes work units from a queue (RB rows per warp, one unit =
+          nwarps * RB rows): the gate/up rows of all experts first, then the down rows. A
+          down unit of expert p waits until all ... " (counters), "The last block to leave
+          resets the queue and the counters."
+    :352 k_act(...)  "pair p: a = swiglu(gu[p]) / S_xd[e] -> FWHT-128 -> Q8_1"
+
+So, measured against what we spent this session deriving:
+
+1. **One launch per layer over all selected experts.** `k_gemv` takes `ExpertDesc* desc`,
+   `idx` and `top_k` - the experts are *data*, not dispatches. Our engine does one dispatch
+   per (expert, matrix) and pays for it 366 times a token.
+2. **A persistent grid with a work queue**, not a megakernel with grid barriers. That is the
+   distinction that explains why our `mk_gdn` megakernel was bit-exact and *not faster*: it
+   synchronised phases with a grid barrier, while a queue lets independent units overlap.
+   This is the 2.4x we measured ourselves (`launch_lat_test` phase 3: 50 us for one
+   `q8_0_mv` dispatch, 20.8 us each for 8 overlapping) - upstream gets it by construction.
+3. **Dependency between gate/up and down is handled by per-expert counters**, not a global
+   barrier - so the down rows of expert 3 start while expert 5's gate rows still run.
+4. **Activations are quantised to Q8_1 after a fused swiglu+FWHT-128**, halving activation
+   traffic and folding the rotation into the same kernel.
+
+Estimated effect on us: 1,638 dispatches/token -> ~40 (one per layer). Even at the *single*
+dispatch rate we already measured on this GPU (50 us), 40 x 50 us = 2.0 ms of MoE work
+against the 5.89 ms we currently spend, before any overlap.
+
+## Their published pack numbers (useful as targets, not as proof for our hardware)
+
+| pack | download | avg bits/weight | same next word as BF16 | changes a 90%-confident word |
+|---|---|---|---|---|
+| Compact | 11.49 GB | 2.13 | 89.288% | 3.69% |
+| Balanced | 22.64 GB | 4.85 | 96.788% | 0.13% |
+| Ultra | 28.08 GB | 6.21 | 97.622% | 0.04% |
+
+Also: 10,240 experts (256 per layer x 40), a **0.16 GiB "guide"** that predicts which experts
+are needed next so they can be prefetched from RAM/drive, an optional **MTP draft file
+(0.38 GB)** for speculative decode, and "starts on 6 GB VRAM". Our IQ2_XXS GGUF is 11.87 GB,
+so their **Compact pack is the same size class as what we already run** - their 89.3%
+next-word agreement is the quality benchmark for a 2.13 bpw build.
+
+## Next concrete step
+
+Port `k_gemv` + the work-queue scheduler to GLSL as `q4_moe_q.comp`: one dispatch per layer,
+grid over a queue of row-units, `ExpertDesc` array in an SSBO, per-expert counters for the
+gate/up -> down dependency. Gate it against our existing per-matrix kernels on one real layer
+(bit-exact within the existing tolerance), then time it. That replaces 366 dispatches with 1
+per layer and is the same 2.4x mechanism we already measured, not a new hypothesis.
