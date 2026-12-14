@@ -941,3 +941,20 @@ kernel whose arithmetic is trivial. The block is
 176 B: d/dmin (4) + scales (12) + qh (32) + qs (128). A lane should own a uint4 of qs (16 B), giving fully
 coalesced 128 B per block per warp-row. That is the fix to write, and it applies to q4k_mv (92 us/dispatch,
 18x off roofline) and q8_0_mv for the same reason.
+
+## Staging is a quarter of the token; the two obvious fixes both fail
+
+```
+default                     28.1-29.1 tok/s
+Q4SKIPSTAGE=1 (wrong data)  37.0 tok/s      <- staging costs ~8.3 ms of 33 ms
+Q4NOBAR=1                   23.9 tok/s, full40 -> 5174 (WRONG)  <- barrier is needed, and removing it is slower
+Q4STAGE_DMA=1               17.6 tok/s      <- DMA staging is much worse than BAR memcpy here
+Q4RUN_POOL_MIB=3584         30.2 tok/s      <- best measured; 2048: 28.8, 5120: 28.1
+```
+
+So: the barrier is load-bearing and not the gap; DMA staging loses badly; a 75% bigger pool recovers only
+~1.4 ms of the 8.3 ms. The staging cost is first-touch of cold experts (21% of accesses), not eviction churn.
+
+Remaining idea with evidence behind it: give each layer a resident hot set chosen up front (frequency table
+built from a short calibration run, or the model's own expert order) so the 8 experts a layer uses are usually
+already there - that converts staging from a per-token cost into a one-time load.
