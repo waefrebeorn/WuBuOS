@@ -531,3 +531,35 @@ trunk and therefore could not show a win. Applied per layer, the arithmetic is
 Sanity check against the bar: 6.27 ms of unavoidable traffic + 30 launches x 6 µs = 0.2 ms
 => ~6.5 ms = **154 tok/s of headroom**. The 104.7 bar needs 9.55 ms, so a per-layer
 persistent kernel at even 65% roofline clears it.
+
+## Research: the mechanism for "many matrices, one dispatch" is descriptor indexing (core since Vulkan 1.2)
+
+Fetched 2026-12-14, Khronos + LunarG:
+
+- **`VK_EXT_descriptor_indexing` is core in Vulkan 1.2**, and its headline feature is
+  exactly what the efficiency table needs: *"treat descriptor memory as one massive array,
+  and we can freely access any resource we want at any time, by indexing"* - bindless. An
+  array of storage-buffer descriptors, indexed in the shader, removes the per-matrix
+  rebinding that currently forces one dispatch per matrix.
+- **`NonUniformResourceIndex`** is the required annotation when different invocations pick
+  different buffers: without it the driver may assume a whole wave reads the same index.
+  For our case each workgroup handles one matrix, so the index is uniform *per workgroup*
+  and non-uniform *across* the dispatch - exactly the declared use.
+- The LunarG bindless tutorial confirms the shape of the win and its limit: one dispatch
+  covering N resources without CPU-side rebinding, and - importantly - *"the bottleneck is
+  almost always memory bandwidth... dispatching with 8 active targets rather than 60 reduces
+  the bandwidth"*. That is our KUSE=8 expert selection: the bandwidth is already minimised,
+  so the gain here is purely launch/occupancy, which is what our 6 µs-per-boundary
+  measurement says we are paying.
+- **Partial-binding + variable descriptor count** (`VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT`,
+  `VARIABLE_DESCRIPTOR_COUNT_BIT`) let the array be runtime-sized, so the 2,001-slot expert
+  pool can be one binding rather than a rebind per expert.
+
+So the per-layer kernel from the previous entry has a concrete Vulkan implementation path
+that needs **no** extension beyond our 1.3 device and no persistent-kernel gymnastics:
+
+    per layer: 1 dispatch, grid = sum of the layer's matrices, each WG reads its weight
+    buffer via a bindless index + its activation from shared memory, one epilogue
+
+That converts 1,638 launches into ~30 and leaves the bytes untouched - which is precisely
+the gap identified between 27% and 66% of roofline.
