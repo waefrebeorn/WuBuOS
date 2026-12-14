@@ -871,3 +871,42 @@ grid (grid.x over Br blocks, grid.y over heads).
 That last point is the reconciliation of the earlier #18938 retraction: with
 GQA_TOK=1 upstream takes the `qrow = i * Br` path, the same row model our dispatch
 already uses, so the port does not change our grid.
+
+## Authoritative push order, read off the GLSL (33 fields, not 31)
+
+`flash_attn_base.glsl:47-78` is the push block the shader actually reads. The C++
+struct earlier gave 31 names; the GLSL declares **33**, and the GLSL is what binds:
+
+    N, KV,
+    ne1, ne2, ne3,
+    neq2, n_kv_cache, nek2, nek3, nev2, nev3,
+    nem1, nem2, nem3,
+    nb01, nb02, nb03,
+    nb11, nb12, nb13,
+    nb21, nb22, nb23,
+    scale(f), max_bias(f), logit_softcap(f),
+    mask_n_head_log2, m0(f), m1(f),
+    gqa_ratio, split_kv, k_num
+
+Two differences from the C++ struct worth flagging so nobody "fixes" the GLSL to
+match the host: the GLSL calls the K-cache head count **`n_kv_cache`** where C++ says
+`nek1`, and the last field is **`k_num`** where C++ says `split_k`. Both are the same
+quantities; the GLSL file is the binding truth.
+
+Our current dispatch passes 30 values in an order interleaved with strides
+(`(M), (fa_kv), (NH),(M),(1), ... (NH*HD),(HD*4),(0), ...`), so the wiring is not a
+reordering of our existing argument list - it is a new argument list written against
+this block. That, plus the 18 spec constants (eleven new, two with wrong-for-us
+defaults), is the whole remaining host task:
+
+    Constants u(0..17): 128, 64, Bc, HD, HD, 0, 16, 1, subgroup(32), 0,
+                        0, 0, /*FaTypeK*/0, /*FaTypeV*/0, /*blkBytesK*/4,
+                        /*blkBytesV*/4, 0, /*GQA_TOK*/1
+    push 33 fields in the GLSL order above
+    bind buffers in the shader's binding order (Q, K, V, mask, S, O/OV4, MO, KI)
+    gate Q4FA_UPSTREAM=1 on {63,64,65,128,1024} at 6.7e-06 before default
+
+Note the binding count: the upstream base declares **8** buffer bindings (V and OV4
+alias binding 5, MO is 6, KI is 7), where our current call passes 6. The runner's
+`names[]`/arg count must match or the pipeline fails to create - which is a loud
+failure, not a silent one, so at least that class is self-revealing.
