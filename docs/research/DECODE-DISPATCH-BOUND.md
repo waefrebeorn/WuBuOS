@@ -757,3 +757,19 @@ Reverted cleanly (`vk_rt.cpp` restored from the pre-change copy, the `Dispatch::
 annotation and field removed as dead code). Tree is back to 279 / `last=653` / 30.0 tok/s.
 The only survivor is `tests/launch_lat_test.cpp` + its CMake target, which is the instrument
 that produced the 0.91 us and 2.4x numbers.
+
+## The 220/653 two-cycle is the prompt, not a decode defect (Q4FULL_START)
+
+The decode-sequence gate surfaced `279 1245 314 279 198 256 220 16 15 20 735 220 256 653
+220 653 220 653 ...`. Rather than call that a bug, seeded the decode from different single
+tokens (`Q4FULL_START`, added to `tests/q4_runner_test.cpp`):
+
+    start=310   ... 220 653 220 653 220 653 (a 2-cycle from token 14)
+    start=9906  313 198 220 3193 6948 25 220 16 13 17 1763 26 198 (a 13-token cycle)
+    start=464   313 198 220 1120 313 7846 333 494 359 2840 6750 198 464 313 958 2766 ...
+    start=13    220 353 2688 524 2617 413 411 369 279 1245 1925 310 2466 411 11 694 ...
+
+Different seeds give different sequences, and 464/13 produce long non-repeating text. Greedy
+decoding from a single arbitrary token is a degenerate prompt - the cycle is what the model
+does with it, not a state bug. Recorded so nobody "fixes" it later: the gate compares against
+a golden sequence for regression, it does not judge plausibility.
