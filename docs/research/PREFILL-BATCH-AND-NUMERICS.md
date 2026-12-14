@@ -280,3 +280,43 @@ stride, and attention's online-softmax running max across the sequence.
 Next measurement that separates them (cheap, no code): M=32 and M=48 against
 M=33/M=49 - if the error steps at multiples of the KV stride rather than smoothly
 in M, it is the KV path; if it grows smoothly, it is accumulation.
+
+---
+
+# FOUND AND CONFIRMED: prefill flash attention is broken for M % 64 == 0
+
+The boundary is purely modular, not a size threshold:
+
+| M  | 63 | **64** | 65 | 128 | 256 | 32 | 33 | 48 | 49 | 16 | 17 |
+|----|----|----|----|-----|-----|----|----|----|----|----|----|
+| max relRMS | 6.7e-06 | **1.49e-01** | 6.7e-06 | 1.5e-01 | 1.5e-01 | 6.7e-06 | 6.7e-06 | 6.7e-06 | 6.7e-06 | 5.7e-06 | 5.7e-06 |
+
+63 clean, 64 broken, 65 clean. The gate is one line, `q4_runner.cpp:1823`:
+
+```cpp
+const bool fa_ok = !std::getenv("Q4FA_OFF") && (M % 64u) == 0 && (fa_kv % 32u) == 0;
+```
+
+`fa_ok` selects the flash-attention path. Every broken M in this whole file is a
+multiple of 64; every clean M is not. **Confirmed by isolation:**
+
+    M=64  FA on  : max relRMS 1.49e-01, 46 spiky tokens
+    M=64  FA off : max relRMS 6.68e-06, 0 spiky tokens
+
+So the prefill flash-attention kernel corrupts the residual stream; the per-token
+attention fallback is exact. This also explains why `PF_GEMV`, `Q4CM2GU_OFF`,
+`Q4CM2IQ` were all inert (they gate GEMMs, this is attention), and why the M=8
+gate never caught it (8 % 64 != 0 -> FA never engaged), and why the M=17/32/49
+runs were spotless (never engaged).
+
+Consequences for the numbers in this file:
+- 890/892 tok/s at M=1024 was measured **on the broken path** (1024 % 64 == 0).
+- With `Q4FA_OFF=1`, i.e. numerically correct: **780.6 tok/s** at M=1024, same
+  final argmax (last=1198). The 775 tok/s bar is cleared *correctly*, by 0.7%.
+- The fast number is not a lie about speed, it is a lie about correctness: FA is
+  worth ~14% of prefill speed and currently cannot be trusted.
+
+Next: fix the FA kernel for the M % 64 == 0 shape (the tiling/masking path it
+takes only on that alignment), then re-run this table with FA on and require
+6.7e-06 across {63,64,65,128,1024}. Until then `Q4FA_OFF=1` is the correct
+configuration and 780.6 tok/s is the honest prefill figure.
