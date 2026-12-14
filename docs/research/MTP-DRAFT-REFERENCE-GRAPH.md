@@ -68,3 +68,32 @@ trunk, the input chain is verified per-stream, and a dead MoE would leave the re
 
 Next: instrument the draft layer's MoE (expert count, pool hits/misses, and whether `il = n_layer` indexes
 the arena/pool tables legally), not re-derive the attention.
+
+## ORACLE VERDICT: the input chain is right, the block's head geometry is wrong (measured)
+
+`Q4MTP_DUMP=/tmp/vk.D.f32` writes our eh_proj output (the draft block's input, D). Feeding that exact file
+to the C lineage tool (`q4_layer_run`, the code path that measured 67% acceptance):
+
+```
+input: /tmp/vk.D.f32 n=8192 wide=1 rms=0.536247 max=9.125538 first=-0.805882
+layer 40: FULL ATTENTION  hd=256 n_head=16 n_kv=2 rope_dim=64
+MTP head: argmax=279 logit=15.303466
+MTP top5: 279(15.303) 6684(12.273) 7642(12.112) 220(12.027) 381(11.831)
+```
+
+Two conclusions, both from a real run:
+
+1. **The Vulkan input chain is correct.** The C tool consumed our dump byte-for-byte (same rms, same max,
+   same first element) and produced 279 - the trunk's own next token - at rank 1. Stages 1-3 are validated
+   against an independent implementation, not just self-consistent.
+2. **The Vulkan draft block returns 6684, which is the C reference's RANK 2** (12.273 vs 15.303). Off by
+   ~3 logits, not garbage. That is the signature of a near-correct block with one geometry error.
+
+And the oracle states the geometry outright: **`hd=256 n_head=16 n_kv=2 rope_dim=64`** for layer 40, versus
+the trunk's 32 heads / 16 KV heads / hd=128. Both configurations flatten to the same attn_q width
+(16*256*2 == 32*128*2 == 8192) and the same attn_k width only if you know which is which (2*256 = 512,
+whereas the trunk config would need 16*128 = 2048) - so shape inspection alone could not catch it, and
+running the block through the trunk's head count does.
+
+Next: parameterise the attention geometry per layer (draft block: n_head=16, n_kv=2, hd=256, rope_dim=64)
+and re-gate on rank. The oracle top5 gives the exact target: 279 rank 1, 6684 rank 2, 7642 rank 3.
