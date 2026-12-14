@@ -723,3 +723,37 @@ matrices of one layer into a single dispatch does not primarily save launch cost
 it lets ~55 memory latencies overlap instead of serialising, which is the whole 22.9 ms ->
 near-6.27 ms opportunity. Same kernel design as before (one dispatch per layer over a
 descriptor array of weight buffers), better reason.
+
+## NEGATIVE RESULT: per-dispatch barriers cannot be skipped safely at buffer granularity
+
+Followed the phase-3 finding (8 independent dispatches overlap, 2.4x) to its cause:
+`vk_rt.cpp:3152` emits a full `COMPUTE -> COMPUTE` memory barrier before **every** dispatch
+when `Dispatch::barrier` is true, which is the default (`vk_rt.h:113`). So decode's 1,638
+dispatches form a strict chain even where the data does not require it.
+
+Built `VK_RT_SMARTBAR` (opt-in, default off) to emit the barrier only on a real hazard, and
+measured three designs:
+
+| design | barrier skipped | decode | correct? |
+|---|---|---|---|
+| buffer identity, no access info | 5,140 / 48,985 (10.5%) | 30.8 tok/s (no change) | yes (279) |
+| + exact reads/writes per dispatch | 21,474 / 49,029 (43.8%) | 24.5 tok/s | **no** (`last=220`, want 653) |
+| + fix epoch-start record for unannotated dispatches | 12,476 / 48,985 (25.5%) | 27.3 tok/s | **no** (`last=198`) |
+
+So: the barrier is not the lever (10.5% skippable provably, and that moved nothing), and
+attempting to skip more at buffer granularity **produces wrong decode output** - the hazard
+model misses a real edge (an atomically-updated or multi-region write), and the `full40`
+gate alone does not catch it (`token 310 -> 279` passed while the 31-token decode diverged to
+220/198). Two lessons, both worth keeping:
+
+1. **Buffer identity is the wrong granularity for hazard tracking here** - these kernels
+   share activation buffers by design, so the provably-safe subset is small, and enlarging it
+   by declaration is where correctness went.
+2. **`full40` is a one-token gate: it validates prefill, not a 31-token decode sequence.**
+   A decode-sequence gate (compare the full token list, not the first argmax) is required
+   before any barrier/scheduling change can be trusted.
+
+Reverted cleanly (`vk_rt.cpp` restored from the pre-change copy, the `Dispatch::writes`
+annotation and field removed as dead code). Tree is back to 279 / `last=653` / 30.0 tok/s.
+The only survivor is `tests/launch_lat_test.cpp` + its CMake target, which is the instrument
+that produced the 0.91 us and 2.4x numbers.
