@@ -466,3 +466,36 @@ Our `fa_cm2.comp` does reference `p.gqa_ratio` (156, 176, 336) but keeps a singl
 `sliceTensorLayoutNV(..., i*Br, Br, ...)` instead of upstream's per-row helpers.
 Whether that is equivalent is now THE question, and it needs a real line-by-line
 diff of 347 vs 680 lines - not an eyeball at the end of a context window.
+
+## FA defect #1 with a mechanism: the GQA store has no row-block term
+
+`fa_cm2.comp:71-78`
+
+```glsl
+D_TYPE perElemOpGqaStore(const in uint32_t r, const in uint32_t c, const in D_TYPE elem,
+                         const in uint32_t o_offset, const in uint32_t iq2, const in uint32_t N)
+{
+    if (r < N && c < HSV) {
+        uint32_t offset = (iq2 + r) * HSV + c;   // <-- no i*Br
+        data_o[o_offset + offset] = D_TYPE(elem);
+    }
+    return elem;
+}
+```
+
+The GQA branch (`p.gqa_ratio > 1`, and Qwen4-35B-A3B is GQA 2:1: NVH=32, NKH=16)
+stores tile row `r` at `(iq2 + r)` with **no row-block offset**, while the
+non-GQA branch three lines below does it correctly through
+`sliceTensorLayoutNV(tensorLayoutD, i * Br, Br, iq2, N, 0, HSV_pad)` (line 345).
+
+Consequence: FA cannot be correct for any `M > Br` (Br=64), i.e. every M >= 128 is
+wrong no matter what - consistent with M=128 (1.5e-01) and M=256 (1.5e-01) both
+being bad. At M=64 there is exactly one block (i=0), so this particular defect is
+benign there, which means the tok15 cliff at M=64 is a **second, separate** defect
+that still lives in the 333 lines we are missing relative to upstream (347 vs 680).
+
+Status: two bugs on the FA prompt-path, one with a proven mechanism (fix is
+mechanical: add `i * Br` to the row term, or route GQA through the same
+sliceTensorLayout path), one still unidentified inside the missing half of the
+shader. Fix #1 first and re-run the {63,64,65,128,1024} table - if 128 and 256 go
+clean while 64 still spikes at 15, that cleanly separates them.
