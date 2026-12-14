@@ -932,7 +932,12 @@ Both seq-clean and full40 -> 279. The packed 16-rows-per-workgroup variant (leg1
 
 What the kernel actually does wrong (read from the source): `q5k_logits.comp` extracts Q5_K bytes one at a time
 (`byte_at(idx)` = load word, shift, mask), so each 4-byte word is loaded once per byte it contains - 4x read
-amplification - and lane strides over bytes instead of 16-byte chunks, so loads are uncoalesced. The block is
+amplification - and lane strides over bytes instead of 16-byte chunks - CORRECTION: the loads are in fact coalesced at
+the cache-line level (lanes 0-3 hit the same word, so the warp touches 32 contiguous bytes), so this is NOT
+4x DRAM traffic. What it costs is 4x the load instructions and a shift+mask per byte: the warp issues a
+32-bit load per lane that yields 8 bits of useful data, and the LSU/ALU work is ~4x what a uint4 load needs.
+Latency-bound on instruction issue, not bandwidth-bound - which is consistent with 6x off roofline on a
+kernel whose arithmetic is trivial. The block is
 176 B: d/dmin (4) + scales (12) + qh (32) + qs (128). A lane should own a uint4 of qs (16 B), giving fully
 coalesced 128 B per block per warp-row. That is the fix to write, and it applies to q4k_mv (92 us/dispatch,
 18x off roofline) and q8_0_mv for the same reason.
