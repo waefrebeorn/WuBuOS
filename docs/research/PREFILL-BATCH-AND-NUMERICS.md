@@ -414,3 +414,31 @@ spikes for stride=1. So 1 element is the correct unit, the `&= ~7` on a stride o
 is not what breaks rows, and that hypothesis is dead. Reverted, rebuilt, tree
 clean. The FA defect remains localized to the per-subgroup row handling in the
 16-row dimension (confirmed independently by FA_BC=32 having zero effect).
+
+## Upstream match: llama.cpp #11268 -> fixed by #11281 ("non-contiguous inputs")
+
+Searched the exact symptom and found the upstream original of this bug class:
+
+- **Issue #11268** "Vulkan: Enabling Coopmat2 Flash Attention leads to incoherent
+  output" - opened by 0cc4m on an **RTX 3090, NV_coopmat2** (same vendor path and
+  same coopmat2 shader family we ported). Symptom: enabling FA makes output
+  incoherent; disabling it is fine. That is our result exactly: FA on 1.49e-01,
+  FA off 6.68e-06.
+- **Closed by PR #11281**, jeffbolznv, "vulkan: fix coopmat2 flash attention for
+  **non-contiguous inputs**".
+
+Suspicion with a concrete fingerprint: our `fa_cm2.comp` sets only ONE tensor
+stride per matrix -
+
+    tensorLayoutQ = setTensorLayoutStrideNV(tensorLayoutQ, q_stride, 1);
+    tensorLayoutK = setTensorLayoutStrideNV(tensorLayoutK, k_stride, 1);
+    tensorLayoutV = setTensorLayoutStrideNV(tensorLayoutV, v_stride, 1);
+
+i.e. stride index 1 only, which is the pre-#11281 pattern; the fix is about the
+other dimensions' strides. If our port is from a revision before that fix (or the
+port kept only the dim-1 stride), non-contiguous Q/K/V/mask produce wrong rows -
+which is what we measure, and why the error is confined to rows past the first
+subgroup rather than being uniform.
+
+Next concrete check: diff our `fa_cm2.comp` against llama.cpp's
+`flash_attn_cm2.comp` at a revision AFTER #11281 and port the stride handling.
