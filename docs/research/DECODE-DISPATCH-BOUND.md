@@ -144,3 +144,44 @@ megakernel direction the papers above describe.
 Prefill is unaffected: it is 758–766 tok/s against a 775 bar with 512-token prompts,
 within thermal noise, and its dispatches are large enough that the fixed cost is
 amortised.
+
+## Online research: the peer backend's own ledger says this is the right lever
+
+Fetched 2026-12-14, all from ggml-org/llama.cpp.
+
+**#33270 "MoE decode on RDNA4 is GPU-busy but uses only ~25% of memory bandwidth"** -
+the most directly relevant issue found in this whole effort, because it reports the exact
+signature we measured (GPU busy, bandwidth idle, latency/occupancy bound):
+
+- `GGML_OP_MUL_MAT_ID` runs as **one small dispatch per (token, expert, matrix)** - roughly
+  576 kernels of ~1.4 MB each per token - "latency/occupancy bound rather than bandwidth
+  bound". Our ledger: **1691 dispatches/token**, same disease.
+- **`GGML_VK_DISABLE_FUSION=1` costs −17.6%** of decode (200.9 -> 165.6 tok/s, tg128) and
+  takes dispatches/token from **821 -> 1,829**. So fusion is worth ~2.2x fewer dispatches
+  and ~1.2x speed *in their tree*. Direction confirmed, magnitude hardware-specific.
+- Their recommendation: **fuse one layer's experts into a single dispatch**, keep the
+  activation vector in LDS, loop over the active experts inside the kernel, and fold the
+  weighted-sum epilogue (`add_id.comp`) into it.
+
+**#25356** - throughput cliff at n_tokens=9 caused by fixed 8-token thresholds in MMV
+dispatch (+56% at B=9 once raised). Not our case (we are B=1), recorded as the sibling
+defect class: *fixed batch thresholds in the dispatch policy*, the same species as our
+`Q4DEC_N`/`q4k_mv8` experiments that came back flat.
+
+**#27734** - 78% decode cliff at 131072 context, fixed by
+`GGML_VK_SUBALLOCATION_BLOCK_SIZE=4 GiB`. Mechanism: "30+ separate ~1 GiB sub-buffers,
+each step incurs per-buffer descriptor binding / submission overhead". Our loader prints
+a stream of `alloc_device ... -> heap 0` lines and h0 sits at 6.05 GB - worth checking how
+many distinct buffers we bind per token, because that cost is per-**token**, not per-byte.
+
+So the two research-backed levers for our 3x decode gap, in order of expected value:
+
+1. **expert-fusion into one dispatch per layer** (#33270's recommendation). Our megakernel
+   attempt (`mk_gdn`) fused the *GDN trunk* and was bit-exact but neutral - which fits:
+   the trunk is 30 dispatches, while the experts are the ~1500. Fusing the wrong thing
+   cost a session; fusing the experts is where their 821/token number comes from.
+2. **buffer/suballocation count per token** (#27734). Cheap to measure from the existing
+   alloc log before changing anything.
+
+Both are dispatch-count attacks, consistent with the corrected framing (dispatch /
+dependency-chain bound, not bandwidth).
