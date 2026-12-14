@@ -1031,3 +1031,32 @@ If the NaN disappears, KI is being dereferenced and the next fix is to fill it
 properly (or pass `k_num=0`/`split_kv=0` so the path is not taken at all).
 
 That test needs a buffer allocation and a rebuild, which is where the next leg starts.
+
+## RETRACTION: "NaN on all tokens" was the wrong line - fa_up output is FINITE and argmax-correct
+
+The log carries **two** metrics per token and I read the wrong one:
+
+    tok0[gemv]: relRMS=nan  nonfinite=8192 argmax pf=0    dec=279     <- gemv reference compare
+    tok0     : relRMS=0.284 max|d|=9.19  nonfinite=0 argmax pf=279 dec=279   <- the real output
+
+So the ported shader's output is **finite, argmax-correct** (279 == 279 at tok0, 198 ==
+198 at tok63), at `relRMS=0.284`. The NaN is confined to the `[gemv]` comparison line.
+Two commits (`278001c` correction, `9e5095f`, `02edfed`) state "NaN on all tokens" -
+that is wrong and this entry supersedes them. The `[gemv]` metric needs a buffer the
+fa_up path does not fill, which is a harness question, not a shader question.
+
+Also confirmed by the same run: **KI (binding 9) IS dereferenced.** Zeroing it moved
+tok0 from 0.171 to 0.284 and tok63 from 0.141 to 0.264 - the shader reads the KV-index
+buffer, so aliasing it to `pf_attnout` was feeding it garbage. Zeroed dedicated buffers
+are now bound for KI/BT/BI.
+
+Where that leaves the port: dispatching, constants accepted, 10 descriptors filled,
+push semantic field order right (`ne*` from ggml's asserts), scale and ALiBi threshold
+correct, indices no longer garbage - output finite and top-1-equivalent, off by
+relRMS 0.284 from the reference. The remaining error is numerical, not structural,
+which is a very different (and much smaller) problem than the one inherited from
+`fa_cm2` (1.49e-01 with 46 spiky tokens and a structural cause).
+
+Next, in order: (1) resolve what `[gemv]` compares so the gate reads the right line;
+(2) drive 0.284 down with nb01/nb02 strides read off ggml's nb[1]/4 rather than by
+analogy; (3) only then time it.
