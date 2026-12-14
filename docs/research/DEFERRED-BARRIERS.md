@@ -1,0 +1,70 @@
+# Deferred barriers: four independent sources agree, and one is exactly our workload
+
+Research triggered by the leg237 result (two of four dispatch pairs have a barrier they do not need).
+The question was not "can we skip barriers" but "what is the correct, general rule" - because `Q4NOBAR`
+(blanket removal) was both wrong and slower, and `Q4NB_AFTER` (name pairs) is only a probe.
+
+## 1. NVIDIA, Vulkanised 2026 (Jeff Bolz) - "Scheduling/Barrier Optimizations"
+
+Source: https://vulkan.org/user/pages/09.events/vulkanised-2026/0930-Jeff-Bolz-NVIDIA.pptx.pdf
+
+The talk describes exactly this problem in a compute graph:
+
+- "Rather than a PipelineBarrier between each dispatch, track and defer until needed"
+- "Keep lists of unsynced nodes: `unsynced_nodes_written`, `unsynced_nodes_read`"
+- "When processing a node: check destination against unsynced written+read; check all srcs against unsynced written"
+- "Important to check for tensors overlapping in memory - not just comparing logical tensors"
+- "Pre-sort the graph to move independent nodes next to each other, to maximize the benefit of deferred barriers"
+- Result: **"Down to 12 syncs out of 35 nodes"**, and **">50% speedup from initial fusion/scheduling work"**
+
+That is the algorithm. Our `Dispatch` already carries `args` as `Buffer + offset`, so a hazard check is
+computable without new plumbing: two dispatches are safe to overlap unless one's write range intersects the
+other's read or write range.
+
+## 2. VulkanForge v0.4.6 - the same fix in a GDN model, with two numbers we recognise
+
+Source: https://raw.githubusercontent.com/maeddesg/vulkanforge/main/RELEASE_NOTES_v0.4.6.md
+
+- "**G-6: Barrier-elision (+4.6% Qwen3.6 decode)** - removed 10 redundant trailing `VkMemoryBarrier`s in SSM
+  step functions that drained the GPU dispatch pipeline between RAW-independent dispatches. GPU-busy fraction
+  jumped from **80% to 92%**."
+- "**G-7: Async-decode re-enabled (+12.6%)** - the 'async produces 0 speedup' workaround was caused by those
+  same trailing barriers stalling the pipeline."
+
+The second one is directly relevant: we measured `Q4ROUTE_ASYNC=1` at 27.2 tok/s vs 28.8 and shelved async as
+"worse". VulkanForge found the SAME symptom and the cause was trailing barriers, not asynchrony. **Our async
+negative result must be re-run after barrier work, not before it.**
+
+## 3. llama.cpp PR #20377 - GATED_DELTA_NET barriers, our dominant layer type
+
+Source: https://github.com/ggml-org/llama.cpp/pull/20377
+
+- "Load both s_w and s_kg before the first barrier instead of using separate barriers for each. Reduces
+  per-token barriers from 3 to 2, eliminating 64 barriers per chunk."
+- "Remove unnecessary barrier after A-matrix dot product writes."
+- "GDN per-op: 6818 -> 5205 us (**-23.6%**). 16/16 tests pass."
+
+Qwen4-35B-A3B is mostly GDN layers, and our GDN path is `mk_gdn`/`gdn_step`/`prep_*` with a barrier between
+each. Three barriers per GDN step is exactly the shape this PR fixed. Bank conflicts also mattered there
+("padded s_A stride 64 -> 65"), which is worth checking in our GDN shader independently.
+
+## 4. Queue family: NOT our problem (checked, so it stops being a suspect)
+
+Source: https://gist.github.com/joshuaswarren/c4feecce7fcca0d3416c42dafac9ff93
+
+Per-dispatch cost on RADV: graphics family 3.8-4.9 us, compute-only family 17-19 us, and "removing the barrier
+does not change it either". Our `vk_rt.cpp:345` picks the FIRST family with `VK_QUEUE_COMPUTE_BIT`, which on this
+NVIDIA laptop is family 0 (graphics+compute). So we are on the fast family already and the 14 us per dispatch we
+measure is the dependency chain, not the queue. Ruled out with evidence rather than assumed.
+
+## What this changes in the plan
+
+The remaining work is not "fewer dispatches" (fusion, bounded ~8 ms). It is **deferred barriers with hazard
+tracking**, which the NVIDIA talk quantifies at >50% on a 35-node graph, and which two independent GDN/SSM
+projects report as +4.6% and -23.6% respectively on their own decode paths. Our 1,608-dispatch chain with 2 of
+4 sampled pairs carrying a barrier they do not need is consistent with those source graphs.
+
+Order of work:
+1. Hazard-tracked barrier elision in the tape builder (read/write sets from `Dispatch::args`).
+2. Re-check `Q4ROUTE_ASYNC` after (1) - VulkanForge's G-7 says our async negative was a barrier artifact.
+3. GDN-specific barrier reduction following PR #20377 (3 -> 2 per step) if (1) does not already cover it.
