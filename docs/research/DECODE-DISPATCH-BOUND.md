@@ -6,8 +6,15 @@ re-run the same five experiments.
 
 ## The shape of the problem
 
-Decode of Qwen4-35B-A3B (IQ2_XXS) runs ~35 tok/s. The bar is 104.7 tok/s, the
-bandwidth roofline for the active-byte count is far above both.
+Decode of Qwen4-35B-A3B (IQ2_XXS) runs ~35 tok/s. The bar is 104.7 tok/s.
+
+**104.7 is a DEMONSTRATED hardware result, not a roofline estimate.** User,
+verbatim (2026-12-14): "THE HARDWARE HIT 104 decode / ITS NOT HARDWARE BOUND
+NUMBNUTS". Treat it as an achievable number on this exact GPU. Any note in this
+file or the sibling PREFILL doc that reads a bytes/second figure as evidence of a
+hardware wall is wrong: our in-stream kernels run 2-4x slower than the same
+kernels measured alone at identical shapes (q8_0 GEMV 7 us isolated vs 16.3 us
+in-stream), which is an implementation gap, not physics.
 
 Per token, counted from the per-dispatch tape timestamps (`STRATA_VK_TIME_TAPE=1`):
 
