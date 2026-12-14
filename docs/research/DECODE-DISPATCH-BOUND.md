@@ -324,3 +324,35 @@ The discriminating measurement is one wall-clock pair around `record_graph` vs
 `vkQueueSubmit`+wait in a single-token run: if record time ~= 10 ms/token, the fix is
 recording-side (secondary command buffers, or recording while the previous token's GPU
 work runs - a CPU/GPU pipeline), not more kernel fusion.
+
+## Research: what Vulkan guidance says to do with 1,638 recorded dispatches per token
+
+Fetched 2026-12-14:
+
+- **Vulkan "Profiling" guide**: *"The most expensive part of the CPU's Vulkan workload is
+  recording command buffers"*, with two named remedies - **secondary command buffers, to
+  parallelise recording across CPU threads**, and batching submissions (*"calling
+  vkQueueSubmit frequently with small amounts of work is a major performance killer"*).
+- **`VK_EXT_device_generated_commands`** (Khronos): device-side command sequences read
+  from storage buffers, each sequence being *"[push constants] -> [bind buffers] ->
+  [dispatch]"* - which is precisely the shape of one of our 1,638 dispatches. It exists
+  for exactly our situation: "if rendering state needs to change between the indirect
+  draws, then unextended Vulkan forces the application to speculatively record a
+  prohibitive number of redundant indirect commands".
+- **#33270's own fix list** ends at the same place: fewer, fatter dispatches.
+
+Three routes for our 9.96 ms/token of non-kernel time, ranked by risk-to-reward:
+
+1. **Parallel recording with secondary command buffers.** No extension, no numeric risk
+   (same commands, same order, same barriers), and we have 24 logical cores against a
+   serial 9.96 ms. Even 4-way splitting turns 9.96 ms into ~2.5 ms *if* recording is the
+   whole gap - which the two-timer measurement decides first.
+2. **Pipeline token N+1's recording under token N's GPU execution.** Free in principle,
+   but needs double-buffered state; the runner is single-threaded per token today.
+3. **`VK_EXT_device_generated_commands`.** Correct long-term answer and the one upstream
+   is heading for, but it is a backend rewrite, and it must not be started before (1)
+   proves the gap is recording.
+
+So the order is: measure (two timers) -> parallelise recording -> only then consider DGC.
+Nothing here contradicts the numbers already in this file; it tells us where to put the
+first effort once the measurement lands.
