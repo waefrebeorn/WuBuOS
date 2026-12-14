@@ -812,3 +812,28 @@ other seven case lines get deleted. Six lines of trimming, not a generator.
 5. 18 spec constants (upstream uses `constant_id` up to 17) instead of our 7
 6. 31-field push struct in ggml's order, not our interleaved order
 7. gate `Q4FA_UPSTREAM=1` on {63,64,65,128,1024} at 6.7e-06 before default
+
+## MILESTONE: the ported upstream shader BUILDS
+
+`tools/build_fa_upstream.sh` reproduces it end to end:
+
+    fa_up.comp 656 lines
+    fa_up.spv  58600 bytes   (vendor: NVIDIA; entry main; local_size set by spec 0)
+
+Two compile-enforced edits beyond the include chain, both recorded because they are
+not optional:
+
+- **the decode helpers must return the coop-matrix component type** -
+  `float16_t faDecodeK` / `f16vec4 faDecodeKVector` are rejected with "decodeFunc
+  return type must be the cooperative matrix component type (scalar)" when
+  ACC_TYPE=float. Retyped to `float` / `vec4`.
+- **the switch must be trimmed to `GGML_TYPE_F32`** for the same reason as before:
+  the other cases reference decoders gated behind mutually-exclusive `DATA_A_*`
+  macros.
+
+So there is now a real, reproducible, compilable upstream flash-attention shader in
+this tree. What is left is *host* work, not shader work: wire it behind
+`Q4FA_UPSTREAM=1` with 18 spec constants and ggml's 31-field push order, then gate.
+
+Tracked in git (`shaders/q4/upstream/fa_up.comp`, `fa_up.spv`); the 25k lines of
+reference around them stay ignored and are refetched by SHA.
