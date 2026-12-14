@@ -997,3 +997,37 @@ What that leaves, in order of suspicion now that the metadata is right:
 
 Point 2 is a genuine defect I introduced, not a hypothesis: `1.0f/16.0f` is not this
 model's attention scale.
+
+## Two real defects fixed; NaN persists -> the store/read path, most likely KI
+
+Both of these were wrong and are now right, independent of the NaN question:
+
+- **scale**: was `1.0f/16.0f`. This engine's `QSCALE` is `0.08838834764831845`
+  (= 1/sqrt(128)). Fixed.
+- **`mask_n_head_log2`**: was `(1u << 16) | nh_pow2`, i.e. a large non-zero value.
+  `flash_attn_base.glsl:152-157` shows what that field really is:
+
+      n_head_log2 = mask_n_head_log2 & N_LOG2_MASK;
+      base = h < n_head_log2 ? m0 : m1;
+      exph = h < n_head_log2 ? h+1 : 2*(h-n_head_log2)+1;
+      return pow(base, exph);          // ALiBi slope
+
+  It is the **ALiBi head threshold**, and ggml sets it to `max_bias > 0 ? n_head : 0`.
+  This model has no ALiBi, so it must be **0**; a non-zero value engages the slope path
+  with m0/m1 and multiplies scores by `pow(1.0, exph)` per head class. Fixed to 0.
+
+Result after both: **still NaN on all 64 tokens.** So neither explains it, but both were
+genuine wrongness that would have cost accuracy once the NaN was gone.
+
+New lead, and it is the strongest yet: `flash_attn_base.glsl:246` computes
+
+    kv_indices_base = ((iq3 % p.nem3 * p.nem2) + (iq2 % p.nem2) * p.nem1 + qrow) * p.split_kv
+
+and reads KV rows through the **KI buffer (binding 9)** when the split/gather path is
+used. We bind KI to an alias of `pf_attnout` - arbitrary floats interpreted as row
+indices, i.e. out-of-range reads, which is exactly what NaN-on-every-row looks like.
+Decisive cheap test: allocate a dedicated **zeroed** int32 KI buffer (all rows -> 0).
+If the NaN disappears, KI is being dereferenced and the next fix is to fill it
+properly (or pass `k_num=0`/`split_kv=0` so the path is not taken at all).
+
+That test needs a buffer allocation and a rebuild, which is where the next leg starts.
