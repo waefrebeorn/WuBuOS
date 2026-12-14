@@ -1107,3 +1107,28 @@ whose `M` is the number of *decode* steps replayed rather than the prefill batch
 
 Recorded because it converts "why is pass 1 NaN" into a one-print experiment with a
 binary outcome, instead of another colour of the same guess.
+
+## (a) ruled out by measurement: every buffer is correctly sized, and identical in both passes
+
+    fa_up: M=64 o=1048576 bytes need=1048576 nn=16384 q=1048576 k=8388608 m=8192
+
+o == need exactly (M*NH*HD*4 = 1 MiB), q = 1 MiB, k = 8 MiB, mask = 8192 = M*fa_kv*2.
+Printed three times with identical values, so the store target is right and does not
+change between passes. Mechanism (a) - "store lands somewhere the comparison does not
+read" - is dead.
+
+That leaves (b) as the only surviving mechanism, with a specific and plausible form:
+**`PF_GEMV=1` stages K/V differently from the coopmat path.** Pass 1 exists to replay
+GEMV inside `gemm_b`; if that replay writes the K/V cache in a different layout (or
+leaves it in the decode layout), then the attention kernel reads K/V with the wrong
+stride *in pass 1 only* - NaN scores, NaN output, while pass 2 with the coopmat staging
+is finite (relRMS 0.284). That is consistent with everything measured: same buffers,
+same push, different result per pass.
+
+If that is right, `tokN[gemv]` is **not a valid metric for the coopmat FA path at all** -
+it measures a pass whose K/V staging the coopmat kernel is not meant to read - and the
+port should be gated on pass 2. It also explains why the fa_cm2 era treated the
+[gemv] line as authoritative and kept seeing structural nonsense.
+
+Verify before relying on it: instrument the K/V cache layout/size at dispatch in each
+pass. If they differ, the conclusion stands and the gate moves to pass 2.
