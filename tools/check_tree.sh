@@ -32,6 +32,26 @@ if [ -n "$missing" ]; then
     exit 1
 fi
 
+# Hosted-build dependencies. A missing system header is not a repository defect,
+# but it must be named with the package to install instead of surfacing as a
+# compile error hundreds of targets in.
+deps="mbedtls/sha512.h:libmbedtls-dev vulkan/vulkan.h:libvulkan-dev X11/Xlib.h:libx11-dev xcb/xcb.h:libxcb1-dev wayland-client.h:libwayland-dev"
+missing_deps=""
+for pair in $deps; do
+    hdr=${pair%%:*}
+    pkg=${pair##*:}
+    if ! printf '#include <%s>\n' "$hdr" | ${CC:-cc} -E - >/dev/null 2>&1; then
+        missing_deps="$missing_deps $pkg($hdr)"
+    fi
+done
+if [ -n "$missing_deps" ]; then
+    echo "error: missing build dependencies (headers not found):" >&2
+    for d in $missing_deps; do echo "         $d" >&2; done
+    echo "" >&2
+    echo "  fix:  sudo apt install libmbedtls-dev libvulkan-dev libx11-dev libxcb1-dev libwayland-dev" >&2
+    exit 1
+fi
+
 # Dangling absolute symlinks anywhere in the build path are a repository defect,
 # not an environment problem: they resolve only on the machine that made them.
 dangling=$(find . -maxdepth 3 -xtype l -not -path './.git/*' 2>/dev/null)

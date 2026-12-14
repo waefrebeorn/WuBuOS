@@ -110,7 +110,7 @@ static wb_lv_value wet_effect_fn(wb_lv *L, wb_lv_value *a, int n, void *ud) {
 static void register_wet_effect(wb_lv *L) {
     wb_lv_value wv = wb_lv_get_global(L, "wet");
     if (wv.t != WB_LV_TABLE || !wv.as.tab) return;
-    wb_lv_value v; v.t = WB_LV_CFUNCTION; v.as.cf.f = wet_effect_fn; v.as.cf.ud = NULL;
+    wb_lv_value v; v.t = WB_LV_CFUNCTION; v.as.cf = wb_lv_cf_make(L, wet_effect_fn, NULL);
     wb_lv_table_set(L, wv.as.tab, wb_lv_str(wb_lv_intern(L, "effect", 6)), v);
 }
 

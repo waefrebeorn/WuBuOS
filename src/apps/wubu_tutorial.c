@@ -152,7 +152,7 @@ static void register_tut(wb_lv *L) {
     wb_lv_table *tut = wb_lv_table_new(L, 0, 8);
     if (!tut) return;
     for (int i = 0; fns[i].name; i++) {
-        wb_lv_value v; v.t = WB_LV_CFUNCTION; v.as.cf.f = fns[i].fn; v.as.cf.ud = NULL;
+        wb_lv_value v; v.t = WB_LV_CFUNCTION; v.as.cf = wb_lv_cf_make(L, fns[i].fn, NULL);
         wb_lv_table_set(L, tut,
                         wb_lv_str(wb_lv_intern(L, fns[i].name, strlen(fns[i].name))), v);
     }

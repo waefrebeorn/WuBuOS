@@ -143,8 +143,15 @@ HOSTED_EXTRA = $(COMP)/holyd_semantic.c $(COMP)/wubu_tgemm_avx512.o $(COMP)/jit/
                $(wildcard src/gui/wet/externals/wua/src/wb_lv_*.c) \
                src/gui/wet/externals/wua/thirdparty/wubuhive/src/wb_budget.c \
                src/brain/src/wubu_uuid.c
-HOSTED_INC  = -I$(HOSTED) -I$(LUAWWW) -Isrc/gui/wet \
-              -Isrc/gui/wet/externals/wua/src \
+# Order matters: there are TWO wb_lv.h in this tree - src/lua/www/~WuBu~/src/lv/src
+# (stale: wb_lv_value.as.cf is an anonymous struct BY VALUE) and
+# src/gui/wet/externals/wua/src (current: as.cf is a struct wb_lv_cf *, and it has
+# wb_lv_cf_make). Listing LUAWWW first made wet_wua.c compile against the stale copy:
+# implicit declaration of wb_lv_cf_make, then "incompatible types when assigning to
+# type 'struct <anonymous>' from type 'int'". The wet copy is the one the wet sources
+# are written against, so it comes first.
+HOSTED_INC  = -I$(HOSTED) -Isrc/gui/wet/externals/wua/src -Isrc/gui/wet \
+              -I$(LUAWWW) \
               -Isrc/gui/wet/externals/wua/thirdparty/wubuhive/include
 # These four were previously named ONLY in the link recipe below, never as
 # prerequisites, so make never built them -- a clean tree could not link the
