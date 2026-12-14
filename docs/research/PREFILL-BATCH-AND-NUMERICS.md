@@ -405,3 +405,12 @@ too, and row 0 is clean (4.7e-05). Two ways it resolves, both cheap to test:
 
 Both are single env/constant changes, no kernel rewrite. Whichever one closes
 {63,64,65} to 6.7e-06 keeps FA's ~14% and makes 892 tok/s legitimate.
+
+### Mask-stride test: REJECTED, the stride was already right
+
+Passing the mask stride as bytes (V(M), V(2), V(2)) made it strictly worse -
+max relRMS 1.14e+00 with **all 64 tokens** spiky (first=0), versus 1.49e-01 and 46
+spikes for stride=1. So 1 element is the correct unit, the `&= ~7` on a stride of 1
+is not what breaks rows, and that hypothesis is dead. Reverted, rebuilt, tree
+clean. The FA defect remains localized to the per-subgroup row handling in the
+16-row dimension (confirmed independently by FA_BC=32 having zero effect).
