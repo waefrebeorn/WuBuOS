@@ -158,3 +158,32 @@ or a per-group RMS), not a whole-matrix GEMM.
 Status: no fix applied. Everything above is measurement, and the prefill bar (890
 tok/s at M=1024) still carries a 1e-03..1.5e-01 residual-stream error against the
 exact path, so it is not yet a number to ship.
+
+## Bisect part 5: the grouped MoE path is NOT the source - it is attention tiling
+
+Ran M=128 exact with `Q4CM2GU_OFF=1 Q4CM2IQ=1` (grouped-expert GEMM and its iq2
+variant both off). Result vs baseline: **identical to the last digit** - same
+1.48e-01 max, same single argmax flip, same >5e-03 token list
+(15,16,30,48,63,100,102,106..112). So hypothesis 2 is refuted: the spikes are not
+per-expert row grouping, not slot aliasing, and neither knob reaches the code
+that is wrong.
+
+With PF_GEMV, Q4CM2GU_OFF and Q4CM2IQ all three ruled out, the error survives
+every GEMM-path switch, so it lives in the one stage that *always* differs between
+prefill and decode: **attention**. And the token profile says the same thing in
+its own language: tok0 is 4.7e-05 (attends to 1 key), tokens 0-14 are 1e-04
+(one 16-key tile), and the cliff lands exactly at **tok15 - the first token that
+spans two 16-key tiles**. The contiguous 100-112 run lands on a kv-tile group
+boundary (112 = 7x16). A bf16/低精度 score accumulation across KV tiles produces
+exactly this: clean inside one tile, ~1e-03 across two, spikes where several
+tiles must be combined.
+
+So the ordering to chase is now: prefill attention (`qsa_attn_g`), not the MoE,
+not the GEMMs, not activation staging. The test that settles it: run M=128 with
+the decode-form attention (per-token) substituted for the tiled prefill attention
+and see whether the profile collapses to 1e-05 everywhere; equivalently, sweep the
+KV tile size and watch the cliff move off token 15.
+
+Correction to part 3: "16-row tile" there was read as a GEMM batch tile. It is
+the same number but the boundary is in the KEY dimension, which is why every GEMM
+knob left it untouched.
