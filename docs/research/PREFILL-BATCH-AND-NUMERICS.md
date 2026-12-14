@@ -1132,3 +1132,27 @@ port should be gated on pass 2. It also explains why the fa_cm2 era treated the
 
 Verify before relying on it: instrument the K/V cache layout/size at dispatch in each
 pass. If they differ, the conclusion stands and the gate moves to pass 2.
+
+## Strategic call: park fa_up, go back to decode
+
+Facts, all measured:
+
+- prefill with the current default (`Q4FA_OFF=1`) is **780.6 tok/s**, above the 775 bar.
+- the FA path is worth **~14%** (892 vs 780 at M=1024) and its output was structurally
+  corrupt (`fa_cm2`), which is why it is off by default.
+- the ported replacement now builds, loads, dispatches, is finite and top-1-equivalent in
+  the coopmat pass at relRMS 0.284, and is NaN in the PF_GEMV pass - same buffers, same
+  push, so its layout assumption matches coopmat staging and not gemv staging.
+- decode is **33-35 tok/s against a demonstrated 104.7** - a **3x** gap, not 14%.
+
+So the remaining prefill work is worth at most 112 tok/s of headroom that already clears
+the bar, while decode is 70 tok/s short. Working on fa_up further is the lower-value
+path even though it is the one with an open thread.
+
+Decision: `fa_up` stays parked behind `Q4FA_UPSTREAM=1` (it cannot regress anything -
+default is `Q4FA_OFF=1`), its remaining defect is documented precisely enough to resume
+in one experiment, and effort returns to decode. Resuming fa_up later requires only:
+instrument K/V staging per pass, then read `nb01..nb03` off ggml's `nb[1]/4`.
+
+This is the same judgement as retiring the megakernel and the `q4k_mv3` group-of-16: a
+thread is not worth more of the session because it is interesting.
