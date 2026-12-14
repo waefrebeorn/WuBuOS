@@ -58,35 +58,40 @@ anything past a handful of tokens. The 513-token exact run also measured 184
 tok/s (2.789 s), i.e. the exact path at large M is 4x *slower* than the 758 tok/s
 we already get at M=512, so "just use the exact path" is not the answer either.
 
-## First bisect: the M-dependence is not monotone, it is modular
+## First bisect: the M-dependence is MODULAR - and 128-alignment is BAD
 
-Token 0 and token 1 of the same synthetic stream (token 1 = 347 for every M > 8),
-coopmat pass, relRMS against exact decode:
+Direct test of the alignment hypothesis (synthetic stream, relRMS vs sequential
+decode, both passes):
 
-| M | tok0 | tok1 |
-|---|---|---|
-| 8 | 0.0203 | (different token: 25) |
-| 16 | 0.0203 | 0.131 |
-| 64 | 0.035 | 0.123 |
-| 256 | 0.0097 | 0.00344 |
-| 513 | 0.0203 | 0.131 |
+| M | M mod 128 | exact (PF_GEMV) relRMS | exact flips | coopmat relRMS | coopmat flips |
+|---|---|---|---|---|---|
+| 128 | 0 | 1.48e-01 | 1/128 | 1.48e-01 | 22/128 |
+| 384 | 0 | 1.48e-01 | 20/384 | 1.48e-01 | 53/384 |
+| 300 | 44 | **5.70e-06** | **0/300** | 2.19e-01 | 61/300 |
+| 400 | 16 | **5.70e-06** | **0/400** | 2.19e-01 | 76/400 |
 
-Same token, same weights, same code: 0.131 at M=16/64/513 and 0.0034 at M=256.
-That is not noise, it is two different code paths. The cm2 cooperative-matrix
-gates in `q4_runner.cpp` require `M % 128 == 0 && N % 128 == 0 && K % 32 == 0`
-(line 1209, repeated on the q4k/q6k/q8/cm2gu/iq2 sites at 1237-1292, 1447, 1571,
-1918); **M=256 is the only batch of the five that satisfies `M % 128 == 0`**, so
-it is the only one running the pure cm2 path, and it is the accurate one.
-Everything else falls through to a mixed/mis-batched path ~4-40x noisier.
+(The earlier M=256 note in this file read "M=256 is the accurate one" from token
+0 and 1 alone - that was wrong, and this table corrects it: M=256's exact pass
+was 1.5e-01 with 11 argmax flips, i.e. the same failure as 128 and 384.)
 
-The expert pool is not the variable either: every run reports the same
-`expert pool cap=2001 slots (2.00 GiB budget)`.
+So the hypothesis is INVERTED: it is not "unaligned M falls back to a noisy
+path", it is "**M % 128 == 0 engages something that corrupts even the exact
+replay path**". Unaligned M is bit-clean (5.7e-06, zero flips). And the corruption
+is identical in both passes (1.48e-01 twice), which means `PF_GEMV=1` does not
+reach whatever runs at aligned M - the error source is upstream of the cm2 GEMM
+selection and is gated on shape, not on the env knob.
 
-So the bug is in the *fallback* path taken when M is not a multiple of 128 -
-which is exactly what real prompts are - and the cheap next experiment is to pad
-the batch up to the next multiple of 128 instead of falling back, then re-measure
-both the relRMS table and the tok/s (M=1024 already being 128-aligned is also
-why it was the fast, accurate point).
+Candidates, in order of suspicion:
+1. `pf_headlog` / lm_head cm2 Q5_K at `M % 128 == 0 && ROWS % 64 == 0` (line
+   2097) - the only aligned-M path with no `PF_GEMV` guard at all. leg204 already
+   records a bug of exactly this shape: "single cm2_q5k dispatch spanning pieces
+   binds piece0 only, rows >= piece0_rows lost (zero runs 136..255)".
+2. A chunked prefill path keyed on 128-token chunks (a chunk-boundary bug would
+   be invisible at M=300/400 and systematic at M=128/384).
+3. line 1209's F16 special case, which is the one cm2 gate written as a negation.
+
+The relRMS being equal in both passes argues the corruption is in a stage the
+exact replay does not cover at all, not in the GEMM.
 
 Next: bisect the per-stage relRMS at M=256 (the harness already prints it per
 token; it needs it per stage) to find which kernel introduces the divergence,
