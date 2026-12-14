@@ -1,3 +1,9 @@
+# Fail fast and legibly when the tree is not in a state that can build (missing
+# submodules, dangling absolute symlinks) instead of dying on a generated file.
+.PHONY: check_tree
+check_tree:
+	@sh tools/check_tree.sh
+
 # ── Build Targets ────────────────────────────────────────────────
 #
 # Each subsystem builds its object list via the pattern rules in
@@ -185,7 +191,7 @@ HOSTED_EDDSA_OBJS := $(WUBU_EDDSA_BUILD_DIR)/hosted/wubu_pkg_sign.o $(WUBU_EDDSA
                      $(WUBU_EDDSA_BUILD_DIR)/hosted/wubu_ed25519_fixed_sign.o \
                      $(WUBU_EDDSA_BUILD_DIR)/hosted/wubu_eddsa_policy.o
 HOSTED_GUI_OBJS := $(filter-out $(GUI)/wubu_pkg_sign.o $(GUI)/wubu_pkg_ed25519.o,$(GUI_OBJS)) $(HOSTED_EDDSA_OBJS)
-hosted: $(HOSTED)/hosted.c $(HOSTED_SUBSYS) $(HOSTED_EXTRA) $(HOSTED_GLUE) $(HOSTED_OBJS_LIST) $(RT_OBJS) $(HOSTED_GUI_OBJS) $(APP_OBJS) $(COMP_OBJS) $(JIT_SRCS) $(HOSTED_LINK_ONLY) $(WUBU_EDDSA_BUILD_DIR)/native_eddsa_config.h
+hosted: check_tree $(HOSTED)/hosted.c $(HOSTED_SUBSYS) $(HOSTED_EXTRA) $(HOSTED_GLUE) $(HOSTED_OBJS_LIST) $(RT_OBJS) $(HOSTED_GUI_OBJS) $(APP_OBJS) $(COMP_OBJS) $(JIT_SRCS) $(HOSTED_LINK_ONLY) $(WUBU_EDDSA_BUILD_DIR)/native_eddsa_config.h
 	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -I$(RT) -include wubu_gnu_compat.h -DWUBU_EDR_AGENT -DVBE_HOSTED -DWUBU_NO_LIBM -I$(GUI) -I$(RT) -I$(KERNEL) -I$(HOSTED) -I$(BRIDGE) -I$(COMP) -I$(JIT) -I$(APPS) -I$(APPS)/calc -I$(APPS)/control -I$(APPS)/notepad -I$(TOOLS) -c $(HOSTED)/hosted.c -o /tmp/hosted_main.o -Iinclude
 	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -I$(HOSTED) -x c -c $(HOSTED)/xdg-shell-private.code -o build/xdg-shell-private.o -Iinclude
 	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -I$(HOSTED) -x c -c $(HOSTED)/viewporter-private.code -o build/viewporter-private.o -Iinclude

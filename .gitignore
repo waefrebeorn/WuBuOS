@@ -190,3 +190,7 @@ ci_qemu_int.log
 # built by mk/tests.mk, invoked by the pkg-key gate scripts
 tools/wubu_pkg_key_ctl
 .suite.lock
+
+# The HolyC compiler (wubunos) is a checkout, not a repo path: an absolute symlink
+# here broke every fresh clone. tools/check_tree.sh names the fix.
+/src/compiler
