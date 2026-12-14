@@ -772,3 +772,43 @@ bounded one.
 
 `tools/fetch_fa_upstream.sh` now fetches all 7 files, generates the probe copy, and
 prints the exact glslang line.
+
+## The repo .comp is generator-processed - and our variant only needs the F32 case
+
+Chased the last two errors to the bottom. `O_TYPEV4` resolves via
+`flash_attn_base.glsl:117-122`, which maps it to `FLOAT_TYPEV4` - a **generator
+define** we were not passing (`-DFLOAT_TYPE=float -DFLOAT_TYPEV4=vec4` fixes it).
+
+What remains is `faDecodeK`:
+
+    switch (FaTypeK) {
+      case GGML_TYPE_F32:  ... dequantFuncF32 ...
+      case GGML_TYPE_Q4_0: ... Q4_0 ...
+      ...
+      case GGML_TYPE_IQ4_NL: return dequantFuncIQ4_NL(decodeBufIQ4_NL(bl_in), ...);
+      case GGML_TYPE_Q1_0:  ...
+    }
+
+`decodeBufIQ4_NL` is guarded in `dequant_funcs_cm2.glsl` behind `DATA_A_IQ4_NL`, so
+with the F32-only define set the case is unbuildable. Defining `DATA_A_IQ4_NL` in
+turn breaks `types.glsl:225` (`QUANT_K` redefined) - a single-variant macro.
+
+So **the checked-in `.comp` is not directly compilable**: `vulkan-shaders-gen` emits
+the switch with only the case lines for the variant being built. Fetching and
+copying the file is therefore not enough; the port has to reproduce the generator's
+edit, not just its output.
+
+That is easy for us, and specific: **our engine runs f32 Q/K/V** (`DATA_A_F32=1`,
+f32 KV cache), so the ported `faDecodeK` needs only `case GGML_TYPE_F32:` - the
+other seven case lines get deleted. Six lines of trimming, not a generator.
+
+### Port checklist, now complete and each item verified
+
+1. fetch 7 reference files by SHA      - done, `tools/fetch_fa_upstream.sh`
+2. prepend `GL_GOOGLE_include_directive` - done in the generated `_probe.comp`
+3. defines: `ACC_TYPE/V4, D_TYPE/V4, Q_TYPE, FLOAT_TYPE/V4, DEQUANTFUNC,
+   BLOCK_SIZE=4, DATA_A_F32` - all confirmed needed, all now known
+4. trim `faDecodeK` to the F32 case
+5. 18 spec constants (upstream uses `constant_id` up to 17) instead of our 7
+6. 31-field push struct in ggml's order, not our interleaved order
+7. gate `Q4FA_UPSTREAM=1` on {63,64,65,128,1024} at 6.7e-06 before default
