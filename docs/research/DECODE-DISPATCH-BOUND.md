@@ -683,3 +683,15 @@ The kernels are slow, full stop - and the earlier datum that a q8_0 GEMV runs at
 isolated versus 16.3 us in-stream (2.3x) is the phenomenon to explain. Candidate: memory
 dependency between consecutive dispatches (each waits for the previous kernel's output to
 land in L2/DRAM) rather than launch arbitrage.
+
+## Honest re-baseline: 5 runs, median 30.0 tok/s
+
+    n=5  min=26.2  median=30.0  max=31.2
+
+Given the +-8% spread measured above, this replaces both single-run figures used earlier:
+"30.4" was one sample and "35.8 best (LEG207)" is **not reproducible on this tree today** -
+either it was an outlier or it depended on state that no longer holds. The number to beat is
+**30.0 tok/s median**, and every future A/B needs >=5 runs reported as min/median/max, not one
+run and not a best-of.
+
+Against the 104.7 bar that is a **3.49x** gap, not the 2.9x the optimistic 35.8 implied.
