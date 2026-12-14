@@ -46,7 +46,7 @@ shrinking to fit any hardware.
 ### wubuos — THE BODY
 The operating system. ZealOS kernel (memory, tasking, VBE, FAT32, AHCI, interrupt),
 Win98/XP GUI shell, Styx/9P namespace, 20+ hardware drivers, VSL multi-OS syscall
-dispatch, container runtime, measured-boot UEFI firmware. 512 test targets.
+dispatch, container runtime, measured-boot UEFI firmware. 763 test targets (tools/count_targets.sh computes this; it was 512 in prose long after the file grew).
 Native JIT engine (`src/jit/`) with 4 backends: x86-64, ARM64, RISC-V, WASM.
 
 **Key insight:** WuBuOS boots WuBuOS. Third-party software runs ON the AGI kernel
