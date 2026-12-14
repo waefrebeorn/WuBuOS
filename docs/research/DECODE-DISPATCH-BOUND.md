@@ -1051,3 +1051,36 @@ So the first fusion to build is the hc_* chain, not the GEMVs: one kernel doing 
 wacc for a layer turns ~6 dispatches/layer into 1-2 and needs no quant math (pure f32 elementwise on buffers the
 pass already owns). Second is q8_0_mv, where ~6.4 dispatches per layer means a per-head or per-projection split
 that could be one wider dispatch.
+
+## Exact per-token slopes (N=32 minus N=16, /16) - and two of my claims were wrong
+
+```
+pipeline        disp/token   us/disp   ms/token
+q8_0_mv              272       12.2       3.32
+iq2xs_mv             152       15.3       2.33
+iq2s_mv              136       15.7       2.14
+q4k_mv               110       39.3       4.32
+q6k_mv3               70       40.3       2.82
+iq2xxs_mv             48       32.7       1.58
+hc_norm_gamma         84        3.5       0.29
+hc_mix_collapse       81        1.6       0.13
+hc_silu_split         81        1.0       0.08
+hc_combine            80        2.0       0.16
+wacc                  80        1.5       0.12
+silu_mul              80        1.1       0.09
+moe_route             40       13.4       0.54
+dot1_sig              40        4.8       0.19
+total               1608                21.9
+```
+
+Corrections to my own last note:
+1. **The hc_* elementwise chain is NOT the fusion target.** 486 dispatches but ~0.9 ms TOTAL, at 1-3.5 us per
+   dispatch. I had assumed ~10 us of launch cost per dispatch for all kernels; for these tiny 256-thread
+   elementwise kernels it is 1-3 us, so fusing them would save under 1 ms.
+2. **q4k_mv is not 18x off roofline.** It reads real 9.4 MB tensors (e.g. attn_q [2048,8192] Q4_K), whose
+   memory time is ~24 us; measured 39 us is 1.6x, not 18x. The earlier claim used a 2 MB tensor assumption.
+
+What the slope table actually says: the dense token reads ~1.78 GiB of weights (logged at load), whose floor is
+4.6 ms at 384 GB/s. Measured 21.7 ms is 4.7x that, spread over 788 GEMV dispatches that each run ~1.5-2x their
+memory time, plus ~8 ms of per-dispatch launch overhead across 1,608 dispatches. So the lever is still fewer
+dispatches, but the win is bounded by ~8 ms of launch cost, not the 15 ms I implied.
