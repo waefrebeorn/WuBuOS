@@ -413,3 +413,39 @@ The measurement that would confirm it needs no CPU timer at all: count
 barriers where consecutive dispatches already have an execution dependency (the earlier
 `STRATA_VK_NOBAR` probe broke correctness because it dropped *all* of them, not the
 provably-redundant ones).
+budget at 104.7 tok/s: 3.67 GB/token
+implied at our 22.93 ms of kernel time if bandwidth-bound: 8.81 GB/token
+ratio: 2.40x
+
+## The arithmetic that reframes it: we move ~2.4x too many bytes per token
+
+    384 GB/s bandwidth roofline
+    budget at 104.7 tok/s        = 3.67 GB/token
+    implied by our 22.93 ms of kernel time, if bandwidth-bound = 8.81 GB/token
+    ratio = 2.40x
+
+Read that carefully, because it does **not** say the bar is impossible - the bar is
+demonstrated on this card, per the user. It says: **if our kernels were merely running at
+the memory roofline, we would be moving 8.81 GB per token, and 104.7 tok/s only affords
+3.67 GB.** So at the bar, a correct implementation moves less than half our traffic. The
+gap is *traffic*, and the launch-latency analysis only explains the 30% on top.
+
+This is fully consistent with the ledger rather than contradicting it: `q8_0_mv` measured
+~330 GB/s (near roofline) because it *is* near roofline - the problem is that there are 272
+of them per token, i.e. we stream 272 distinct weight matrices every single token.
+
+So the two effects compose:
+
+    kernel time   22.93 ms  <- traffic, 8.81 GB at ~roofline
+    non-kernel    9.96 ms   <- 1,638 dependent launches at ~6 us
+    ---------------------------------
+    wall          32.89 ms  -> 30.4 tok/s
+
+and the bar needs `3.67 GB + near-zero launch overhead` = 9.6 ms/token. Both halves have
+to move, and the traffic half is the bigger one (22.93 vs 9.96).
+
+The next question is therefore not "how do we dispatch faster" but **"which 5 GB/token are
+we reading that a bar-hitting implementation does not?"** Candidates worth measuring in
+order: (a) dense tensors re-read every token that could be resident (the 1.66 GiB dense set
+alone is 1.78 GB/token if fully streamed); (b) expert slots reread for the same expert
+across layers; (c) the PLE table and lm_head chunking.
