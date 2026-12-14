@@ -345,3 +345,28 @@ M - it simply never runs there. "Broken for M % 64 == 0" means "broken", full st
 Next: read `fa_cm2.comp` for the M-tile loop (16 rows) and check the running
 ( max, sum ) carry across tiles; the pattern to look for is a rescale applied per
 tile but accumulated per block.
+
+## FA root cause candidate: it is the SUBGROUP row split, not a tile loop
+
+`fa_cm2` is llama.cpp's coopmat2 flash attention with spec constants
+{WGS, Br, Bc, HSK, HSV, Clamp, D_split} and the runner sets
+`fac.u(0,128); fac.u(1,64); fac.u(2,64)` - i.e. **WGS=128, Br=64, Bc=64** for
+HD=128 (Bc=32 only when HD>=256).
+
+With Br=64 rows and 128 threads = 4 subgroups of 32, each subgroup owns **16 rows**
+of the cooperative matrix. The first divergence is at tok15/16 - exactly the
+**subgroup 0 -> subgroup 1 boundary** - and the spiky set is 15,16,20,21,22,...,
+i.e. everything from subgroup 1 onward. Rows 0-14, all inside subgroup 0, are
+clean (4.7e-05).
+
+So the FA defect is in the per-subgroup row handling: most likely the row offset
+handed to `sliceTensorLayoutNV(tensorLayoutQ, i*Br, Br, 0, HSK_pad)` /
+`coopMatLoadTensorNV` for subgroups past the first, or the rowmax/rescale that
+each subgroup performs on its own 16 rows. That is a far smaller search space than
+"the tile loop", and it explains every observed number:
+- any M % 64 == 0 -> one 64-row tile with 4 subgroups -> corrupted
+- M % 64 != 0 -> `fa_ok` false -> per-token attention -> exact
+
+Immediate cheap check that would confirm it without reading the kernel: set
+`FA_BC=32` (halves the KV tile, keeps Br=64). If the cliff stays at 15/16 the row
+split is confirmed as the variable; if it moves, it is the KV dimension after all.
