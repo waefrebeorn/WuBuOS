@@ -919,3 +919,20 @@ Next lever, in priority order:
 2. Barrier policy: SMARTBAR proved the barrier is load-bearing (7,539 of 48,973 skipped changed the
    sequence), but that was measured with per-half-layer tapes. Retest with per-layer tapes and a dependency
    rule (barrier only when a dispatch reads a buffer an earlier dispatch in the same tape wrote).
+
+## Q5K_PACKED measured: slower, not the answer
+
+```
+default       28.8 tok/s
+Q5K_PACKED=1  25.7 tok/s
+```
+
+Both seq-clean and full40 -> 279. The packed 16-rows-per-workgroup variant (leg151) is 11% slower than the
+8-warp variant on this GPU, so the q5k_logits hotspot is not solved by picking the other existing kernel.
+
+What the kernel actually does wrong (read from the source): `q5k_logits.comp` extracts Q5_K bytes one at a time
+(`byte_at(idx)` = load word, shift, mask), so each 4-byte word is loaded once per byte it contains - 4x read
+amplification - and lane strides over bytes instead of 16-byte chunks, so loads are uncoalesced. The block is
+176 B: d/dmin (4) + scales (12) + qh (32) + qs (128). A lane should own a uint4 of qs (16 B), giving fully
+coalesced 128 B per block per warp-row. That is the fix to write, and it applies to q4k_mv (92 us/dispatch,
+18x off roofline) and q8_0_mv for the same reason.
