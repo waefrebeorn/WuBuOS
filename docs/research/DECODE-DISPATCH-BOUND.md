@@ -1,0 +1,91 @@
+# Decode is dispatch-bound, not bandwidth-bound — evidence and dead ends
+
+Status: measured on the Strata Vulkan decode lane (`engine/vulkan`, RTX 5050 Laptop,
+8 GB GDDR7, 384 GB/s), LEG207/LEG208. This note exists so the next session does not
+re-run the same five experiments.
+
+## The shape of the problem
+
+Decode of Qwen4-35B-A3B (IQ2_XXS) runs ~35 tok/s. The bar is 104.7 tok/s, the
+bandwidth roofline for the active-byte count is far above both.
+
+Per token, counted from the per-dispatch tape timestamps (`STRATA_VK_TIME_TAPE=1`):
+
+| class | dispatches/token | GPU ms/token |
+|---|---|---|
+| quant GEMV (q4k 113, q8_0 281, iq2* 378, q6k 72, lm_head 1) | 852 | ~22.7 |
+| elementwise / norm / gdn prep (hc_*, silu, wacc, fill_zero, …) | ~840 | ~1.9 |
+| **total** | **~1691** | **~24** |
+
+Wall time is ~28.6 ms/token, so host + sync is ~4.6 ms.
+
+Same kernels, measured alone at the real shapes (tape-amortized, independent
+dispatches): q8_0 GEMV reaches 148 GB/s at 512 rows and 223 GB/s at 2048 rows, i.e.
+7 µs of work for a 512-row projection. In-stream the same dispatch costs 16.3 µs.
+The ~9 µs difference is the pipeline drain between *dependent* back-to-back
+dispatches, and it is paid ~850 times per token.
+
+## What upstream says (same signature, other vendors)
+
+- **llama.cpp #33270** (RX 9070 XT, Nov 2026): "MoE decode on RDNA4 is GPU-busy but
+  uses only ~25% of memory bandwidth." GPU engine 92% busy, yet 25% of roofline.
+  Attribution: `GGML_OP_MUL_MAT_ID` as one small dispatch per (token, expert, matrix),
+  ~576 kernels of ~1.4 MB per token, latency/occupancy bound rather than bandwidth
+  bound. https://github.com/ggml-org/llama.cpp/issues/33270
+  - Same thread reports a third-party engine on identical hardware at ~220 tok/s
+    decode after cutting launches per step from 2222 to 585 by fusing work into
+    megakernels — a ~4.4x gap on the same GPU.
+- **llama.cpp #25356**: batched decode throughput cliff at n_tokens=9 — fixed
+  8-token thresholds in the MMV dispatch. https://github.com/ggml-org/llama.cpp/issues/25356
+- **RDNA4 tuning guide**: a `vkCmdDispatch` costs ~1–3 µs host-side recording plus
+  5–20 µs GPU-side launch at LLM dispatch sizes.
+  https://zolotukhin.ai/zinc/docs/rdna4-tuning/
+- **vulkanforge, Phase 2' expert-grouped dispatch**: `mul_mat_id` as one dispatch
+  with `workgroup.z` = expert, scanning an IDS buffer for matching rows — 800
+  dispatches per layer down to 5.
+  https://raw.githubusercontent.com/maeddesg/vulkanforge/main/docs/phase2_expert_grouped_dispatch.md
+- **Megakernel literature** (the direction that actually closes the gap):
+  - ForgeMegakernel — https://arxiv.org/html/2609.12379v1
+  - AutoMegaKernel — https://arxiv.org/html/2606.09682
+  - MPK (Mirage Persistent Kernel) — https://arxiv.org/pdf/2512.22219
+  - Cohere megakernel serving engine — https://cohere.com/blog/megakernels
+
+## Five experiments that did not move the number
+
+All measured with `Q4DEC_N=512` (interleaved pairs) or 128 tokens, `last=653` and
+`token 310 -> argmax 279` held in every accepted run.
+
+1. **Device-resident expert pool** (`Q4STAGE_DMA=1`, 1/2/4 GiB): 25.8 / 28.7 / 29.5
+   tok/s vs 34.5–34.9 host-mapped at the same capacity. Then the decisive
+   measurement: iq2 expert GEMV GPU time is *identical* in both — 73.2 ms host-mapped
+   vs 70.9 ms in VRAM over 31 tokens. Expert reads were never PCIe-bound; the pool
+   memory-type question is closed.
+2. **DMA staging batching**: 277.5 MB over 40 calls at 3.7–3.8 GB/s, stable warm and
+   cold — ~0.4 ms/token, not the gap.
+3. **Grouped Q8_0 GEMV** (`gq8_mv.comp`, several matvecs sharing one activation in
+   one dispatch, 8 weight + 8 output bindings, descriptor array): parity 4.5e-06, but
+   0.94x of separate dispatches in isolation and 34.4/32.8 tok/s in-runner vs
+   34.9/34.6. Merging 2–3 dependent dispatches per layer is below the noise floor.
+   Per-load branching over the 8 bindings costs 3x (7.1 vs 19.6 GB/s) until the
+   `wid` switch is hoisted out of the inner loop — a note for anyone reusing it.
+4. **q4k_mv8** (8 rows per 128-thread workgroup, 2x the workgroups): 34.9/34.6 vs
+   34.6. Occupancy at these shapes is not the limit.
+5. **q4k_mv_sh** (activation staged in shared memory, killing the ~16x
+   re-read of x by the 16 row groups in a workgroup): 34.0/33.7 vs 34.1/34.9. The
+   re-reads were already served from L2; issue count is not the limit either.
+6. **Barrier elision** (`STRATA_VK_NOBAR`): removing the per-dispatch memory barrier
+   is both *wrong* (token 310 -> 4344) and slower (23.4 tok/s). Barriers are not the
+   cost; the dependency chain is.
+
+## What this implies
+
+The gap is one fixed cost per dependent dispatch (~9 µs), and it cannot be recovered
+by making dispatches wider, grouping 2–3 of them, changing where weights live, or
+tuning occupancy. It needs an order-of-magnitude fewer dispatches per token: one
+persistent/cooperative dispatch per layer (or per token) that walks the layer's op
+sequence internally, with the activation resident in shared memory — the
+megakernel direction the papers above describe.
+
+Prefill is unaffected: it is 758–766 tok/s against a 775 bar with 512-token prompts,
+within thermal noise, and its dispatches are large enough that the fixed cost is
+amortised.
