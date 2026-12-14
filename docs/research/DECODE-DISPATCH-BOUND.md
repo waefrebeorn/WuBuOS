@@ -226,3 +226,36 @@ That is where the next 70 tok/s lives - not in the experts. The candidate with t
 largest count is the norm/add/mul family, and the cheapest structural attack is to fold
 those into their neighbouring kernel's epilogue (the same trick upstream's fusion uses,
 just applied to the remnants rather than the GEMVs).
+
+## The ledger, normalised per token (32-token run, STRATA_VK_TIME_TAPE=1)
+
+    52,430 dispatches / 32 tokens = 1,638 per token  (matches the 1,691 on record)
+    733.8 ms / 32 tokens          = 22.9 ms/token    (=> 43.7 tok/s if the tape were the whole cost; measured 30.4)
+
+Per token, by count:
+
+    q8_0_mv          272      iq2xs_mv     152      iq2s_mv      136
+    q4k_mv           110      hc_norm_gamma 84      hc_mix_collapse 81
+    hc_silu_split     81      hc_combine    80      wacc         80
+    silu_mul          80      iq2xxs_mv     78      q6k_mv3      70
+    moe_route         40      dot1_sig      40
+
+**GEMV total: 818 dispatches/token - half the ledger.** 272 `q8_0_mv` alone, against
+30 layers: that is ~9 per layer, i.e. **one dispatch per expert slot**, not the batched
+`gemv_x` I read at `:1133`. That comment describes the arena path; the decode path in
+use evidently emits per-expert dispatches.
+
+So the correction to the previous entry: the experts are **NOT** fused in the active
+decode path - they are 818 of 1,638 dispatches - and #33270's recommendation applies to
+us exactly as written. Per token the fix would take 818 -> ~120 (4 per layer: gate, up,
+silu, down), i.e. **half the dispatches per token**.
+
+Time side, for ordering: q4k_mv 143 ms over 3,520 = **40 µs each**; q8_0_mv 112 ms over
+8,704 = **13 µs each**; q6k_mv3 96.8 ms over 2,240 = 43 µs each. So q4k/q6k dispatches
+are both fewer *and* far more expensive each - 110 q4k_mv/token costs 4.5 ms alone
+(143/32). The cheap-count/high-cost split says: fuse by **matrix type**, starting with
+q4k and q6k, not uniformly.
+
+`hc_norm_gamma` 84/token + `hc_mix_collapse` 81 + `hc_combine` 80 + `wacc` 80 +
+`silu_mul` 80 = 405/token of small kernels - the second target, and the one the previous
+entry guessed at. It is real, but it is half the size of the GEMV population.
