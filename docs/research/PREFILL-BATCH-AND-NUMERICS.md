@@ -128,3 +128,33 @@ Next: dump relRMS per *layer* for one bad token (the runner has per-layer hooks
 in the trace) to see whether the spike enters at the first layer (staging) or
 compounds (accumulation), and check whether `act_f16t2` is even needed when the
 activations are already f16-clean.
+
+## Bisect part 4: the spikes cluster in tokens 100-112, and every one keeps its argmax
+
+Exact path, M=128, every token above 5e-03 relRMS:
+
+    tok15 1.36e-02   tok30 1.44e-02   tok63 1.37e-02
+    tok100 2.54e-02  tok102 2.03e-02  tok106 **1.48e-01**  tok107 4.59e-02
+    tok108 4.75e-02  tok109 1.71e-02  tok110 5.04e-02  tok111 5.25e-02  tok112 5.56e-02
+
+Two shapes, both diagnostic:
+- isolated single tokens at 15/30/63 (one every ~16 rows -> the tile boundary again)
+- a **contiguous run 100-112** at 2-15e-02, worst at tok106.
+
+A contiguous degenerate run is not tile-boundary arithmetic - it is a *content*
+event: tokens 100-112 of `310 + (i*37)%1000` are 310+3700..310+4144 mod 1000,
+i.e. the sequence hits a region where the **expert routing is highly concentrated**
+(few experts, many rows each), which is exactly when a grouped/MoE GEMM path with
+a per-expert row cap or slot aliasing misbehaves. So hypothesis 2 for the spikes:
+expert slot capacity per (layer, expert) - not the pool (that is constant at 2001
+slots) but the per-expert row grouping in the grouped GEMM.
+
+Decisive for the next run: `tok106` keeps the right argmax (pf=229 dec=229) while
+being 15% off in the stream, so the error is in the *magnitude* of a few channels,
+not a permutation - compare tok106's stream against decode channel by channel and
+the offending tensor will be one whose scale is group-level (an expert down-proj
+or a per-group RMS), not a whole-matrix GEMM.
+
+Status: no fix applied. Everything above is measurement, and the prefill bar (890
+tok/s at M=1024) still carries a 1e-03..1.5e-01 residual-stream error against the
+exact path, so it is not yet a number to ship.
