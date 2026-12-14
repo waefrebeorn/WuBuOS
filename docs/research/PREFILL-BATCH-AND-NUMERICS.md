@@ -499,3 +499,34 @@ mechanical: add `i * Br` to the row term, or route GQA through the same
 sliceTensorLayout path), one still unidentified inside the missing half of the
 shader. Fix #1 first and re-run the {63,64,65,128,1024} table - if 128 and 256 go
 clean while 64 still spikes at 15, that cleanly separates them.
+
+## GQA-store "mechanism" RETRACTED by the data; a stronger structural fact found instead
+
+Tested my own claim against logs already on disk instead of patching on belief. If
+`perElemOpGqaStore` really wrote block 1's rows over block 0's (no `i*Br`), the M=128
+run would show tokens 64-127 as uninitialised garbage - NaN, or orders of magnitude
+worse - because nothing would ever have written those output rows.
+
+Measured (per-token relRMS from the M=128 and M=64 runs):
+
+    M=128  tokens 0-63    : mean 2.83e-02, max 1.49e-01
+    M=128  tokens 64-127  : mean 4.00e-02, max 8.99e-02
+    M=64   tokens 0-63    : mean 2.83e-02, max 1.49e-01
+
+Tokens 64-127 are the **same order of magnitude** as 0-63, no garbage signature, so
+the store-collision theory is dead. `iq2` evidently already carries the block
+offset. Defect #1 is retracted.
+
+What the numbers DO establish, and it is the most useful fact of the series:
+
+**the first 64 tokens produce bit-identical errors in the M=64 and M=128 runs**
+(mean 2.83e-02, max 1.49e-01 in both). The per-token error depends only on the row
+and its own causal prefix, not on how many tokens follow it in the batch. That rules
+out every batch-tail, padding and store-index class of bug and confines the defect
+to **per-row numerics inside the 64-row tile** - exactly the per-subgroup row
+handling the FA_BC=32 null result already pointed at.
+
+Remaining untested via env: clamping mode. The runner builds fa_cm2 with
+`fac.u(5, 0)` (Clamp=0, "aligned"), and the shader takes the `&= ~7` stride branch
+only when Clamp != Constant. Building with `fac.u(5, 1)` is a one-line change and is
+the last cheap discriminator between "aligned-variant numerics" and "gqa/mask path".
