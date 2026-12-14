@@ -356,3 +356,25 @@ Three routes for our 9.96 ms/token of non-kernel time, ranked by risk-to-reward:
 So the order is: measure (two timers) -> parallelise recording -> only then consider DGC.
 Nothing here contradicts the numbers already in this file; it tells us where to put the
 first effort once the measurement lands.
+
+## Attempted the cheap CPU-bound check with `/usr/bin/time -v` - INCONCLUSIVE, confounded by load
+
+    decode: 31 tok in 1.039s = 29.8 tok/s
+    User time   58.94 s
+    Wall        61.00 s      (98% of one core)
+
+The decode segment is 1.04 s of a 61 s process, so **58 s of CPU is model loading and
+quantisation** (760 dense tensors, 40 gate_inp converted, 1.66 GiB uploaded). The 98%
+figure therefore says the loader is CPU-bound, which nobody doubted, and says nothing
+about the decode gap. Recorded as a dead measurement so it is not re-run.
+
+The instrument that would settle it has to be inside the token loop, not around the
+process: two `std::chrono` pairs per token around (a) the dispatch-recording section and
+(b) `vkQueueSubmit` + fence wait, printed under an env flag. Sites confirmed in
+`src/vk_rt.cpp`: `run_graph` (~3045, the recording loop and its submit), plus the
+`vkQueueSubmit`/`vkWaitForFences` pairs at `:1551`, `:1725`, `:1792`, `:2277`.
+
+Everything needed to write that instrument is now named: the sites, the env flag, the
+expected magnitudes (recording ~9.96 ms/token if the hypothesis holds, ~0 if not), and the
+decision rule (recording-bound -> parallelise with secondary command buffers; not ->
+re-open the dependency-chain question).
