@@ -97,3 +97,34 @@ Next: bisect the per-stage relRMS at M=256 (the harness already prints it per
 token; it needs it per stage) to find which kernel introduces the divergence,
 then either fix that kernel at large M or route those stages to the exact path
 and keep the coopmat path for the ones that stay clean.
+
+## Bisect part 3: the error has a **row-15 cliff**
+
+Per-token relRMS of the exact path at M=128 (first 100 tokens):
+
+    5e-05 1e-04 8e-05 8e-05 7e-05 9e-05 9e-05 8e-05 1e-04 1e-04 9e-05 1e-04
+    1e-04 1e-04 1e-04 | 1e-02 5e-03 3e-03 3e-03 3e-03 2e-03 1e-03 1e-03 ...
+
+Tokens 0-14 are ~1e-04. From **token 15 onward** everything sits at ~1e-03 with
+periodic 1e-02 spikes. A cliff at row 15 means a 16-row tile boundary: rows that
+fit in the first tile take one path, rows after it take another. A ~1e-03
+relative error is the signature of **bf16 activation staging** (`act_f16t` /
+`act_f16t2`, 8-bit mantissa ~ 0.4%), not of a mis-indexed GEMM (which gives O(1)
+errors or zeros). Only 1 token of 128 flips argmax, and the harness puts the
+argmax tolerance at "all but at most one", which is why M=8 kept passing.
+
+So the honest status of the "corruption" is split in two:
+1. rows >= 16: ~1e-03 `bf16`-class staging error, probably by design (llama.cpp
+   stages activations in f16 for the coopmat path too) but never measured before.
+2. a minority of tokens with 1e-02..1.5e-01 spikes and argmax flips - those are
+   the actual defect and they are what to chase.
+
+Related upstream reading: llama.cpp #12316 (coopmat `loadstride_a`/`loadstride_b`
+can be computed as 0 -> wrong tile loads), #11284 (coopmat2 validation: f32 types
+loaded straight into coop matrices "happens to work but is technically wrong"),
+#12258/#12273 (tile sizes and N padding).
+
+Next: dump relRMS per *layer* for one bad token (the runner has per-layer hooks
+in the trace) to see whether the spike enters at the first layer (staging) or
+compounds (accumulation), and check whether `act_f16t2` is even needed when the
+activations are already f16-clean.
