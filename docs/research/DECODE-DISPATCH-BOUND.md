@@ -865,3 +865,26 @@ why staging is 5 ms/token and why a flush is needed per layer.
 
 Conclusion: the only lever that matters here is FEWER SUBMISSIONS per token, and it needs expert-slot
 double-buffering so the next layer can stage while this layer executes. Nothing else on the list moves 24 ms.
+
+## CORRECTION: decode is GPU-bound at ~29 ms/token; the "8.6 ms of kernels" was an artifact
+
+`prof_seg` accumulates WAIT time per label, not kernel time:
+  dense 231.3 ms / expert 318.4 ms over 8 steps = 28.9 + 39.8 ms of WAIT per step.
+
+Those are fence waits - time the host spends waiting for the GPU to finish those tapes. Summed with `tail`
+they already exceed the 33 ms wall per token, so the GPU is busy almost the whole token. The 8.6 ms figure I
+quoted came from summing STRATA_VK_TIME_TAPE kernel durations across a run that included prefill calls, and it
+undercounts decode: not every pipeline carries timestamp queries.
+
+With that corrected, the picture inverts:
+- decode is GPU-bound, ~29 ms of GPU work per token (host staging 5 ms overlaps inside it)
+- memory floor is 2.41 GB/token, so the roofline is 384 GB/s / 2.41 GB = 159.6 tok/s
+- at 30 tok/s we are at ~19-26% of the bandwidth roofline
+
+So neither submission count (110 -> 56 gave +11%) nor staging volume (79% pool hits) is the binding
+constraint. The engine is spending ~4-5x more GPU time per token than the bytes require, which is the classic
+signature of 1,647 tiny dispatches that each under-fill the SMs plus a barrier per dispatch.
+
+le229 (one submit per layer) is kept: it is +11% and seq-clean. But the next real work is GPU-side efficiency:
+raise per-dispatch occupancy/width (batch the 8 experts of a layer into one GEMM instead of 8 GEMVs), and
+re-examine the per-dispatch barrier now that tapes are per-layer rather than per-half-layer.
