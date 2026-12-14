@@ -563,3 +563,35 @@ that needs **no** extension beyond our 1.3 device and no persistent-kernel gymna
 
 That converts 1,638 launches into ~30 and leaves the bytes untouched - which is precisely
 the gap identified between 27% and 66% of roofline.
+
+## The arrayed-binding plumbing already exists and is in production use (25 elements)
+
+The blocker I assumed - "we would need to add bindless descriptor arrays to vk_rt" - is
+already solved in this tree:
+
+    vk_rt.h:95   static Arg BArr(const Buffer* bs, int n, int binding, size_t off = 0)
+                 // n<=4 buffers bound to one arrayed binding (e.g. sec4[4])
+    vk_rt.cpp:3213  for (uint32_t e = 0; e < want; ++e) {
+                 // BArr callers pass a contiguous Buffer array (extra[] kept for
+                 // ABI-shaped callers); element e binds bs[e] so arrays larger
+                 // than 4 work (sec4 flattens ~25 dl-wrap pieces).
+
+So: one binding, `want` descriptor elements, filled from a contiguous `Buffer[]` - and a
+**25-element** array is already running in production for the dl-wrap path. The runtime
+side of "N matrices, one binding, one dispatch" is done.
+
+What is *not* yet exercised: no shader in `shaders/q4/` indexes a descriptor array
+(`grep "buffer [A-Za-z_]* {[^}]*} [a-z_]*\[\]"` returns nothing), and `BArr` has zero
+callers in `src/*.cpp`. So the missing piece is exactly one kernel plus its declaration:
+
+    layout(binding = 0) readonly buffer W { uvec4 w4[]; } w[MAXM];
+    ...
+    const uint32_t m = matrix_id_for(gl_WorkGroupID.x);   // one matrix per WG
+    uvec4 v = w[m].w4[...];                               // nonuniformEXT in practice
+
+with the matrix id -> (buffer, type, dims) table passed as a small SSBO, and the
+activation resident in shared memory so it is read once per layer.
+
+That is a bounded, testable increment with a proven harness pattern already in the tree
+(`tests/gq8_mv_test.cpp` for a new GEMV variant): correctness first against the existing
+per-matrix kernels, then one timing comparison at M=1 to show the per-boundary saving.
