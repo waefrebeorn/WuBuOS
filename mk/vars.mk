@@ -72,6 +72,15 @@ ifneq ($(strip $(WUBU_MBEDTLS_ROOT)),)
   endif
 endif
 HOSTED_TLS ?= $(HOSTED_TLS_AUTO)
+# The repo-local dev root (.cache/mbedtls-devroot) does not exist in a fresh clone, so the
+# EdDSA primitive - which calls mbedTLS unconditionally - failed to link there with 18
+# undefined mbedtls_sha512_* references. Fall back to the system mbedTLS package
+# (libmbedtls-dev, which tools/check_tree.sh already requires) for LINKING only; the TLS
+# gate above still decides HOSTED_TLS, so behaviour of the HTTPS path is unchanged.
+WUBU_SYS_MBEDTLS := 0
+ifneq (,$(wildcard /usr/include/mbedtls/version.h))
+  WUBU_SYS_MBEDTLS := 1
+endif
 OCI_TLS_CFLAGS :=
 HOSTED_TLS_LIBS :=
 ifeq ($(HOSTED_TLS),1)
@@ -80,6 +89,11 @@ ifeq ($(HOSTED_TLS),1)
   endif
   OCI_TLS_CFLAGS := -DWUBU_HAVE_MBEDTLS -I$(WUBU_MBEDTLS_ROOT)/usr/include
   HOSTED_TLS_LIBS := -L$(WUBU_MBEDTLS_ROOT)/usr/lib/x86_64-linux-gnu -lmbedtls -lmbedx509 -lmbedcrypto -Wl,-rpath,$(WUBU_MBEDTLS_ROOT)/usr/lib/x86_64-linux-gnu
+endif
+ifeq ($(HOSTED_TLS),0)
+  ifeq ($(WUBU_SYS_MBEDTLS),1)
+    HOSTED_TLS_LIBS := -lmbedtls -lmbedx509 -lmbedcrypto
+  endif
 endif
 
 # OCI objects are compiled with OCI_TLS_CFLAGS, which depends on HOSTED_TLS
