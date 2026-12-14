@@ -675,3 +675,33 @@ Port `gqa_iq1` + the four hunks, which means taking upstream's
 alongside the `fa_cm2.comp` offsets. That is a real port, not a one-liner - and it
 is the first time this session the target is code known to be correct upstream.
 Gate on {63,64,65,128,1024} with FA on, require 6.7e-06, then take the ~14%.
+
+## #18938 claim RETRACTED (seventh): the dispatch proves gqa_iq1 is unused in our call
+
+Read the actual grid for the fa_cm2 dispatch, `q4_runner.cpp:1852`:
+
+    d.grid[0] = (M + fa_br - 1) / fa_br;   d.grid[1] = NH;
+
+grid.x = ceil(M/Br) = **1** at M=64, grid.y = NH = 32 heads. So one workgroup owns
+one head and a 64-token row tile, and the 64 rows arrive through
+`sliceTensorLayoutNV(tensorLayoutQ, i * Br, Br, ...)` with i=0. In upstream, `gqa_iq1`
+is `gl_WorkGroupID.x` and is only used when the dispatch splits (token, head) pairs
+across workgroups (`qrow = gqa_ratio > 1 ? gqa_iq1 : i*Br`). Our dispatch never
+takes that mode, so **#18938's four hunks are the right diff for a different
+dispatch model** - not our bug. The confirmation I offered last turn (swapped
+ne1/ne2) was reading push fields as ggml dimension semantics without checking the
+grid, which is the same mistake in a new costume.
+
+Also fetched upstream's `flash_attn_base.glsl` (347 lines) against our vendored
+copy (220): upstream defines `GQA_TOK` as spec constant **17** and the
+`row_tok`/`row_head` helpers at 246-292. Our copy has none of it.
+
+### Standing conclusion after seven retractions
+
+Reading cannot settle this. The port is a reduced, hand-edited snapshot (347 vs 680
+shader lines, 220 vs 347 base lines) missing a feature set that upstream added over
+two years, and every one of my localised theories - seven now - has died against
+measurement or against the dispatch facts. Port upstream's `flash_attn_cm2.comp` +
+`flash_attn_base.glsl` + the spec-constant 17 (`GQA_TOK`) and push layout, behind
+`Q4FA_UPSTREAM=1`, and gate on {63,64,65,128,1024}. Stop theorising about which
+line in the half-copy is wrong.
