@@ -259,3 +259,38 @@ q4k and q6k, not uniformly.
 `hc_norm_gamma` 84/token + `hc_mix_collapse` 81 + `hc_combine` 80 + `wacc` 80 +
 `silu_mul` 80 = 405/token of small kernels - the second target, and the one the previous
 entry guessed at. It is real, but it is half the size of the GEMV population.
+
+## Correction to the "one dispatch per expert slot" claim
+
+`q8_0_mv` is not an expert kernel. It is selected by **weight type 8** in the gemv helper
+(`q4_runner.cpp:104  case 8: nm = "q8_0_mv"; break;`), so its 272/token is the count of
+Q8_0 *weight matrices* multiplied per token, and the loader log gives them directly:
+
+    40 gate_inp tensors converted to Q8_0   =  40
+    ssm_beta_alpha, 8 per layer x 30 layers = 240
+                                              ---
+                                              280  ~= 272 observed
+
+So the population is **distinct weight matrices, one dispatch each** - not expert slots
+collapsed one-per-dispatch. The previous entry's "818 GEMV dispatches = per-expert, fuse
+to ~120" is therefore **wrong in mechanism** and retracted: fusing KUSE slots cannot
+touch q8_0_mv at all, because those 272 multiplies are 272 different weights.
+
+What that changes:
+
+- Fusing experts would only help where the *same* matrix is indexed by expert - which the
+  `gemv_x` + slot-table path already does where it is used. So "818 -> 120" is not
+  available by that route.
+- The real lever this ledger exposes is different and harder: **272 + 152 + 136 + 110 + 78
+  + 70 = 818 separate small GEMVs per token, each a different weight**. Cutting that needs
+  a *multi-matrix* dispatch (bindless/descriptor-array GEMV batching several weights per
+  launch), not expert fusion.
+- Before building it, the honest check is whether the per-dispatch cost is dominated by
+  the dispatch itself or by the weight fetch: q8_0_mv at 13 µs for a 2048x8192 Q8_0 matrix
+  (4 MiB) is ~330 GB/s, i.e. **already near the bandwidth ceiling** - so fusing them would
+  save dispatch overhead (~2-3 µs of 13) and not the traffic.
+
+That last number is the one to respect: it says the GEMV aggregation is *not* where 70
+tok/s is hiding, and it is consistent with the earlier finding that q8_0 GEMV costs 7 µs
+isolated vs 16.3 µs in-stream - the gap is the *dependency chain between* dispatches, not
+the dispatches' own work.
