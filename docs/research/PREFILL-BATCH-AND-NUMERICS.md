@@ -247,3 +247,36 @@ token pattern - one more reason the M=8 gate never saw any of this.
 Remaining unknown: whether tok106's 1.48e-01 (seed 0, original stream) is the tail
 of that distribution or a second, distinct defect. The gdn_step closure test
 (chunked vs C=1 vs float64 host model) answers it and is specced above.
+
+## Bisect part 8: chunk carry REFUTED - the error is length-compounding, not per-chunk
+
+Shard prediction: if the C=16 chunk *carry* were the source, M=17 - exactly two
+chunks, one carry - would already show the spike at token 16.
+
+Measured, M=17 exact path:
+
+    tok13 4.72e-06 | tok14 5.04e-06 | tok15 5.70e-06 | tok16 4.52e-06
+
+Token 16, the first token of the second chunk, is **clean to 4.5e-06**. One and
+two chunks are bit-level exact, so the chunk state carry itself is sound and the
+algebra around it is right. Part 6/7's conclusion is withdrawn.
+
+What the whole series actually looks like:
+
+| M | chunks | exact-path max relRMS |
+|---|---|---|
+| 16 | 1 | 5.7e-06 |
+| 17 | 2 | 5.7e-06 |
+| 64 | 4 | 1.4e-02 |
+| 128 | 8 | 1.5e-01 |
+
+Monotone in M (and in chunk count) once past two chunks, which is a **compounding**
+signature, not a boundary signature: something that scales with sequence length.
+The remaining candidates, all length-scaling and none of them touched by any knob
+tried so far: the KV cache precision (a quantised K/V would grow error with the
+number of keys summed), the KV position/index arithmetic past some capacity
+stride, and attention's online-softmax running max across the sequence.
+
+Next measurement that separates them (cheap, no code): M=32 and M=48 against
+M=33/M=49 - if the error steps at multiples of the KV stride rather than smoothly
+in M, it is the KV path; if it grows smoothly, it is accumulation.
