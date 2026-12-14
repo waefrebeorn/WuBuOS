@@ -77,6 +77,26 @@ All measured with `Q4DEC_N=512` (interleaved pairs) or 128 tokens, `last=653` an
    is both *wrong* (token 310 -> 4344) and slower (23.4 tok/s). Barriers are not the
    cost; the dependency chain is.
 
+## The gate for the megakernel: a grid-wide barrier works here
+
+A decode megakernel needs the whole grid to sync between a layer's stages without
+returning to the host. Vulkan has no cooperative launch, so the test is a software
+arrival barrier over co-resident workgroups (`shaders/q4/persist_bar_test.comp`,
+gated by `tests/persist_bar_test.cpp`):
+
+- **0.48–0.49 us per grid barrier**, independent of grid size from 8 to 80
+  workgroups of 256 threads.
+- **Co-residency ceiling: between 80 and 160 workgroups** on this GPU (20 SMs).
+  At 160 the spin budget trips and the kernel reports failure rather than hanging,
+  so the limit is measurable rather than assumed.
+- Launch baseline for the same tape: ~0.03 ms.
+
+So a layer can be expressed as one persistent dispatch with ~10 internal barriers:
+80 WGs x 256 threads, each grid-striding over its share of rows, at ~5 us of
+synchronisation per layer — against the ~9 us per dependent dispatch paid today,
+~1700 times a token. The primitive is cheap; the work is rewriting a layer's op
+sequence as a persistent kernel with activation tiles resident in shared memory.
+
 ## What this implies
 
 The gap is one fixed cost per dependent dispatch (~9 µs), and it cannot be recovered
