@@ -1013,3 +1013,19 @@ would take 1,554 -> a few hundred dispatches. At 5 us each that is 21.7 -> ~8 ms
 called "falsified" earlier in the session, but that was measured before the hot set, before the leg229 tape
 merge, and on a powersave governor - all three of which changed the cost structure, so it deserves a retest
 rather than a citation.
+
+## Retest of the two "falsified" knobs under the new cost structure (interleaved, hot set on)
+
+```
+        hot      Q4QFUSE=1   Q4ILP=1
+r1      35.5     35.1        35.9
+r2      35.7     34.8        35.8
+```
+
+Q4QFUSE is STILL a small loss even with the hot set, the leg229 tape merge and a performance governor - so the
+earlier falsification holds and is now retested rather than merely cited. Q4ILP is +0.1 to +0.3, i.e. inside
+noise; not worth a default change on that evidence.
+
+Which means the dense 21.7 ms is not recoverable by flipping an existing switch: the 1,554 dense dispatches have
+to become fewer dispatches, or the per-dispatch 10 us of overhead has to go some other way (fewer barriers,
+wider kernels, or a persistent-thread work graph). That is a real build, not a flag.
