@@ -1060,3 +1060,31 @@ which is a very different (and much smaller) problem than the one inherited from
 Next, in order: (1) resolve what `[gemv]` compares so the gate reads the right line;
 (2) drive 0.284 down with nb01/nb02 strides read off ggml's nb[1]/4 rather than by
 analogy; (3) only then time it.
+
+## What the two metrics actually are (`tests/q4_runner_test.cpp:80-112`)
+
+    pass 1  setenv("PF_GEMV","1"); prefill(); unsetenv  -> "tokN[gemv]:"  logic exactness
+            tol 1e-4, requires argmax EXACT for every token
+    pass 2  coopmat GEMM                                -> "tokN:"        accuracy bound
+
+So `tokN[gemv]` is the **PF_GEMV forced-GEMV logic-exactness pass**, and its NaN is not
+"the shader produced NaN" - it is that pass's streams being uninitialised: `nonfinite=8192`
+on every token is exactly one token's worth of `HID=8192` floats, i.e. the whole snapshot
+was never written.
+
+That makes the next question precise instead of exploratory: **why does the fa_up
+dispatch write nothing in the PF_GEMV pass while writing fine in the coopmat pass?**
+Candidates, in order:
+
+1. `PF_GEMV=1` changes the K/V cache residency or size for that pass, so `fa_kv`/`fa_kv`
+   -derived push values differ from the pass that built the mask (`pf_famask_kv` is
+   cached across passes and only rebuilt when `fa_kv` changes - a stale-mask trap that
+   is now in play across two passes with different state);
+2. the `faki` static buffer is sized from `M` on first use and reused, fine here, but
+   BT/BI now point at the same zeroed block as KI and the bias path may read past it;
+3. O is `writeonly`; if the pipeline's descriptor for binding 5 was created in a pass
+   whose buffer was later replaced, the store lands nowhere visible.
+
+Nothing here is shader work. It is all host state across two passes - and the
+`pf_famask_kv` cache is the one that has already been identified as latent and is now
+demonstrably exercised twice with different cache state.
