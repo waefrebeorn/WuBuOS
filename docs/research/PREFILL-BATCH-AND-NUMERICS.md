@@ -910,3 +910,31 @@ Note the binding count: the upstream base declares **8** buffer bindings (V and 
 alias binding 5, MO is 6, KI is 7), where our current call passes 6. The runner's
 `names[]`/arg count must match or the pipeline fails to create - which is a loud
 failure, not a silent one, so at least that class is self-revealing.
+
+## Dispatch attempt: blocked on the graph's pipeline registry, not on the shader
+
+Wrote the 33-field push and 8 bindings, ran M=64 with `Q4FA_UPSTREAM=1`, and it
+aborted **loudly**:
+
+    strata-vk: run_graph: dispatch of unbound pipeline: fa_up
+
+Diagnosis: `run_graph` resolves recorded dispatches against the name registry built
+from `names[]` at compile time (`for (auto* n : names) if (n != "fa_cm2")
+pipe[n] = ctx.pipeline(lib, n);`). `fa_up.spv` is loaded by an explicit
+`ctx.pipeline(lib, "fa_up", fac18)` outside that list, so the pipeline object exists
+and its spec constants validate, but the graph has no entry for the name.
+
+Fix is one line in the registry, not a shader change:
+
+    names[] += "fa_up"        (or register it in the same map run_graph consults)
+
+Everything else about the attempt is already known-good: the 18-constant block is
+accepted, the 8 binding indices are read off the shader (0 Q/QF32, 1 K, 2 V, 3 M/MA,
+4 S, 5 O/OV4, 6 MO, 7 KI), and the 33-field values are written down at the dispatch
+site. The gated dispatch was reverted so no broken path is left in the tree; the
+pipeline creation stayed (it is verified) and `full40` is green again at
+`token 310 -> argmax 279`.
+
+Note for the next leg: the failure mode here is a clean abort with a named pipeline,
+which is the good kind. The bad kind would be a silently mis-bound push that still
+produces plausible attention.
