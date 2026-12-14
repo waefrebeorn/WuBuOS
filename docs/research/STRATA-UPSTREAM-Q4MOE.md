@@ -127,3 +127,16 @@ ffn) into one dispatch.
 
 Recorded because it is the difference between "queue is a nice idea" and "queue is worth measuring":
 the arithmetic is identical, the speedup is 3.90x, and the only blocker is output-buffer plumbing.
+
+### Blocker removed: the queued kernel can write several output buffers
+
+`q4k_mv_q` now indexes a Y descriptor array (`buffer YT { float yt[]; } ybuf[4]`, `nonuniformEXT`).
+`tests/q4k_q_test` splits its four matrices across two output buffers:
+
+    reference   4 dispatches   0.058 ms
+    queued      1 dispatch     0.016 ms   3.57x
+    bit-identical: YES (0/160 differ), counters 0/0
+
+The array MUST be sized: vk_rt's `reflect_bindings` walks only `OpTypeArray`, so `ybuf[]` reflects
+as a count of 1, the second descriptor is never bound, and writes to `ybuf[1]` vanish silently
+(measured: 48 of 160 rows zero). With `ybuf[4]` the two-buffer case is exact.
