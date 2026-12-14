@@ -187,3 +187,37 @@ KV tile size and watch the cliff move off token 15.
 Correction to part 3: "16-row tile" there was read as a GEMM batch tile. It is
 the same number but the boundary is in the KEY dimension, which is why every GEMM
 knob left it untouched.
+
+## Bisect part 6: FOUND - the C=16 chunked delta rule, not attention, not GEMM
+
+Read the two candidates end to end instead of guessing:
+
+- `qsa_attn_g.comp` accumulates in **f32** over **256-position** blocks with an
+  online-softmax rescale. At M=128 the whole prefill is ONE block, so attention
+  cannot produce a 16-boundary or a cross-tile drift. Attention is cleared.
+- `gdn_step.comp` line 30: `const uint C = 16u;`, line 61: `for (t0 = 0; t0 < ntok;
+  t0 += C)`, and the recurrent state is carried in SSBO **between chunks**
+  (`S = g_C*S + sum_s exp(G_C-G_s) * U_s (x) k_s`, lines 145-155).
+
+That is the cliff, exactly:
+- decode: ntok = 1 -> one chunk, no carry at all -> bit-exact baseline
+- prefill: ntok = 128 -> 8 chunks, 7 state carries
+- tokens 0-15 = chunk 0, no carry yet -> 1e-04
+- token 15 = chunk 0 done, chunk 1 begins -> the cliff
+- tokens 100-112 = chunks 6-7, where the carried state is oldest and the gate
+  decay term `g_C` has been applied the most times -> the 2-15e-02 spikes
+- PF_GEMV / Q4CM2GU_OFF / Q4CM2IQ change nothing because the chunking is in the
+  delta-rule algebra, not in a GEMM
+
+So "prefill is 10x noisier than decode" is the **chunked delta-rule
+reformulation** (a different, algebraically-equivalent summation order over 16
+tokens) versus decode's plain sequential recurrence. The plateau ~1e-3 is f32
+rounding in that reformulation and is expected; the 1.48e-01 outlier at tok106 is
+NOT explained by it and still needs a look.
+
+Test that closes it, no GPU sweeps needed: a standalone `gdn_step` test (the
+mk_gdn_test pattern) that runs ntok=64 through the C=16 kernel and through a
+C=1 sequential loop, comparing against a float64 host model of the recurrence.
+If the C=16 kernel tracks the host model to ~1e-6 then the reformulation is sound
+and the residual is f32 order-of-summation; if it does not, the chunk algebra has
+a real defect and tok106 is the witness.
