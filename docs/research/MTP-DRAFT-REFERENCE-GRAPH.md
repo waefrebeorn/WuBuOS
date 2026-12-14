@@ -134,3 +134,38 @@ prerequisites, neither of which exists yet:
 
 Measured acceptance so far is one step deep: 6/8 rank-1. The p^2/p^3 terms in that table are a projection from
 p=0.75, not measured - the chain has to exist before those numbers mean anything.
+
+## prefill() as a verify pass: cost is FIXED, not per-token — and it is ~28x a decode pass
+
+`Q4VERIFY=1,4,8` runs each M twice and prints the per-token cost:
+
+```
+M=1 rep=1  ms=673.97  (674.0 ms/token)   argmax=198
+M=4 rep=1  ms=685.84  (171.5 ms/token)   argmax=220
+M=8 rep=1  ms=695.60  ( 86.9 ms/token)   argmax=198
+```
+
+So batching DOES work (M=8 costs the same as M=1), but the fixed cost is ~680 ms against **24 ms for a decode
+pass** - 28x. Verification cannot ride on `prefill()` while that overhead exists. The "+1 trunk pass" line in
+the chain arithmetic earlier assumed 24 ms; the real number for this path is 680 ms, which would make a chain
+25x slower than plain decode.
+
+Kernel tape during the same run (aggregate, whole run incl. two prefill calls) - where the time is:
+
+```
+52.2 ms 15.6% n=544  q8_gemm
+38.4 ms 11.5% n=140  q6_gemm
+32.0 ms  9.6% n=220  q4k_gemm
+26.5 ms  7.9% n=143  q4k_mv
+23.9 ms  7.1% n= 70  q6k_mv3
+20.0 ms  6.0% n=273  q8_0_mv
+19.6 ms  5.8% n=160  act_f16t2
+17.6 ms  5.2% n=  2  q5_gemm      <- the 350 MB logits projection, twice
+```
+
+The top kernels sum to ~230 ms of the 676 ms, so ~450 ms is outside the kernels: staging / submit / drain in
+the pf path. That is the thing to profile next, not the GEMMs.
+
+Decision: do NOT wire prefill-based verification. Either the pf path's fixed overhead comes down to decode-pass
+territory, or the decode path grows an M=k mode. Both are measurable; the pf path is now the cheaper lead
+because the overhead is a constant, not a scaling law.
