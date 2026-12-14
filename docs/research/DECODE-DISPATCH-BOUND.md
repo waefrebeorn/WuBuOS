@@ -843,3 +843,25 @@ with the submission problem, so it is not the lever.
 Next: cut submissions. (1) skip the seg1/seg2 split when Q4RUN_PROFILE is off; (2) double-buffer expert
 slots so layer i+1 stages while layer i executes, which removes the per-layer flush - the single largest
 structural win available and the prerequisite for a one-tape-per-token step.
+
+## Where the 33 ms actually goes (Q4RUN_PROFILE deltas, pos 8 -> 32 over 24 steps)
+
+```
+pos  8: stage=0.20s rec=0.02s sub=0.01s wait=0.59s   pool hits=1275 miss=1285
+pos 32: stage=0.32s rec=0.07s sub=0.02s wait=1.29s   pool hits=8063 miss=2177
+delta / 24 steps:  stage 5.0 ms   rec 2.1 ms   sub 0.4 ms   wait 29.2 ms
+```
+
+So per token: **wait is 29 ms of the 33 ms wall**, staging 5 ms, recording 2 ms, and the host-side
+submit CALL is 0.4 ms - i.e. essentially free.
+
+That corrects my previous commit's wording: submissions cost nothing on the host, but ~80 submissions per
+token still cost ~24 ms of GPU-side serialisation that shows up in `wait` (~300 us per submit+fence cycle),
+because each small tape pays command-buffer setup and the barrier/cache transitions at its edges. The number
+was right, the attribution was not.
+
+Also measured: expert pool `hits=1275 miss=1285` at pos 8 - half of all expert accesses are misses, which is
+why staging is 5 ms/token and why a flush is needed per layer.
+
+Conclusion: the only lever that matters here is FEWER SUBMISSIONS per token, and it needs expert-slot
+double-buffering so the next layer can stage while this layer executes. Nothing else on the list moves 24 ms.
