@@ -281,3 +281,7 @@ Design for the share (next session):
 4. Parity gate: same seeded decode with share=0 and share>0 must produce the same argmax sequence on the golden
    seq; bit-exactness is not expected (fp vs int dot), so the gate is argmax parity + logit delta bound.
 5. Measure: decode tok/s vs share count 0/1/2/3 experts per layer (out of 8), interleaved.
+
+## leg259: CPU Q4_K decode matches the GPU kernel
+
+tests/q4k_cpu_parity.cpp decodes Q4_K blocks on the host (d/dmin fp16, 6-bit scale_min unpack, 32-element sub-blocks from qs[g*32+r] low/high nibbles) and compares against q4k_mv_ilp on the same random blocks: MATCH, max rel 4.7e-6, 0/64 rows over 1e-4. The CPU-side block format is now verified independently of the shader, which is the prerequisite for the host expert share.
