@@ -1236,3 +1236,36 @@ Those launches are 14-18 us apiece on tiny tensors - far too short to be bandwid
 9.05 ms of the 25.2 ms token. That is the case for BATCHING: fewer, larger dispatches over the same bytes, which
 is exactly what `gemv_x` already does for experts. Extend that mechanism to groups of dense GEMVs that share an
 input (per-layer q/k/v and qkv_gate/beta_alpha), and the win does not depend on any unverified geometry theory.
+
+## THE BAR IS STRATA'S OWN ENGINE ON THIS BOX - 854/113 reproduced here, with --spec 2 and a CPU expert share
+
+Correction to my own framing: llama.cpp was never the reference. The bar (775.12 prefill / 104.70 decode) is
+**Qwen4-35B-A3B UD-IQ2_XXS through Strata `generate`**, and it was reproduced on THIS machine (RTX 5050):
+
+    src/brain/GAP-REGISTER.md:2825-2832 (2026-12-09, "Qwen4 Strata warm REPRODUCED firsthand (854/113)")
+      build: /tmp/strata-q4lite from Strata HEAD 3c18849d, -DSTRATA_GEOMETRY=q4_lite -DSTRATA_OWN_CPU_QUANT=OFF
+      run:   pack /tmp/strata-pack-qwen4, --native TRUNK40 --expert-profile STRP --expert-cache 0
+             --spec 2 --prefill 512, 256-token prompt / 32 generated
+      RESULT: prefill 853.94 tok/s, decode 113.00 tok/s, TTFT 377.5ms
+      experts: 858 streamed by DMA, 2305 resident, 1165 on CPU (share 0.72)
+
+So 113 > 104.7 was achieved on this hardware by the Strata engine, and the difference from our Vulkan runner is
+not a kernel-tuning delta. Three pillars, of which we have one:
+
+1. **`--spec 2` speculative verification** - 2+ tokens accepted per weight pass. We have NO speculative path in
+   the q4_runner loop (prefill() can batch, and Q4VERIFY was written to measure it, but there is no accept loop
+   and the MTP draft path does not execute in the runner).
+2. **CPU expert share 0.72** - Strata computes most expert work on the CPU from its RAM copy while the GPU runs
+   the dense path. Our Vulkan runner has no CPU compute path at all (only prefetch threads): every expert runs on
+   the GPU and competes for the same 384 GB/s bus as the dense weights.
+3. **DMA staging + resident cache** - the one pillar we DO have (leg233-236 hot-resident pool, staging delta now
+   zero). This is why staging work stopped paying: it was never the missing pillar.
+
+Arithmetic of the gap: 36 raw tok/s x ~2.7 tokens/pass at 75% acceptance (our own measured MTP rank-1 rate,
+6/8) is ~97 tok/s, and the CPU expert share adds independent (non-GPU) bandwidth on top. That is how 113 is
+reachable - not by making the existing single-token GPU path 3x faster, which is what every kernel optimisation
+in this file has been trying to do.
+
+Next concrete step: a k-token verify + accept loop in the q4_runner (prefill() already exists as the batched
+forward; the accept/rollback logic and the draft source are the new work), then the CPU expert fallback for
+non-resident experts. Both mirror Strata's own design rather than inventing anything.
