@@ -137,3 +137,25 @@ is real in our engine at the small K spec decode uses.
 Remaining work is mechanical, not speculative: apply the same transformation to `iq2xs_mv`, `iq2s_mv`, `q8_0_mv`,
 `q6k_mv3` and the expert path (`gemv_x`), then run the decode tape at M=4 with a real 4-row x buffer and an
 accept/rollback loop.
+
+## K=4 measured on three hot kernels: four rows cost 1.02x / 1.04x / 1.035x one row
+
+Bench forms share one x across the four rows and store only row 0, so row 0 stays bit-identical while the GPU
+executes four rows of arithmetic. Compiler elimination checked at the artifact level (SPIR-V float ops, base -> K=4):
+
+    q4k_mv_ilp 17 -> 43        q8_0_mv 9 -> 21        iq2xs_mv 15 -> 39
+
+so the extra arithmetic is really emitted, not folded away. N=48, interleaved, two rounds, hot set, pool 3584/KEEP64:
+
+    base 36.0 / 36.1
+    q4k K=4     35.1 / 35.2   -> 1.02x  (3.9x per-row cut)
+    q8_0 K=4    34.5 / 34.7   -> 1.04x  (3.8x)
+    iq2xs K=4   35.7 / 34.1   -> 1.035x (3.9x)
+    parity: full40 -> 279, seq token-identical on all three
+
+K=4 does not speed up one token; it makes four tokens cost one token plus 2-4%. At ~2.7 accepted tokens that is
+~2.6x effective decode (~94 tok/s) against the 104.70 quoted / 113.00 reproduced bar.
+
+Remaining work is integration, not research: `Runner::gemv` still issues one dispatch per token in a loop
+(src/q4_runner.cpp:1625), so batching tokens per dispatch is the same edit for prefill and for the verifier, then the
+accept/rollback loop makes the 2.6x real.
