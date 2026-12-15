@@ -68,3 +68,38 @@ Order of work:
 1. Hazard-tracked barrier elision in the tape builder (read/write sets from `Dispatch::args`).
 2. Re-check `Q4ROUTE_ASYNC` after (1) - VulkanForge's G-7 says our async negative was a barrier artifact.
 3. GDN-specific barrier reduction following PR #20377 (3 -> 2 per step) if (1) does not already cover it.
+
+## What the numbers add up to: we are at 23% of roofline, the bar is 66%
+
+With the barrier work exhausted, the accounting is now unambiguous:
+
+```
+decode 36.0 tok/s            = 27.8 ms/token
+traffic per token (measured) = 2.41 GB
+achieved bandwidth           = 87 GB/s   = 23% of 384 GB/s
+104.7 tok/s needs            = 252 GB/s  = 66% of roofline
+ratio to the bar             = 2.91x
+```
+
+**66% of peak bandwidth is an ordinary number for a competent Vulkan GEMV** - it is what llama.cpp is doing when
+it hits that decode rate on the same card. So the gap is not dispatch count (barrier elision is now measured out:
++2.9% total), and it is not physics. It is per-kernel bandwidth efficiency, and it is roughly 2.9x.
+
+The precedent that says this is reachable: the same wide-load rewrite that leg230 applied to `q5k_logits` made
+that kernel **2x faster per call**. The reason it showed no end-to-end change is that `q5k_logits` runs once per
+token, while `q4k_mv` (4.32 ms/token), `q8_0_mv` (3.32), `q6k_mv3` (2.82), `iq2xs_mv` (2.33) and `iq2s_mv` (2.14)
+run 110-272 times. Applying the load pattern where it is hot is the same change with the payoff attached.
+
+Concretely, `q4k_mv.comp` today loads a 4-byte word per 4 elements:
+
+    const uint w = w4[qb >> 4u][(qb >> 2u) & 3u];
+
+llama.cpp's M=1 path uses 16-byte vectors (uvec4) per lane and dequantizes into registers/shared memory, so the
+instruction count per byte drops ~4x and the kernel stops being issue-bound. It is the same transformation as
+leg230, on the kernel that actually dominates.
+
+Order of work from here:
+1. `q4k_mv` wide-load body (4.32 ms/token, biggest single line).
+2. `q8_0_mv` (272 dispatches/token, 3.32 ms) - the count leader.
+3. `q6k_mv3`, `iq2xs_mv`, `iq2s_mv`.
+Gate each on `seq:` + `full40`, measure interleaved, and keep only what moves the number.
