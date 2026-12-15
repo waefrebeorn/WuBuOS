@@ -1,0 +1,38 @@
+# Personal API — deployment note (WuBu box)
+
+Live endpoint: Atomic Engine (strata-poly) serving Qwen4-35B-A3B UD-IQ4_XS on
+`http://127.0.0.1:8084/v1` (OpenAI-compatible), `max_model_len` 524288, 1 slot,
+q4_0 KV in host RAM. Hermes2 (`~/.hermes2`, local-only) points at this URL.
+
+Measured (2026-12-15, `tools/engine_ctx_test.py`):
+- 512k window (524,288): fresh 656.2 s → 788.0 tok/s; refire 0.42 s / 523,210 cached
+  (99.99 %); branch 175.89 s / 413,696 cached (79 %) → 622.7 tok/s on the new tail.
+- 256k (261,620 measured): fresh 274.62 s → 952.7 tok/s; branch 66.33 s /
+  208,896 cached (80 %).
+- Compaction point: 50 % of 524,288 = 262,144 tokens (Hermes2
+  `compression.threshold = 0.5`).
+
+Engine choice:
+- Atomic: the only engine with server-side prefix reuse (89 % @128k, 80 % @256k/512k)
+  and the only one measured at 256k/512k. Use it for agentic/multi-turn traffic.
+- Basalt NVFP4 (Qwen4 pack): cold prefill 4483 tok/s @32k, 3198 @128k, but 0 % branch
+  reuse and a KV-pool ceiling of 261,708 cells — the 261,620 compaction prompt is
+  rejected even at `max_tokens 1`; 256k is Atomic-only. Useful for single long
+  prompts ≤ ~257k tokens.
+- seppia IQ4_XS: 917.6 tok/s @32k, 0 % branch; last of the three.
+- Inkling 2 Mini: Basalt NVFP4-MX8 1701.7 tok/s @32k, 5/5, but 128k needs 631 MiB
+  more than the 8 GB card (spill plan; 98,304 fits); Atomic 128k 1010.1 tok/s,
+  4/5 (reverse-'straw' miss), 93 % branch.
+
+Operational notes:
+- The 512k server holds 7.48 GiB VRAM; stop it before loading Basalt/Inkling
+  (`fuser -k 8084/tcp`, then start the other engine on 8081, then restore 8084).
+- Basalt/Atomic are started as transient systemd user units (`systemd-run --user
+  --unit=...`); `systemctl start` fails on them after they exit.
+- Harness: `tools/engine_harness.py` (--ttft, --timeout, --session, --json on the
+  ctx test); logs append to `docs/bench-results/harness.jsonl`.
+- Nightly (02:30, cron): harness row + 524k ctx test on 8084, commit/push
+  (`tools/nightly_basalt.sh`).
+- Swarm: Hermes2 one-shot agents edit git worktrees (`tools/swarm_worktrees.py`);
+  the coordinator runs the deterministic verify and applies patches; 6/6 impl tasks
+  verified in round 2.

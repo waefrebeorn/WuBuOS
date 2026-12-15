@@ -1,0 +1,28 @@
+# Engine decision matrix — WuBu box (RTX 5050 8 GB, 93 GB RAM)
+
+Cell format: cold prefill tok/s · branch wall (cached tokens) · swarm wall.
+All numbers measured 2026-12-15 with `tools/engine_harness.py` / `engine_ctx_test.py`
+on the same box; unsourced cells are marked "not measured". Source:
+`docs/research/ENGINE-LONGCTX-ASSESSMENT.md` (swarm draft t6 cross-check).
+
+| Engine | 32k | 128k | 256k | 512k |
+|---|---|---|---|---|
+| Atomic IQ4_XS | 1097.4 · 8.57 s (16,384c) · 7.61 s | 1199.7 · 23.48 s (106,496c, 89 %) · not measured | 952.7 · 66.33 s (208,896c, 80 %) · not measured | 788.0 · 175.89 s (413,696c, 79 %) · not measured |
+| Basalt NVFP4 (Qwen4 pack) | 4483.2 · 4.79 s (0c) · 1.84 s | 3198.2 · 31.56 s (0c) · not measured | BLOCKED: KV pool 261,708 cells rejects the 261,620-token compaction prompt (even max_tokens 1) | not measured |
+| seppia IQ4_XS | 917.6 · 23.38 s (0c) · 9.13 s | not measured | not measured | not measured |
+
+Guidance:
+1. Cold prefill: Basalt NVFP4 wins everywhere measured (4483 @32k, 3198 @128k, ~2.7× Atomic);
+   seppia is last (918).
+2. Branch/agentic reuse: Atomic's global prefix tree is the only partial-prefix cache
+   (89 % @128k, 80 % @256k/512k); Basalt/seppia recompute from 0 cached — Basalt's recompute
+   is fast, seppia's is not.
+3. 256k is Atomic-only on this box (Basalt's pool ceiling rejects the 261,620-token compaction
+   prompt); 512k is measured only on Atomic; swarm wall measured only at 32k
+   (Basalt 1.84 s < Atomic 7.61 s < seppia 9.13 s).
+
+Inkling 2 Mini (separate model, NVFP4-MX8 on Basalt / UD-IQ2_XXS GGUF on Atomic):
+- Basalt: 32k 1701.7 tok/s, 5/5 accuracy, branch 0 cached, swarm 7.35 s (1 slot);
+  128k blocked — spill plan needs 631 MiB more than the 8 GB card at 131072
+  ("--max-context 98304 fits").
+- Atomic: 128k 1010.1 tok/s, 4/5 (reverse-'straw' miss), branch 93 % cached, swarm 5.4 s.
