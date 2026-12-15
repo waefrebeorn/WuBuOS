@@ -56,3 +56,11 @@ Inkling 2 Mini (separate model, NVFP4-MX8 on Basalt / UD-IQ2_XXS GGUF on Atomic)
   prompt with "not enough VRAM to grow the attention cache"; ceiling between 131k and
   259k.
 - Atomic: 128k 1010.1 tok/s, 4/5 (reverse-'straw' miss), branch 93 % cached, swarm 5.4 s.
+## Same-task worker A/B (2026-12-15)
+
+`--ttft` on `engine_ctx_test.py` + `engine_session_test.py` (2 files):
+- Inkling Mini: 88.3 s, verify 0, diff +13/−1.
+- Qwen4-35B-A3B: 1019.8 s, verify 0, diff +105/−6.
+
+Read: for scoped/multi-file edits Inkling Mini is ~11× faster with a much smaller
+diff; keep Qwen4 for wide/ambiguous work.

@@ -12,7 +12,8 @@ import engine_harness as H
 args = sys.argv[1:]
 json_out = "--json" in args
 quiet = "--quiet" in args
-args = [a for a in args if a not in ("--json", "--quiet")]
+ttft = "--ttft" in args
+args = [a for a in args if a not in ("--json", "--quiet", "--ttft")]
 base, tag, target = args[0], args[1], int(args[2])
 gen = int(args[3]) if len(args) > 3 else 16
 base = base.rstrip("/")  # (a) avoid a doubled slash when base ends with '/'
@@ -48,6 +49,11 @@ def ask(p, sid):
 _run = f"{int(time.time())}-{uuid.uuid4().hex[:8]}"
 S, N = f"session-test-{_run}-s", f"session-test-{_run}-n"
 fresh = ask(prompt, S)
+if ttft:
+    tt = H.ttft_stream(base, "qwen4-35b-a3b", prompt, session=S)
+    fresh["ttft_s"] = round(tt["ttft_s"], 3) if tt.get("ok") else None
+    if not tt.get("ok"):
+        fresh["ttft_error"] = tt.get("error")
 branch_same = ask(prompt + " (branch id 0)", S)
 branch_new = ask(prompt + " (branch id 0)", N)
 tests = {"fresh_session": fresh, "branch_same_session": branch_same,

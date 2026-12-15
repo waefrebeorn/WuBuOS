@@ -21,6 +21,7 @@ ap.add_argument("target_tokens", type=int)
 ap.add_argument("gen", nargs="?", type=int, default=16)
 ap.add_argument("--model", default="qwen4-35b-a3b")
 ap.add_argument("--json", action="store_true", help="print the row as a single-line JSON object")
+ap.add_argument("--ttft", action="store_true", help="also measure time to first streamed token for the first turn")
 a = ap.parse_args()
 base, tag, target, gen, model = a.base_url, a.tag, a.target_tokens, a.gen, a.model
 
@@ -34,6 +35,11 @@ def run(p, gt):
             "ok": r.get("ok"), "error": r.get("error")}
 
 fresh = run(prompt, gen)
+if a.ttft:
+    tt = H.ttft_stream(base, model, prompt)
+    fresh["ttft_s"] = round(tt["ttft_s"], 3) if tt.get("ok") else None
+    if not tt.get("ok"):
+        fresh["ttft_error"] = tt.get("error")
 refire = run(prompt, gen)
 branch = run(prompt + " (branch id 0)", gen)
 row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "engine_tag": tag, "base_url": base,
