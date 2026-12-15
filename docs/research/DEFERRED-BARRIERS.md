@@ -175,3 +175,17 @@ Fusion order, by measured time and COUNT:
 1. dense GEMV groups that share an input (q/k/v at 110-272 dispatches/token across q4k/q8_0/q6k/iq2*),
 2. the expert FFN RAW chain silu -> gemv -> wacc (a single fused kernel also removes 2 of its 3 dispatches),
 3. GDN prep chain (prep_conv + prep_shift + prep_l2 -> one kernel, 30 layers x 2 dispatches saved).
+
+## leg283: q8_0_mv dispatch census per layer (probe) - four same-x calls fusible into one
+
+Probe (temporary print in Runner::gemv for type 8, reverted): per layer the q8_0_mv dispatches are, in order,
+repeating every layer:
+    rows=260 n_in=8192 x2    rows=64 n_in=2048    rows=256 n_in=2048
+    rows=512 n_in=2048 x2    rows=2048 n_in=512
+(the 2048x512 one has a different x width; the 64/256/512/512 are all n_in=2048 = the same `mixed` vector)
+
+Occupancy math (16 rows per workgroup): 64 rows = 4 WGs, 256 = 16, 512 = 32, on 20 SMs. The 4-WG dispatch leaves
+80% of the GPU idle, the 16-WG one 20%. Fusing the four same-x dispatches (total 1344 rows = 84 WGs) into ONE
+dispatch removes 3 launches/layer (120 per token) and turns three under-occupied dispatches into one full one.
+That is the first fusion target: a `gemv_multi` kernel taking a small table {woff, rows, yoff} per matrix and a
+row->matrix prefix so block g knows which weight block to read; x is shared.
