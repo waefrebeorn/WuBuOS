@@ -1316,3 +1316,23 @@ Two readings that matter:
    decode gap. Both bars come from the same engine on the same hardware, and both are wider than any single
    kernel rewrite has moved in this session, which is the strongest argument yet that the difference is
    structural (execution model), not per-kernel efficiency.
+
+## Prefill profile at M=256 (1.43 s = 179 tok/s): no single dominant kernel, the work is spread
+
+`STRATA_VK_TIME_TAPE=1` over one 256-row prefill, top eight pipelines:
+
+```
+155.6 ms  10.8%  n=60     qsa_attn
+137.6 ms   9.5%  n=192    cm2_iq2xxs_b
+111.7 ms   7.7%  n=160    cm2_iq2b
+ 97.3 ms   6.7%  n=440    cm2_q4k
+ 96.4 ms   6.7%  n=1812   act_f16t2
+ 93.2 ms   6.4%  n=764    cm2_q8
+ 79.5 ms   5.5%  n=324    q8_gemm
+ 77.8 ms   5.4%  n=96     cm2_iq2s_b
+```
+
+The eight together are 849 ms of 1,433 ms. Nothing is a 4.8x smoking gun: the gap to 854 tok/s is spread across
+attention (qsa_attn), four different cm2 expert kernels and an activation transpose called 1,812 times. That
+pattern - many mid-sized kernels each 5-11% - is what a different execution model fixes and what per-kernel
+tuning does not, which is consistent with everything measured in this file today.
