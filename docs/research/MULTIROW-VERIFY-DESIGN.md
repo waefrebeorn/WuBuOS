@@ -159,3 +159,23 @@ K=4 does not speed up one token; it makes four tokens cost one token plus 2-4%. 
 Remaining work is integration, not research: `Runner::gemv` still issues one dispatch per token in a loop
 (src/q4_runner.cpp:1625), so batching tokens per dispatch is the same edit for prefill and for the verifier, then the
 accept/rollback loop makes the 2.6x real.
+
+## Where the M=4 cost really is: small-M GEMMs, not the gemv loop (leg248/249)
+
+Attempted the batched mv hook in `Runner::gemm_b` (`Q4BATCH4=1`, dispatch `q4k_mvk4` over four stacked x rows).
+
+    vstd M=4  Q4BATCH4=0  675.56 / 674.74 ms      Q4BATCH4=1  675.81 / 674.30 ms   -> identical
+    tape      q4k_mvk4 absent; q4k_gemm 880 disp / 130 ms, q4k_mv_ilp 440 disp / 49 ms
+
+Type-4 dense at M>1 leaves `gemm_b`'s per-token gemv loop entirely and runs the GEMM path, so the hook got zero
+dispatches. Removed (never leave dead code behind a flag); `q4k_mvk4.comp` stays registered as the real K-row asset.
+
+M=4 prefill tape, top entries: q8_gemm 108.8 ms / 1088 disp, q6_gemm 77.8 / 280, q4k_gemm 65.9 / 440,
+act_f16t2 43.7 / 320, q4k_mv_ilp 38.3 / 220, q5_gemm 35.2 / 4, q6k_mv3 30.2 / 140, q8_0_mv 28.4 / 544,
+silu_mul 27.7 / 480 — ~655 ms of GPU time in total, i.e. a prefill-shaped verifier is 6x worse per token than
+serial decode (168 vs 28 ms/token). The verifier has to be decode-shaped, and its kernels are the mv_* family
+(25.21 ms/token), where K=4 was measured at 1.02-1.04x for four rows.
+
+Note: measurements taken while `Q4SKIPSTAGE=1` was still exported in the terminal shell produced a phantom
+"0.7 tok/s + all-279 seq" regression and a false M=16 argmax=198. Unsetting it restores 35.9 tok/s and the exact
+golden seq with the same binary. Never export Q4*/STRATA* across calls.
