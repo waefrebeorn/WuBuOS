@@ -96,3 +96,16 @@ target `strata-poly` (92 MB). Runs the existing unsloth UD-IQ2_XXS GGUF directly
 - `--serve` on the native worker is a stdin-driven worker protocol (prints `READY 33792 stop`), not HTTP;
   HTTP OpenAI/Anthropic endpoints come from the Python `terminal/serve/server.py --engine strata --config <json>`
   layer (venv at `~/opt/engines/atomic-engine/terminal/.venv` ready with requirements).
+
+## Atomic Engine HTTP server + prompt-cache refire (2026-12-15)
+
+`terminal/serve/server.py --engine strata --config ~/opt/engines/atomic-engine/strata.json --port 8080 --no-api-key`
+serves OpenAI `/v1/chat/completions` + Anthropic `/v1/messages` for model `qwen4-35b-a3b`
+(context 33792). `/v1/models` reports loaded; tokenizer from `tools/strata_tokenizer.py` (248,320 vocab).
+
+- 20,429-token prompt (first call): 16.44 s → ~1243 tok/s prefill, `completion_tokens` 8-13.
+- Same prompt repeated (prompt cache): **0.27 s**, `prompt_tokens_details.cached_tokens = 20428`
+  — prompt-cache refire works (60x TTFT collapse). Reply `OK` (Qwen4 thinking enabled, reasoning_content present).
+- Hermes2 (local-only, `model.provider: custom`, `base_url http://127.0.0.1:8080/v1`,
+  `default qwen4-35b-a3b`) completed `hermes2 chat -q "Reply with exactly: HERMES2 LOCAL OK"`
+  through this server (23 s) — the local token-maxing loop is live.
