@@ -103,3 +103,29 @@ Order of work from here:
 2. `q8_0_mv` (272 dispatches/token, 3.32 ms) - the count leader.
 3. `q6k_mv3`, `iq2xs_mv`, `iq2s_mv`.
 Gate each on `seq:` + `full40`, measure interleaved, and keep only what moves the number.
+
+## INTERFACE FACT: shaders MUST be built with `--target-env vulkan1.3` (SPIR-V 1.6)
+
+Any shader change silently fails at pipeline creation with
+
+    strata-vk: run_graph: more buffer args than declared bindings: q4k_mv declared=0
+
+if the rebuilt `.spv` is SPIR-V **1.0** (what plain `glslangValidator -V` emits). The committed `.spv` files are
+SPIR-V **1.6**, i.e. built with:
+
+    glslangValidator -V --target-env vulkan1.3 shaders/q4/<kernel>.comp -o shaders/q4/<kernel>.spv
+
+The engine loads `.spv` at runtime (no shaderc in this build), and its reflection finds zero bindings in a 1.0
+module. `-g` does not fix it and is not needed. This cost an hour and a false "the rewrite is broken" conclusion -
+record it before it costs another.
+
+## q4k_mv wide-load rewrite: measured NEUTRAL, reverted
+
+With the toolchain fixed, the change (one `uvec4` load per superblock instead of four indexed 4-byte words;
+`qwb` is provably 16-byte aligned because `blk` is a multiple of 144 = 9*16) was bit-exact and seq-clean:
+
+    N=48 interleaved, .spv swapped between runs:  old 35.8 / 35.7   wide 33.9 / 35.6
+
+Neutral to slightly negative. So `q4k_mv` is NOT load-instruction-bound in the way `q5k_logits` was: the driver
+already fuses those four adjacent 4-byte loads, or the kernel is bound elsewhere (barrier/occupancy). The
+"2x per call" precedent did not transfer, and that is now measured rather than assumed.
