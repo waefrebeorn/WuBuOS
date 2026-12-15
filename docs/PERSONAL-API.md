@@ -46,6 +46,9 @@ Operational notes:
 - Agentic loop: `tools/engine_agentic_session_test.py` (long turn → history →
   compaction summary → post-summary answer); logs append to
   `docs/bench-results/agentic-session.jsonl`.
+- Engine list tool: `tools/engines_list.py` prints the engine build manifest
+  (`/home/wubu/opt/engines/MANIFEST.tsv`) as a table (repo, commit, MB, path);
+  `--json` prints a single-line JSON array.
 - Nightly (02:30, cron): harness row + 524k ctx test + agentic smoke on 8084,
   commit/push (`tools/nightly_basalt.sh`).
 - Swarm: Hermes2 one-shot agents edit git worktrees (`tools/swarm_worktrees.py`);

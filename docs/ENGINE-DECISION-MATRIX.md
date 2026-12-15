@@ -64,7 +64,10 @@ Inkling 2 Mini (separate model, NVFP4-MX8 on Basalt / UD-IQ2_XXS GGUF on Atomic)
 
 Wide `--terse` (4 files incl. docs): Qwen4 107.4 s vs Inkling 133.7 s, both
 verify 0, diffs +10/−4 vs +11/−4 — comparable.
+Real repo tool (`tools/engines_list.py` + docs): Qwen4 109.5 s vs Inkling 78.1 s,
+both verify 0, diffs +65/−0 vs +62/−0.
 
-Read: the ~11× was task-specific (Qwen4 stalled on the `--ttft` implementation);
-on a straightforward 4-file edit the engines are comparable. Inkling: small scoped
-edits, fast, small diffs. Qwen4: wide/ambiguous tasks. Choose by task shape.
+Read: on concrete repo tasks Inkling is ~1.4× faster with slightly smaller diffs;
+on the wide `--terse` edit they're comparable; the ~11× was task-specific (Qwen4
+stalled on the `--ttft` implementation). Inkling: default worker for concrete
+tasks. Qwen4: wide/ambiguous work. Choose by task shape.
