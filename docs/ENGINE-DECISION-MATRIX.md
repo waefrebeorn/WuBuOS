@@ -149,6 +149,8 @@ reverting main. Rule: q-wave -> i-wave -> compare -> merge winners.
 On 8084 with `--prompt-cache 3` added temporarily (backup taken, then reverted):
 270k-char (~60k-token) doc, three requests: control (no prefix) 48.3 s / 60,037
 prompt / 0 cached; pinned Q1 0.4 s / 60,037 / 60,036 cached; pinned Q2 45.6 s /
-60,037 / 4,096 cached. Reuse was inconsistent across requests (Q1 hit, Q2 miss),
-so the pinned-prefix feature is not reliable in this pattern yet — kept the
-known-good config without the flag and documented the result.
+60,037 / 4,096 cached. Clean back-to-back retest (no control): pinned Q1
+48.3 s / 60,037 / 0 cached; pinned Q2 45.9 s / 60,037 / 4,096 cached — no reuse.
+The earlier Q1 hit was the control's standard cache, not the pin. So the
+pinned-prefix feature is not reliable in this pattern (usage/flag may differ) —
+kept the known-good config without the flag and documented both attempts.
