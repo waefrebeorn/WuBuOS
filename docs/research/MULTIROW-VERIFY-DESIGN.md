@@ -337,3 +337,20 @@ That is ~3 ops per 8 weights with no int->float conversion; expect 45-60 GB/s.
 IMPORTANT: this is an approximate (int8) path, so it must NOT replace cpu_iq2xxs_block - the parity tests
 (iq2xxs_mv/gu/gemm at 1e-4) use the exact scalar/float reference. Add it as cpu_iq2xxs_row_i8 and gate the
 share on argmax/seq parity instead of bit parity.
+
+
+## leg279: int8 maddubs attempt FAILED (reverted) - do the per-group diagnostic first
+
+Attempted cpu_iq2xxs_row_i8: quantise x per 256-block to int8 (scalar lrintf loop), SIGNB[256][8] (+/-1 byte
+LUT), _mm256_sign_epi8(xq, sv), maddubs(grid32, xsgn), madd(..., ones), fmadd by dbv. Result: 1.5 GB/s and
+rel err 0.45 vs the exact path - wrong and slow, reverted. Data kept only as numbers here.
+
+Diagnostic to run before the next attempt (one block, fixed bytes):
+1. build a block where d=1.0 (0x3C00) and for ib=0 set aux8={0,1,2,3}, aux1 scale nibble = 0, sign patterns = 0;
+2. print, per group ib and per l, the exact scalar contribution and the int8 contribution
+   (float(cvtepi32_ps(p32)[lane]) * dbv * s) - the first lane that differs localises the bug: if l=0 matches
+   and l>0 not -> the 4-entry packing order (set_m128i / unpacklo_epi64) is wrong; if all l match but ib>0
+   fails -> aux/qx offset per group; if all match with clean data but not with random bytes -> saturation or
+   aux8 out of range.
+3. only then re-measure GB/s (the scalar quantise loop alone will cap throughput - quantise x once per layer
+   in the real share, and vectorise it or the 24.5 GB/s exact path stays faster).
