@@ -302,3 +302,17 @@ v0.6.2/0.6.3). Takeaways for the wizard:
   once made the model say "yellow").
 - Model split: small vision model for pointing (Qwen3-VL 2B, 1.14 s, 7/7) vs larger model for
   reasoning; memory-saver mode quantizes KV and releases the model on disconnect.
+
+## 512k end-to-end (524,288 window) — Atomic IQ4_XS, 8084 — 2026-12-15
+
+`engine_ctx_test.py` with target 524288 (15,854 reps, measured 523,211 prompt tokens):
+
+- fresh: 656.2 s → **788.0 tok/s** prefill (first attempt was client-cut at the old 600 s
+  timeout with `ok:false, "timed out"` — a harness limit, not a server failure; default raised
+  to 900 s and `--timeout` added)
+- refire: 0.42 s, **523,210 cached (99.99 %)** — the prefix tree holds the whole window
+- branch: 175.89 s, 413,696 cached (79 %) → 622.7 tok/s on the new ~109k tail
+
+The 512k window is loadable and servable; a full cold prefill is ~11 min, which is exactly why
+the 50 % (256k) compaction point matters for agentic turns: a compacted context reuses ~80-90 %
+of its prefix on follow-up turns instead of re-prefilling 512k.
