@@ -106,3 +106,14 @@ Same three tasks, engine-prefixed names, both against clean main:
 Read: Inkling ~1.4–1.6× on these concrete tasks. Verify commands must grep full
 output (not head -1), tests must include required flags, and a cross-task test
 needs its sibling tool applied before it can pass.
+## Vendor caveats: Inkling 2 Mini (cited) — 2026-12-15
+
+Model card (thinkingmachines.ai/model-card/inkling-2-mini/) and the HF blog
+(huggingface.co/blog/inkling2mini) state: 1M context, designed for agentic/tool
+use, but agentic reliability is lower than larger models at following detailed
+instructions and project conventions; it may take destructive actions without
+confirmation and may not report outcomes accurately; it recommends output-token
+and agent-turn limits. Our paired runs match that profile: Inkling is ~1.4–1.6×
+faster on concrete scoped tasks (waves 12–13) but we keep Qwen4 for wide/ambiguous
+work and treat Inkling output as needing review. Use it for scoped, reversible
+edits behind a verify; never for irreversible actions without confirmation.
