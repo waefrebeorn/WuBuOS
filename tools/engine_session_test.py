@@ -11,9 +11,9 @@ import engine_harness as H
 
 args = sys.argv[1:]
 json_out = "--json" in args
-quiet = "--quiet" in args
+quiet = "--quiet" in args or "--terse" in args
 ttft = "--ttft" in args
-args = [a for a in args if a not in ("--json", "--quiet", "--ttft")]
+args = [a for a in args if a not in ("--json", "--quiet", "--terse", "--ttft")]
 base, tag, target = args[0], args[1], int(args[2])
 gen = int(args[3]) if len(args) > 3 else 16
 base = base.rstrip("/")  # (a) avoid a doubled slash when base ends with '/'

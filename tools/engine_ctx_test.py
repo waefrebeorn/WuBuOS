@@ -22,6 +22,7 @@ ap.add_argument("gen", nargs="?", type=int, default=16)
 ap.add_argument("--model", default="qwen4-35b-a3b")
 ap.add_argument("--json", action="store_true", help="print the row as a single-line JSON object")
 ap.add_argument("--ttft", action="store_true", help="also measure time to first streamed token for the first turn")
+ap.add_argument("--terse", action="store_true", help="suppress the pretty-printed row; --json still prints the single-line JSON")
 a = ap.parse_args()
 base, tag, target, gen, model = a.base_url, a.tag, a.target_tokens, a.gen, a.model
 
@@ -57,6 +58,7 @@ for k in ("fresh", "refire", "branch"):
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "bench-results", "harness.jsonl")
 os.makedirs(os.path.dirname(out), exist_ok=True)
 with open(out, "a") as f: f.write(json.dumps(row) + "\n")
-print(json.dumps(row, indent=1))
+if not a.terse:
+    print(json.dumps(row, indent=1))
 if a.json:
     print(json.dumps(row))

@@ -62,5 +62,9 @@ Inkling 2 Mini (separate model, NVFP4-MX8 on Basalt / UD-IQ2_XXS GGUF on Atomic)
 - Inkling Mini: 88.3 s, verify 0, diff +13/−1.
 - Qwen4-35B-A3B: 1019.8 s, verify 0, diff +105/−6.
 
-Read: for scoped/multi-file edits Inkling Mini is ~11× faster with a much smaller
-diff; keep Qwen4 for wide/ambiguous work.
+Wide `--terse` (4 files incl. docs): Qwen4 107.4 s vs Inkling 133.7 s, both
+verify 0, diffs +10/−4 vs +11/−4 — comparable.
+
+Read: the ~11× was task-specific (Qwen4 stalled on the `--ttft` implementation);
+on a straightforward 4-file edit the engines are comparable. Inkling: small scoped
+edits, fast, small diffs. Qwen4: wide/ambiguous tasks. Choose by task shape.

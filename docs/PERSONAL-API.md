@@ -40,6 +40,9 @@ Operational notes:
   --unit=...`); `systemctl start` fails on them after they exit.
 - Harness: `tools/engine_harness.py` (--ttft, --timeout, --session, --json on the
   ctx test); logs append to `docs/bench-results/harness.jsonl`.
+- Terse mode: `--terse` on `tools/engine_ctx_test.py`, `tools/engine_session_test.py`
+  and `tools/engine_harness.py` suppresses the pretty-printed output while keeping
+  `--json` intact (alias of `--quiet` where one exists). Default behavior unchanged.
 - Agentic loop: `tools/engine_agentic_session_test.py` (long turn → history →
   compaction summary → post-summary answer); logs append to
   `docs/bench-results/agentic-session.jsonl`.
