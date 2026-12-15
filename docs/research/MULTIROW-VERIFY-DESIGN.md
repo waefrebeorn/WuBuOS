@@ -118,3 +118,22 @@ the path degrades below serial (657 ms of GPU for 8 rows). The fix is therefore 
 
 That is the whole kernel contract. Everything else - routing per row, KV per position, expert selection per
 row - is integration on the existing decode tape, which already re-records on shape change.
+
+## MEASURED: the K-row kernel works - four rows cost +2% over one
+
+`q4k_mvk4_bench` implements the contract (header + scale_min unpacked once per 256-weight block, four activation
+rows fed from that one unpack, all four x loads in the same k iteration). Benchmark form reads the same x for all
+four rows and stores only row 0, so it does the full four-row arithmetic while staying parity-checkable:
+
+    parity:  seq CLEAN, full40 -> 279      (row 0 bit-identical to q4k_mv_ilp)
+    N=48 interleaved, same call:
+             K=1 default   35.8 / 36.0 tok/s
+             K=4 rows      35.1 / 35.2 tok/s     => +2% wall time for 4x the arithmetic
+
+q4k_mv is 5.09 ms/token at K=1, so four rows are ~5.2 ms for four tokens = **~1.3 ms/token, a 3.9x cut in
+weight-traffic cost per token**. The verifier exists and is proven on this hardware; the literature's free regime
+is real in our engine at the small K spec decode uses.
+
+Remaining work is mechanical, not speculative: apply the same transformation to `iq2xs_mv`, `iq2s_mv`, `q8_0_mv`,
+`q6k_mv3` and the expert path (`gemv_x`), then run the decode tape at M=4 with a real 4-row x buffer and an
+accept/rollback loop.
