@@ -64,3 +64,34 @@ change, so M=2..4 should be recorded at startup rather than per token.
 Strata's CPU expert share (0.72 of expert work, `GAP-REGISTER.md:2830`) is independent bandwidth the GPU path
 cannot have: our runner has no CPU compute path at all, only prefetch threads. On a 384 GB/s laptop bus this is
 the other half of the 3.1x.
+
+## Measured: the prefill path is not merely fixed-cost-bound at small M, its GPU work inflates
+
+`Q4SKIPSTAGE=1` (no expert staging) + `STRATA_VK_TIME_TAPE=1`, M=8 verify passes:
+
+    vstd: M=8  rep=0 1460.77 ms (182.60 ms/token)   [first call, cold]
+    vstd: M=8  rep=1  677.17 ms ( 84.65 ms/token)
+    vstd: M=8  rep=0/1  684.02 / 686.81 ms (85.5-85.9 ms/token)
+    strata-vk: dispatch GPU time by kernel (total 657.7 ms)
+
+So ~657 ms of that 686 ms is **real GPU time**, not host overhead: 82 ms of GPU work per row at M=8, against
+2.4 ms per row at M=256 from the same path (620 ms of GPU work for 256 rows). Eight rows through the prefill
+kernels cost **more GPU time (657 ms) than eight serial decode steps would (8 x 28 = 224 ms)**.
+
+That is the same failure mode the speculative-decoding literature warns about: arXiv:2607.17283 ("Lossless but
+Not Free") finds that on a quantized Metal backend the verifier "executes 'parallel' verification serially" and
+that three of its five configurations *decelerate* - "speculative decoding pays off only when verification is
+genuinely batch-parallel and the draft/target latency gap is real". Our prefill kernels are tiled for wide rows
+and are worse than serial at narrow M, so verification through them cannot pay at any K.
+
+References that fix the shape of the correct implementation:
+- arXiv:2607.17283 - verification must be genuinely batch-parallel; per-token framework overhead in the draft
+  loop and batch-scaling of the verifier are what flip spec between speedup and slowdown.
+- thegustafson.com/blog/speculative-decoding - verification is "almost free" because the weights are already
+  loaded; arithmetic intensity rises to k FLOPs/byte, still memory-bound.
+- astralord.github.io - the pass stays memory-bound until n reaches the ops:byte ratio (~31 for our 12 TFLOP/s
+  class FP32 against 384 GB/s), so K=2..8 is inside the free regime *if* the kernel is written that way.
+- AWS Neuron vLLM design - speedup ~ (1 + K*alpha) / (1 + K*draft_overhead).
+
+So the target is a decode-tape kernel that loads each weight block ONCE per dispatch and applies it to K rows
+(K=2..8, well under the ~31 crossover), rather than running K narrow passes through prefill's wide-row tiling.
