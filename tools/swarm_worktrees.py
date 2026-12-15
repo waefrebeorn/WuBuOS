@@ -32,7 +32,8 @@ def run(t):
         f"git -C {repo} worktree add -b swarm/{name} {wt} {main}"
     )
     sh(setup)
-    prompt = t["prompt"]
+    prompt = (f"Working copy (edit only these files, relative to this directory): {wt}\n"
+            + "Do not edit /home/wubu/wubuos directly; your changes live in this worktree.\n\n" + t["prompt"])
     if t.get("owned"):
         prompt += f"\n\nYou may only edit these paths: {', '.join(t['owned'])}. Do not touch anything else."
     cmd = agent_cmd or (f"hermes2 chat -q {json.dumps(prompt)} --oneshot --base-url {base} --format text")
