@@ -58,6 +58,11 @@ Operational notes:
   the coordinator runs the deterministic verify and applies patches; 6/6 impl tasks
   verified in round 2.
 
+## Engine manifest tools
+- `tools/engines_list.py` — prints the engine build manifest (`/home/wubu/opt/engines/MANIFEST.tsv`) as a table (repo, commit, MB, path); `--json` prints a single-line JSON array. Test: `tools/test_engines_list.py` (plain-assert gate, subprocess).
+- `tools/engines_search.py` — filters the manifest by a `--grep PATTERN` substring (repo/commit/MB/path); `--json` prints a single-line JSON array. Test: `tools/test_engines_search.py` (plain-assert gate, subprocess).
+- `tools/engines_count.py` — does not exist in this tree (no test either); listed for completeness.
+
 ## Swarm operations
 - Engine choice: Inkling Mini is the default for concrete, scoped tasks;
   Qwen4-35B-A3B (Atomic, 512k) for wide/ambiguous tasks where the larger

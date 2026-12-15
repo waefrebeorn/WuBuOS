@@ -124,3 +124,16 @@ Qwen4 252.4 s vs Inkling 169.9 s (1.49×), both verify 0, diffs +28/−10 vs
 (1.36–1.57×); the one wide 4-file `--terse` task was comparable/slower for
 Inkling (133.7 vs 107.4 s). Overall: Inkling is the default worker for concrete
 tasks, with review per the vendor caveats.
+## Paired wave 15 (3 tasks, concurrency 3) — 2026-12-15
+
+- `engines_count` tool: Qwen4 144.7 s vs Inkling 115.5 s (1.25×), +83 vs +53.
+- `engines_count` test: Qwen4 400.4 s vs Inkling 344.1 s (1.16×); both verify 1
+  in-worktree because the sibling tool isn't in the isolated worktree (test is
+  path-relative and correct); after applying both, the test had invented a
+  `--pretty` flag the tool lacks — replaced with a default-table check;
+  re-verified ALL PASS.
+- `Engine manifest tools` docs: Qwen4 465.4 s vs Inkling 374.6 s (1.24×), +13 vs +5.
+Concurrency-3 wall: q15 ~5.3 min, i15 ~4.3 min (Inkling ~1.23× faster).
+
+Read: Inkling ~1.25× on these; cross-task tests need their sibling applied before
+the verify passes, and test/tool flag mismatches are caught by re-verifying on main.
