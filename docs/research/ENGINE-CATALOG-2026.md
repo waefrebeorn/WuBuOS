@@ -153,3 +153,15 @@ local engine serving an OpenAI-compatible API on this box (Atomic Engine / Basal
 seppia) wired into Hermes as a custom provider — so when cloud API tokens run out, the wizard keeps
 generating on infinite free offline tokens, potentially with the engine running itself in a loop.
 Clone driver: `~/opt/engines/clone_all_engines.sh`.
+
+## Source mirror (2026-12-15)
+
+`~/opt/engines/` holds 39 shallow-cloned engine/kernel repos (6.7 GB) with `MANIFEST.tsv`
+(`~/wubuos/tools/engines-manifest.tsv`, commit of each tree). One repo from the sweep was not
+clonable: `Travellerr0x/qwen4-35b-8gb-vram` (GitHub returns not found); `hipfire` cloned but has no
+readable HEAD. Everything else (Atomic Engine, PolyStrata, Basalt, seppia, colibri, ds4, Lucebox,
+Magnitude, KTransformers, vLLM, SGLang, TensorFold, mistral.rs, RedKnot, TokenSpeed, PegaInfer, uzu,
+openset-llm, MNN, oMLX, Citron, Shimmy, TITAN LAYER, qwen4-lab, Atomic-Chat(-core), the seppia
+MFlashKV fork, FlashInfer, TensorRT-LLM, DeepInfer, ExLlamaV3, OmniServe, LLMLingua,
+Awesome-LLM-Inference, turboquant/PrismML forks, Strata, llama.cpp) is on disk for reading and
+building.
