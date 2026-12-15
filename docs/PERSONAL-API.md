@@ -55,10 +55,15 @@ Operational notes:
   the coordinator runs the deterministic verify and applies patches; 6/6 impl tasks
   verified in round 2.
 
-Swarm workers:
-- Inkling Mini 128k for scoped edits: measured 205 s / 244 s per task vs Qwen4
-  529–1106 s (swarm wave 5, `tools/engine_session_test.py --json` +
+## Swarm operations
+- Engine choice: Inkling Mini is the default for concrete, scoped tasks;
+  Qwen4-35B-A3B (Atomic, 512k) for wide/ambiguous tasks where the larger
+  context is needed. Measured: Inkling Mini 128k 205 s / 244 s per task vs
+  Qwen4 529–1106 s (swarm wave 5, `tools/engine_session_test.py --json` +
   `tools/engine_matrix --csv`).
-- Qwen4 512k for wide/ambiguous tasks where the larger context is needed.
-- Concurrency plateau: 4 agents. Beyond 4, throughput does not improve —
+- Concurrency: 4 agents is the plateau. Beyond 4, throughput does not improve —
   keep swarm fan-out at 4 workers.
+- Empty-patch rule: a task with no diff is not a success. A worker returning
+  an empty patch has not done the work and must not be counted as verified;
+  the runner records it as `verify_exit 1 EMPTY_PATCH` (wave 11: Inkling rows
+  had empty patches because the tasks were already satisfied on main).

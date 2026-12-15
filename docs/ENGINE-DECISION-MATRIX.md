@@ -85,3 +85,10 @@ Practical worker guidance for swarm tasks:
   `--terse` 4-file edit the two engines were comparable (107.4 s vs 133.7 s,
   both verify 0, diffs +10/−4 vs +11/−4).
 - Choose by task shape: concrete → Inkling Mini; wide/ambiguous → Qwen4-35B-A3B.
+## Wave 12 (Qwen4, concurrency 3, new tasks — 2026-12-15)
+
+`swarm-ops-docs` 156.6 s (SWARM_OPS_OK); `swarm-health-tool` 304.7 s (HEALTH_OK;
+live 200 ok:true, closed port ok:false exit 0); `swarm-health-test` 329.5 s — the
+worktree verify used a hardcoded worktree path, but the applied test passes
+ALL PASS and the tool behaves correctly on both cases. Ledger row keeps the
+original verify_exit 1 as produced.
