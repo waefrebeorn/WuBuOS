@@ -12,7 +12,7 @@ import engine_harness as H
 # Tokens per H.UNIT repetition. ESTIMATE ONLY: this figure sizes the prompt
 # until the engine reports prompt_tokens; once the engine reports real
 # prompt_tokens, that count supersedes this estimate.
-TOK_PER_UNIT_EST = 33.07
+TOK_PER_UNIT_EST = H.TOK_PER_UNIT_EST
 
 ap = argparse.ArgumentParser(description="Long-context fresh/refire/branch test")
 ap.add_argument("base_url")

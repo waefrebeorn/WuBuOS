@@ -18,6 +18,9 @@ from urllib.parse import urlparse
 
 UNIT = ("The quick brown fox jumps over the lazy dog and keeps running through the meadow. "
         "In the quiet valley the river drew a slow silver line between the reeds. ")
+# Tokens per UNIT repetition. ESTIMATE ONLY: sizes prompts until the engine reports
+# prompt_tokens; the engine's count supersedes it.
+TOK_PER_UNIT_EST = 33.07
 ACC = [
     ("Reply with exactly: HARNESS OK", "HARNESS OK"),
     ("What is 17 + 25? Reply with only the number.", "42"),
