@@ -1,5 +1,5 @@
 #!/bin/bash
-# Nightly Basalt Qwen4 harness row + commit (local, no notification).
+# Nightly Atomic IQ4_XS 512k-capable harness row + 524k ctx test + commit (local).
 set -u
 LOG=/tmp/nightly_basalt.log
 {
