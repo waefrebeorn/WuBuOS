@@ -228,3 +228,10 @@ in place and shares one activation load across two rows (+11-13% on M2 Max). Nex
 1. half2/fp16 dot path for q4k_mv (RTX 5050 FP16 is 2x FP32) with the golden-seq parity gate.
 2. vectorized load pattern per PR #12505 (fewer bit-twiddling ops per block).
 3. re-run the K=4/K=8 break-even after either lands; target is <=0.67x/row.
+
+## leg253: fp16 dot path is neutral
+
+`q4k_mv_f16` (f16vec4 nibble unpack + half dot, fp32 accumulate): 38.0% vs 38.6% of 384 GB/s (alternating repeats,
+nmats=4). The conversion of x to f16 eats what the cheaper multiply saves. Not promoted. Next candidate from the
+peer refs: the load-pattern vectorization of ggml PR #12505, and checking whether the single-row kernel is limited
+by the 16-thread-per-row reduction rather than the dot (16 threads x 16 elems, 3 shared-memory reductions per row).
