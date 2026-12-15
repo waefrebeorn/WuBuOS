@@ -23,6 +23,8 @@ Guidance:
 
 Inkling 2 Mini (separate model, NVFP4-MX8 on Basalt / UD-IQ2_XXS GGUF on Atomic):
 - Basalt: 32k 1701.7 tok/s, 5/5 accuracy, branch 0 cached, swarm 7.35 s (1 slot);
+  96k (97,704 prompt): fresh 82.44 s → 1185.2 tok/s, refire 0.25 s/97,703 cached,
+  branch 0.37 s/97,703 cached (prefix reuse measured here, unlike the Qwen4 pack);
   128k blocked — spill plan needs 631 MiB more than the 8 GB card at 131072
   ("--max-context 98304 fits").
 - Atomic: 128k 1010.1 tok/s, 4/5 (reverse-'straw' miss), branch 93 % cached, swarm 5.4 s.

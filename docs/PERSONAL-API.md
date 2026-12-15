@@ -20,9 +20,10 @@ Engine choice:
   rejected even at `max_tokens 1`; 256k is Atomic-only. Useful for single long
   prompts ≤ ~257k tokens.
 - seppia IQ4_XS: 917.6 tok/s @32k, 0 % branch; last of the three.
-- Inkling 2 Mini: Basalt NVFP4-MX8 1701.7 tok/s @32k, 5/5, but 128k needs 631 MiB
-  more than the 8 GB card (spill plan; 98,304 fits); Atomic 128k 1010.1 tok/s,
-  4/5 (reverse-'straw' miss), 93 % branch.
+- Inkling 2 Mini: Basalt NVFP4-MX8 1701.7 tok/s @32k, 5/5; 96k (97,704 prompt)
+  1185.2 tok/s fresh, refire 0.25 s/97,703 cached, branch 0.37 s/97,703 cached (prefix
+  reuse); 128k needs 631 MiB more than the 8 GB card (spill plan; 98,304 fits);
+  Atomic 128k 1010.1 tok/s, 4/5 (reverse-'straw' miss), 93 % branch.
 
 Operational notes:
 - The 512k server holds 7.48 GiB VRAM; stop it before loading Basalt/Inkling
