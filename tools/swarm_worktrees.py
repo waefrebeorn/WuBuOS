@@ -46,10 +46,19 @@ def run(t):
     ver = sh(t.get("verify", "true"), cwd=wt) if t.get("verify") else None
     sh(f"git -C {wt} add -A", cwd=wt)
     patch = sh(f"git -C {wt} diff --cached --binary > {outdir}/{name}.patch; git -C {wt} diff --cached --stat", cwd=wt)
-    row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "name": name,
-           "agent_exit": ag.returncode, "agent_s": round(dt, 1),
-           "verify_exit": ver.returncode if ver else None, "verify_out": (ver.stdout + ver.stderr)[-400:] if ver else "",
-           "diff_stat": patch.stdout.strip()[:400], "patch": f"~/swarm-out/{name}.patch"}
+    patch_path = f"{outdir}/{name}.patch"
+    patch_bytes = os.path.getsize(patch_path) if os.path.exists(patch_path) else 0
+    if patch_bytes == 0:
+        # An empty patch is not a success: the verify may pass on pre-existing main content.
+        row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "name": name,
+               "agent_exit": ag.returncode, "agent_s": round(dt, 1),
+               "verify_exit": 1, "verify_out": "EMPTY_PATCH: no changes produced (task may already be satisfied on main)",
+               "diff_stat": "", "patch": f"~/swarm-out/{name}.patch"}
+    else:
+        row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "name": name,
+               "agent_exit": ag.returncode, "agent_s": round(dt, 1),
+               "verify_exit": ver.returncode if ver else None, "verify_out": (ver.stdout + ver.stderr)[-400:] if ver else "",
+               "diff_stat": patch.stdout.strip()[:400], "patch": f"~/swarm-out/{name}.patch"}
     print(json.dumps(row), flush=True)
     with open(log, "a") as f: f.write(json.dumps(row) + "\n")
     return row
