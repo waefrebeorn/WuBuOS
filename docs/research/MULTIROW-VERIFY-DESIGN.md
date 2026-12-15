@@ -194,3 +194,21 @@ verifier. K=4 row verification belongs on the decode tape.
 
 Remaining work: give the seven decode-tape kernels a K-row dimension (x row stride, four accumulators, y row
 stride) and run `step_impl` for K rows per token; then accept/rollback; then the CPU expert share.
+
+## RETRACTION (leg250): the 1.02x K=4 figure was a bench artifact
+
+The in-engine bench forms gave all four rows the SAME x, so the four dot products were identical expressions and
+the compiler folded them. Re-measured with tests/q4k_mvk4_bench.cpp - four DISTINCT x rows, four output rows,
+per-row parity, steady-state timing:
+
+    rows=2048  n_in=8192  single 0.059 ms/row (160.8 GB/s)   K=4 0.182 ms/four = 0.045 ms/row (207.7 GB/s)  3.10x
+    rows=12288 n_in=2048  single 0.081 ms/row (174.3 GB/s)   K=4 0.259 ms/four = 0.065 ms/row (218.2 GB/s)  3.19x
+    rows=4096  n_in=4096  single 0.054 ms/row (175.3 GB/s)   K=4 0.170 ms/four = 0.043 ms/row (221.5 GB/s)  3.16x
+    parity: max rel 0.000e+00 (bit-identical per row)
+
+So four rows cost ~3.15x one row = 0.79x per row (a 21% per-row cut), not 1.02x. At 2.7 accepted tokens per
+4-row pass the verifier costs 3.15 units to produce 2.7 tokens = 1.17 units/token vs 1.00 for serial decode:
+**a net loss**. Speculative decode on this kernel is not profitable until per-row cost drops below ~0.67x, i.e.
+until the kernel is bandwidth-bound rather than latency/ALU bound (175-220 GB/s of 384 available). That is now
+the target: cut the per-block unpack/ALU cost (nibble unpack, dp4a-style dot) so K rows share the weight stream
+for free, instead of the ALU repeating per row.
