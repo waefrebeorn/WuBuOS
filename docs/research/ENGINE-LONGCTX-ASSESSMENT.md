@@ -256,3 +256,15 @@ cache turns a branch into a 23.5 s recompute of only the new tail (106k cached).
 swarming (shared conversation prefixes, new tails) that caching is the difference; Basalt needs
 better prefix reuse (or more slots) to compete there. Note Atomic CLI on IQ2_XXS measured 1239.09
 tok/s at 128k earlier — consistent with the HTTP IQ4_XS 1199.7.
+
+## Cache topology: Basalt per-conversation vs Atomic global prefix tree — 2026-12-15
+
+Basalt v0.7.3 docs: `session-headers` + request body `session_id` pick the slot/conversation;
+`prompt-cache` (default 6 conversation checkpoints, ~118 MB RAM each) and `conversation-cache-mib`
+(parked conversations, page-locked). So Basalt caches **per conversation**: a branch sent as a new
+session has nothing to reuse (0 cached), while the same `session_id` continuing a conversation
+should hit. Atomic keeps a server-side prefix tree across all requests (branch 89 % cached at 128k).
+That is the architectural reason for the branch numbers, not a speed difference.
+
+Atomic 512k accepted: `/v1/models` reports max_model_len 524288 on port 8084 (IQ4_XS, ctx 524288);
+256k (262,144-token) prompt test running in background (`atomic-iq4xs-256k`).
