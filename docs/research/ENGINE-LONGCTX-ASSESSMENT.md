@@ -268,3 +268,12 @@ That is the architectural reason for the branch numbers, not a speed difference.
 
 Atomic 512k accepted: `/v1/models` reports max_model_len 524288 on port 8084 (IQ4_XS, ctx 524288);
 256k (262,144-token) prompt test running in background (`atomic-iq4xs-256k`).
+
+## 256k context (261,620-token prompt) — Atomic IQ4_XS, ctx 524288 — 2026-12-15
+
+`engine_ctx_test.py` on 8084 (max_model_len 524288, 1 slot):
+- fresh: 274.62 s → **952.7 tok/s** prefill (scales down from 1199.7 @128k)
+- refire: 0.41 s (261,619 cached)
+- branch: 66.33 s, **208,896 cached (80 %)** → 795.0 tok/s on the new 52k tail
+So the 512k claim is loadable and the prefix tree holds 80 % of a 256k branch; a full 512k fresh
+prompt would be ~9-10 min at this rate. Keep the 512k endpoint for the nightly harness.
