@@ -144,3 +144,11 @@ before launching i16 made the Inkling task already satisfied on main, so i16
 returned EMPTY_PATCH (guard correctly rejected it, verify_exit 1). The q16 result
 (98.7 s, ALL CHECKS PASSED, +94) stands; its i16 twin is not recoverable without
 reverting main. Rule: q-wave -> i-wave -> compare -> merge winners.
+## Strata pinned-prefix test (2026-12-15)
+
+On 8084 with `--prompt-cache 3` added temporarily (backup taken, then reverted):
+270k-char (~60k-token) doc, three requests: control (no prefix) 48.3 s / 60,037
+prompt / 0 cached; pinned Q1 0.4 s / 60,037 / 60,036 cached; pinned Q2 45.6 s /
+60,037 / 4,096 cached. Reuse was inconsistent across requests (Q1 hit, Q2 miss),
+so the pinned-prefix feature is not reliable in this pattern yet — kept the
+known-good config without the flag and documented the result.
