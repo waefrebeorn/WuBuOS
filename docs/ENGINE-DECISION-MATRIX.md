@@ -71,3 +71,17 @@ Read: on concrete repo tasks Inkling is ~1.4× faster with slightly smaller diff
 on the wide `--terse` edit they're comparable; the ~11× was task-specific (Qwen4
 stalled on the `--ttft` implementation). Inkling: default worker for concrete
 tasks. Qwen4: wide/ambiguous work. Choose by task shape.
+
+## Choosing an engine
+
+Practical worker guidance for swarm tasks:
+
+- Inkling Mini — default worker for concrete, scoped tasks. Fastest on real repo
+  work with small diffs: same-task A/B shows ~1.4× faster on the real repo tool
+  (`tools/engines_list.py`, 78.1 s vs 109.5 s, diffs +62/−0 vs +65/−0), and one
+  `--ttft` task ran ~11× faster for Inkling (88.3 s vs 1019.8 s — task-specific;
+  Qwen4 stalled on that implementation).
+- Qwen4-35B-A3B — for wide/ambiguous work spanning many files. On the wide
+  `--terse` 4-file edit the two engines were comparable (107.4 s vs 133.7 s,
+  both verify 0, diffs +10/−4 vs +11/−4).
+- Choose by task shape: concrete → Inkling Mini; wide/ambiguous → Qwen4-35B-A3B.
