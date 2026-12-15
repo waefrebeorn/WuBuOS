@@ -386,3 +386,22 @@ load: "inkling2: spill plan: even with every expert in RAM the card is 631 MiB s
 
 Read: Inkling Mini on Basalt is the fastest cold prefill of the small model at 96k, but
 reuse is pack-specific and 128k is out of VRAM; Atomic stays the multi-turn engine.
+
+## Inkling Mini on Atomic at 128k — 8085 — 2026-12-15
+
+Config `strata-inkling-128k.json` (IQ2_XXS GGUF, max-context 131,072; 8084 stopped first —
+the Qwen4 512k server holds 7.48 GiB). Ctx test, 130,582-token prompt: fresh 179.43 s →
+**727.7 tok/s**; refire 0.51 s/130,581 cached; branch 0.59 s/130,581 cached (**99.99 %** —
+the strata prefix tree). Harness at 21,953 tokens: long 1002.4 tok/s; swarm 4-way 5.46 s
+(6,821 cached per request).
+
+Accuracy 5/5 with a 512-token budget. The first run at a 128-token budget scored 4/5: the
+reverse-'straw' prompt ended `finish_reason=length` with empty content — the model burns
+~240 tokens in self-correcting reasoning before the answer, so the budget truncated it
+before content. Fixed in `engine_harness.py` (ACC_MAX_TOKENS=512, commit c2991d7e); the
+128-budget row stays in the ledger as the truncation record. Qwen4 512k is 5/5 under the
+same budget.
+
+Read: Atomic gives Inkling Mini full prefix reuse at 128k (branch ~100 %, 0.59 s) and
+727.7 tok/s cold — the small-model long-context engine. Basalt's Inkling pack reuses too
+but is capped at 96k by VRAM (631 MiB spill at 128k).

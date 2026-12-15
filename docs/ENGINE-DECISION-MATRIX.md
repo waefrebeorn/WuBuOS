@@ -32,4 +32,9 @@ Inkling 2 Mini (separate model, NVFP4-MX8 on Basalt / UD-IQ2_XXS GGUF on Atomic)
   branch 0.37 s/97,703 cached (prefix reuse measured here, unlike the Qwen4 pack);
   128k blocked — spill plan needs 631 MiB more than the 8 GB card at 131072
   ("--max-context 98304 fits").
+- Atomic (UD-IQ2_XXS GGUF, strata-poly): 128k (130,582 prompt) fresh 179.43 s → 727.7
+  tok/s, refire 0.51 s/130,581, branch 0.59 s/130,581 (99.99 %); harness 21,953 →
+  1002.4 tok/s, swarm 5.46 s; accuracy 5/5 at 512 budget (the 4/5 was a 128-token
+  truncation, finish_reason=length, fixed in engine_harness.py c2991d7e). 256k:
+  pending (KV growth 400 on the default config).
 - Atomic: 128k 1010.1 tok/s, 4/5 (reverse-'straw' miss), branch 93 % cached, swarm 5.4 s.
