@@ -333,3 +333,30 @@ cached (per-conversation session cache), swarm 7.35 s.
 Read: Atomic gives the prefix tree (93 % branch) and a lower swarm wall; Basalt gives ~1.7× cold
 prefill and 5/5 on the strict reverse prompt. Use Atomic for agentic reuse, Basalt for cold
 prefill / strict accuracy; both fit 8 GB with expert offload.
+
+## Basalt Qwen4 NVFP4 at 128k, and the 256k ceiling — 8081 — 2026-12-15
+
+Configs `basalt_qwen4_128k.json` / `basalt_qwen4_256k.json` (NVFP4 pack, kv int8, 1 slot).
+8084 was stopped first — it holds 7.48 GiB VRAM and Basalt needs the card.
+
+128k (130,808 tok): fresh 40.9 s → **3198.2 tok/s**; refire 0.14 s (130,804 cached);
+branch 31.56 s, **0 cached**, 4144.9 tok/s on the full re-prefill.
+
+Research (Basalt changelog, read online 2026-12-15): 0.7.0 (2026-12-05) states
+"vLLM-style prefix caching by block hash is not in yet"; 0.7.3 (2026-12-10) adds the
+Qwen4-35B-A3B peer card, MXFP8 experts and NVFP4 K/V; older notes describe a conversation
+radix tree and session affinity (0.5.0) — which is why an identical prompt refires fully
+cached while a shared prefix with a new tail does not.
+
+256k ceiling: the default KV pool caps at 261,708 cells (max-context 270000/300000 report the
+same cap; 262144 reports 257,583), so the 261,620-token prompt + generation is rejected:
+"request exceeds the context window ... elastic KV: 261708 cells". Per-model `kv-pool` accepts
+only true/false; `--kv-pool 300000` / `300k` are rejected by the CLI ("unexpected '300000'").
+Practical ceiling ≈257k prompt tokens on this build, so 256k is Atomic-only here.
+
+Matrix (Qwen4, same harness):
+- 128k cold: Basalt 3198.2 tok/s (40.9 s) vs Atomic 1199.7 (109.0 s) → Basalt 2.7×
+- 128k branch: Atomic 23.48 s with 106,496 cached (89 %) vs Basalt 31.56 s with 0
+- 256k cold: Atomic 952.7 (274.6 s); Basalt blocked by the pool ceiling above
+Read: Basalt wins cold prefill ~2.7× at 128k; Atomic wins branch wall time via the prefix tree.
+For agentic multi-turn/compacted contexts, Atomic; for single long prompts, Basalt.
