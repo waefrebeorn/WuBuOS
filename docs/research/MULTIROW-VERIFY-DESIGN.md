@@ -1,3 +1,24 @@
+# CURRENT TRUTH (updated leg269) - read this first
+
+Decode: **35-36 tok/s**, golden `seq` exact, `full40 -> 279`, 0 zombies. Bar (Strata, this box): 104.70 quoted /
+113.00 reproduced with `--spec 2` + 0.72 CPU expert share - neither exists in our runner yet.
+
+What is proven:
+- K-row Q4_K kernels are bit-exact per row (max rel 0) but cost 0.82x/row (K=4) / 0.77x/row (K=8); break-even for
+  spec decode is <=0.67x/row, so K sharing alone does not pay. All ALU/ILP/workgroup micro-levers are measured
+  negative (unpack +2-3%, fp16 0%, ilp4 -11%, t32 -31%). q4k_mv sits at ~43% of 384 GB/s roofline.
+- Prefill-shaped verification cannot work: M=4 costs 168 ms/token vs 28 ms/token serial decode.
+- CPU expert share verified in pieces: CPU Q4_K decode matches GPU (4.7e-6), AVX2 module `cpu_q4k_mv` matches
+  GPU (1.2e-5) at 53-56 GB/s (75 GB/s host ceiling, 24 threads). Routed expert tensors are IQ2_XXS (type 16,
+  66 B) / IQ2_S (type 22, 82 B) - CPU decoders for those are the next kernel work.
+- Tree cleanup (leg263-269): rejected experiment shaders deleted, shader audit tool added (99 shaders, 0 dead),
+  all 76 env vars hoisted into src/env_flags.h (zero getenv calls left in q4_runner.cpp).
+
+Next steps, in order: (1) RunnerConfig struct on top of env_flags.h + delete dead flags; (2) split q4_runner.cpp
+by concern; (3) CPU IQ2_XXS/IQ2_S decoder + host expert pool wiring (design below); (4) consolidate the history
+below into one page.
+
+---
 # Design: decode-shaped M-row verify (the speculative-decode path to Strata's bar)
 
 Status: DESIGN, not implemented. Everything below is grounded in measurements recorded in
