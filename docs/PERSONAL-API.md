@@ -61,7 +61,12 @@ Operational notes:
 ## Engine manifest tools
 - `tools/engines_list.py` — prints the engine build manifest (`/home/wubu/opt/engines/MANIFEST.tsv`) as a table (repo, commit, MB, path); `--json` prints a single-line JSON array. Test: `tools/test_engines_list.py` (plain-assert gate, subprocess).
 - `tools/engines_search.py` — filters the manifest by a `--grep PATTERN` substring (repo/commit/MB/path); `--json` prints a single-line JSON array. Test: `tools/test_engines_search.py` (plain-assert gate, subprocess).
-- `tools/engines_count.py` — does not exist in this tree (no test either); listed for completeness.
+- `tools/engines_count.py` — counts engines by MB bucket (<20 / 20-50 / 50-100 / 100+); `--json` prints a single-line JSON object. Test: `tools/test_engines_count.py` (plain-assert gate, subprocess).
+
+## Manifest tool reference
+- `python3 tools/engines_list.py [--json]` — prints the engine build manifest (`/home/wubu/opt/engines/MANIFEST.tsv`) as a table (repo, commit, MB, path); `--json` prints a single-line JSON array. Test: `python3 tools/test_engines_list.py` (plain-assert gate, subprocess).
+- `python3 tools/engines_search.py --grep PATTERN [--json]` — filters the manifest by a `--grep PATTERN` substring (repo/commit/MB/path); `--json` prints a single-line JSON array. Test: `python3 tools/test_engines_search.py` (plain-assert gate, subprocess).
+- `python3 tools/engines_count.py [--json]` — counts engines by MB bucket (<20 / 20-50 / 50-100 / 100+); `--json` prints a single-line JSON object. Test: `python3 tools/test_engines_count.py` (plain-assert gate, subprocess).
 
 ## Swarm operations
 - Engine choice: Inkling Mini is the default for concrete, scoped tasks;
