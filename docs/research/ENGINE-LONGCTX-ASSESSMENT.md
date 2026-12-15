@@ -133,3 +133,27 @@ Research leads for the agentic serving design (to test next against the harness)
 - PrefillShare shared prefill module for KV reuse in multi-LLM disaggregated serving (arXiv 2602.12029)
 - AgentSpec speculative decoding for batch inference of LLM agents (arXiv 2608.24004)
 - When Does Disaggregation Pay? simulation study (arXiv 2608.03741)
+
+## seppia v0.6.4 — same harness, same box (2026-12-15)
+
+Prebuilt `seppia-linux-x86_64-cu134.tar.gz` at `~/opt/engines/seppia-bin/` (590 MB). It rejects
+IQ2_XXS GGUFs (`unsupported ggml_type 16`); downloaded unsloth UD-IQ4_XS (20.52+11.52 GB) to
+`~/models/qwen4-35b-iq4xs/UD-IQ4_XS/`.
+Launch that worked: `seppia serve <shard1> --vram-budget 8gb --quant kv=seal2 --no-embed-host
+--ctx 32768 --port 8080 --model-id qwen4-35b-a3b` (ready 11.3 s; moe-cache 64/256 slots x 31
+layers = 3.15 GiB VRAM, 16.38 GiB pinned host, moe-host 9/40 layers).
+- `--embed-host` (default on) fails at load with `MoE offload needs ... pinned host RAM` — use
+  `--no-embed-host` on 8 GB. Launched from the Hermes terminal background scope it also failed
+  with "only 1792 MiB pinned host RAM is available (pin limit 2048 MiB, available RAM 3855.9 MiB)";
+  `systemd-run --user --unit=seppia-server --setenv=LD_LIBRARY_PATH=...` starts it cleanly.
+
+Harness tag `seppia-v0.6.4`:
+- accuracy 5/5 exact.
+- short (491 pt): 1.7 s → 288.9 tok/s; long (21,314 pt): 23.23 s → **917.6 prefill tok/s**.
+- refire: **0.36 s**, cached 21,314 (all); branch (shared prefix + new tail): 23.38 s, cached 0
+  → no partial-prefix reuse, 911.5 tok/s (full recompute).
+- swarm 4 concurrent 6,629-pt prompts: wall **9.13 s**; first 0 cached (8.06 s), followers cached
+  6,629 but queued ~8-9 s (appears serialized).
+- Vs Atomic Engine: Atomic faster on long prefill (1207.6 vs 917.6 tok/s), partial-prefix branch
+  (6.47 s with 16,384 cached vs 23.38 s full recompute) and swarm wall (5.28 s); seppia slightly
+  faster on refire (0.36 vs 0.46 s) and short prompt (289 vs 242 tok/s). Both 5/5 accuracy.
