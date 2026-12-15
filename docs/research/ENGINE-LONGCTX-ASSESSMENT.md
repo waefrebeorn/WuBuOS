@@ -350,8 +350,9 @@ cached while a shared prefix with a new tail does not.
 
 256k ceiling: the default KV pool caps at 261,708 cells (max-context 270000/300000 report the
 same cap; 262144 reports 257,583), so the 261,620-token prompt + generation is rejected:
-"request exceeds the context window ... elastic KV: 261708 cells". Per-model `kv-pool` accepts
-only true/false; `--kv-pool 300000` / `300k` are rejected by the CLI ("unexpected '300000'").
+"request exceeds the context window ... elastic KV: 261708 cells". Every pool-size path is rejected as non-boolean: per-model `kv-pool`, `engine.kv-pool`, and
+`--kv-pool 300000`/`300k`/`full` on the CLI ("unexpected '300000'"). The 262,144-context
+class therefore ships with a 261,708-cell pool.
 Boundary probes: at max-context 262,144 the pool is 256,560 cells (a 256,472-token prompt
 is rejected); at 300,000 with kv-pool true the pool caps at 261,708 cells, and the
 261,620-token compaction prompt is rejected even with max_tokens 1 (fixed ~90-token
