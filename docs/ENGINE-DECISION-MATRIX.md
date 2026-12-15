@@ -154,3 +154,8 @@ prompt / 0 cached; pinned Q1 0.4 s / 60,037 / 60,036 cached; pinned Q2 45.6 s /
 The earlier Q1 hit was the control's standard cache, not the pin. So the
 pinned-prefix feature is not reliable in this pattern (usage/flag may differ) —
 kept the known-good config without the flag and documented both attempts.
+Correct-form retest with {"messages": 1} and --prompt-cache 3: Q1 48.5 s / 0 cached,
+Q2 46.0 s / 4,096 cached, and no pin= lines in the journal — the pin still does not
+engage through the Atomic wrapper (engine may be older than 0.1.40.2, or the field
+is not forwarded). Not reproduced; the normal prefix cache (repeated/branch prompts,
+79–99.9 % cached) is what the personal API actually uses.
