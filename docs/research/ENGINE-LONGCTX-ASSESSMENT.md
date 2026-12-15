@@ -157,3 +157,24 @@ Harness tag `seppia-v0.6.4`:
 - Vs Atomic Engine: Atomic faster on long prefill (1207.6 vs 917.6 tok/s), partial-prefix branch
   (6.47 s with 16,384 cached vs 23.38 s full recompute) and swarm wall (5.28 s); seppia slightly
   faster on refire (0.36 vs 0.46 s) and short prompt (289 vs 242 tok/s). Both 5/5 accuracy.
+
+## Same-DNA control (both engines on UD-IQ4_XS, ctx 32768) — 2026-12-15
+
+Per the user's Plato's-cave point: an engine is a wrapper/quant around the same model DNA
+(weights + tokenizer + semantics). Earlier rows compared Atomic on UD-IQ2_XXS vs seppia on
+UD-IQ4_XS, confounding engine with quant. `strata-iq4xs.json` re-runs Atomic on the same UD-IQ4_XS
+files as seppia (`--tag atomic-engine-iq4xs`), same 32k ctx, same harness:
+
+| test | Atomic (IQ4_XS) | seppia (IQ4_XS) | note |
+|---|---|---|---|
+| accuracy | 5/5 | 5/5 | same answers (warts/5/42/Paris/HARNESS OK) |
+| short 491 pt | 3.29 s (149 tok/s) | 1.70 s (289 tok/s) | seppia faster small prompt |
+| long 21,314 pt | 19.42 s (1097.4 tok/s) | 23.23 s (917.6) | Atomic +20% prefill, same weights |
+| refire same prompt | 0.28 s (21313 cached) | 0.36 s (21314 cached) | both collapse TTFT |
+| branch shared prefix | 8.57 s (16384 cached) | 23.38 s (0 cached) | serving layer: Atomic reuses partial prefix, seppia full recompute |
+| 4-way swarm wall | 7.61 s | 9.13 s | Atomic followers 6628 cached |
+
+Takeaway: engine delta is real but smaller than the confounded cross-quant comparison (Atomic
+IQ2 1207 vs seppia IQ4 918 = 1.32x; same-quant 1097 vs 918 = 1.20x). Quant chose ~10% of the
+prefill gap; the wrapper/serving layer (partial-prefix cache + concurrent prefix reuse) chose the
+rest and the branch/swarm gap is entirely serving design, not weights.
