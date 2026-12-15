@@ -178,3 +178,16 @@ Takeaway: engine delta is real but smaller than the confounded cross-quant compa
 IQ2 1207 vs seppia IQ4 918 = 1.32x; same-quant 1097 vs 918 = 1.20x). Quant chose ~10% of the
 prefill gap; the wrapper/serving layer (partial-prefix cache + concurrent prefix reuse) chose the
 rest and the branch/swarm gap is entirely serving design, not weights.
+
+## Plato's key (user insight, 2026-12-15)
+
+Every engine here runs the same model DNA — the Qwen4-35B-A3B weights, tokenizer and semantics;
+an engine is a wrapper (kernels, KV format, serving layer) and a quant is a blur of that DNA.
+Method rule that follows: **hold the DNA fixed to judge a wrapper** (same GGUF/checkpoint for all
+engines; same prompt bytes; same ctx), and judge a quant separately by
+
+- exact-token agreement vs the same checkpoint on another engine (greedy),
+- accuracy prompts (harness 5/5),
+- perplexity (seppia `ppl`; engines that expose it) — the crisp reference is the BF16/FP8 card.
+Violating this confounds engine-with-quant and inflates the winner (leg298: Atomic-IQ2 vs
+seppia-IQ4 = 1.32x vs same-IQ4 = 1.20x; the branch/swarm gap was 100% serving layer).
