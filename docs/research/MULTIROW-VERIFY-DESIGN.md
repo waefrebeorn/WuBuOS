@@ -239,3 +239,7 @@ by the 16-thread-per-row reduction rather than the dot (16 threads x 16 elems, 3
 ## leg254: 4-block ILP is slower
 
 `q4k_mv_ilp4` (four blocks in flight, 8 accumulators): 38.1% of 384 GB/s vs 42.7% for q4k_mv_ilp (two blocks). Register pressure costs more than the extra MLP. Two blocks is the optimum; do not unroll further. ALU/dot/unroll/row-sharing levers are all exhausted for this kernel shape.
+
+## leg255: 32 threads per row is slower
+
+`q4k_mv_t32` (one warp per row, 8 rows/WG, each lane owns a k-pair): 26.5% of 384 GB/s vs 38.6% for the 16-thread default. Half the bytes in flight per thread plus a 5-step reduction outweigh the shorter per-thread chain. 16 threads/row stays. Workgroup-shape lever closed.
