@@ -23,6 +23,9 @@ the prefix (97,703/97,710 cached) — reuse is pack-specific, not a kv-pool sett
 - Workers: Atomic 8084 (Qwen4 512k) for tasks needing prefix reuse/long context;
   Inkling Mini on Atomic 128k (727.7 tok/s cold, branch ~100 %) for cheap small-model
   workers on short tasks.
+- Inkling Mini workers (Atomic 128k): 2/2 scoped edits verified (205 s, 244 s vs
+  Qwen4 529–1106 s) — ~2.5–4.5× faster on scoped edits; use for cheap workers,
+  Qwen4 for ambiguous/wide tasks.
 - Verified agentic loop (`tools/engine_agentic_session_test.py`): 350k peak —
   199,655 → 349,400 (57.1 % cached) → summary (349,399 cached, 12.41 s) → 1.32 s
   answer; 499k peak — 249,551 → 499,088 (50.0 % cached, 359.63 s) → summary

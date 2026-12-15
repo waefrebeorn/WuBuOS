@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Basalt conversation-cache test: same session_id vs new session for a branch.
 
-Usage: engine_session_test.py <base_url> <tag> <target_tokens> [gen]
+Usage: engine_session_test.py <base_url> <tag> <target_tokens> [gen] [--json]
 Sends: fresh (session S), branch with same session S, branch with a new session N.
 Appends a row to docs/bench-results/harness.jsonl.
 """
@@ -9,8 +9,11 @@ import json, os, sys, time, uuid, urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import engine_harness as H
 
-base, tag, target = sys.argv[1], sys.argv[2], int(sys.argv[3])
-gen = int(sys.argv[4]) if len(sys.argv) > 4 else 16
+args = sys.argv[1:]
+json_out = "--json" in args
+args = [a for a in args if a != "--json"]
+base, tag, target = args[0], args[1], int(args[2])
+gen = int(args[3]) if len(args) > 3 else 16
 base = base.rstrip("/")  # (a) avoid a doubled slash when base ends with '/'
 reps = max(1, round(target / 33.07))
 prompt = H.UNIT * reps + "\nReply with one word: OK"
@@ -61,3 +64,5 @@ out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "be
 os.makedirs(os.path.dirname(out), exist_ok=True)  # (e) ensure the output dir exists
 with open(out, "a") as f: f.write(json.dumps(row) + "\n")
 print(json.dumps(row, indent=1))
+if json_out:
+    print(json.dumps(row))

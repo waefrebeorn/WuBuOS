@@ -4,8 +4,9 @@ Reads docs/bench-results/harness.jsonl and (if present) agentic-session.jsonl,
 keeps the latest usable row per engine_tag, prints one markdown row per engine
 (fresh prompt/tok-s, branch cached, accuracy hits, agentic turns). Rows whose
 tests all errored are skipped. Stdlib only, no network.
-Usage: python3 tools/engine_matrix.py [bench-results-dir]
+Usage: python3 tools/engine_matrix.py [--csv] [bench-results-dir]
 """
+import csv
 import json
 import sys
 from pathlib import Path
@@ -84,7 +85,10 @@ def agentic_metrics(row):
     return {"turns": "{}/{} ok, peak {}".format(ok, len(turns), fmt_tok(peak))}
 
 def main():
-    bench = Path(sys.argv[1]) if len(sys.argv) > 1 else BENCH
+    args = sys.argv[1:]
+    csv_out = "--csv" in args
+    args = [a for a in args if a != "--csv"]
+    bench = Path(args[0]) if args else BENCH
     latest = {}  # engine_tag -> (ts, merged metrics)
     for fname in ("harness.jsonl", "agentic-session.jsonl"):
         for row in load_jsonl(bench / fname):
@@ -104,14 +108,22 @@ def main():
             prev_ts, prev_m = latest.get(tag, ("", {}))
             if ts >= prev_ts:
                 latest[tag] = (ts, {**prev_m, **metrics})
-    print("| engine_tag | fresh tok/s | fresh prompt | branch cached | acc | agentic | ts |")
-    print("|---|---:|---:|---:|---:|---|---|")
+    rows = []
     for tag in sorted(latest):
         ts, m = latest[tag]
         fresh_s = m.get("fresh_tok_s")
         cells = [tag, "{:.1f}".format(fresh_s) if isinstance(fresh_s, (int, float)) else DASH,
                  fmt_tok(m.get("fresh_prompt")), fmt_tok(m.get("branch_cached")),
                  m.get("acc", DASH), m.get("turns", DASH), ts[:10] or DASH]
+        rows.append(cells)
+    if csv_out:
+        w = csv.writer(sys.stdout)
+        w.writerow(["engine_tag", "fresh tok/s", "fresh prompt", "branch cached", "acc", "agentic", "ts"])
+        w.writerows(rows)
+        return
+    print("| engine_tag | fresh tok/s | fresh prompt | branch cached | acc | agentic | ts |")
+    print("|---|---:|---:|---:|---:|---|---|")
+    for cells in rows:
         print("| " + " | ".join(cells) + " |")
 
 if __name__ == "__main__":
