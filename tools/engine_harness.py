@@ -24,7 +24,10 @@ ACC = [
     ("How many letters are in the word 'seven'? Reply with only the number.", "5"),
 ]
 
-def post(base, body, timeout=600):
+DEFAULT_TIMEOUT = 900  # seconds: 524k prefill can exceed 10 min on 8 GB VRAM
+
+def post(base, body, timeout=None):
+    timeout = timeout or DEFAULT_TIMEOUT
     req = urllib.request.Request(base.rstrip("/") + "/chat/completions",
                                  data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
@@ -37,12 +40,12 @@ def post(base, body, timeout=600):
     except Exception as e:
         return {"ok": False, "elapsed": time.time() - t0, "error": str(e)}
 
-def ask(base, model, prompt, max_tokens=64, temperature=0.0, session=None):
+def ask(base, model, prompt, max_tokens=64, temperature=0.0, session=None, timeout=None):
     body = {"model": model, "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens, "temperature": temperature}
     if session is not None:
         body["session_id"] = session  # per-conversation cache hint (e.g. Basalt)
-    r = post(base, body)
+    r = post(base, body, timeout=timeout)
     if not r["ok"]:
         return r
     resp = r["resp"]
@@ -71,6 +74,7 @@ def summarize(label, r, prompt_tokens=None):
             "total_tok_s": round((pt + ct) / e, 1) if e > 0 else None}
 
 def main():
+    global DEFAULT_TIMEOUT
     ap = argparse.ArgumentParser()
     ap.add_argument("--base-url", default="http://127.0.0.1:8084/v1")
     ap.add_argument("--model", default="qwen4-35b-a3b")
@@ -79,7 +83,10 @@ def main():
     ap.add_argument("--session", default=None,
                     help="session ID sent as extra body field 'session_id' (per-conversation caches, e.g. Basalt)")
     ap.add_argument("--long-chars", type=int, default=20000 * 5)  # ~20k tokens
+    ap.add_argument("--timeout", type=int, default=None,
+                    help="HTTP timeout in seconds (default 900; 524k prefill needs it)")
     a = ap.parse_args()
+    DEFAULT_TIMEOUT = a.timeout or DEFAULT_TIMEOUT
     base, model = a.base_url, a.model
     out = {"ts": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "engine_tag": a.tag, "base_url": base, "model": model, "tests": {}}
