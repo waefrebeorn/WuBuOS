@@ -453,3 +453,21 @@ code) — fixed with per-label notes; smoke 4/4 after.
   experts for small GPUs — same weight-size wall; not measured.
 - **Basalt 0.7.3** (2026-12-10) is the latest release; paged KV pool / ring attention
   are PRs (#999–#1016), not shipped — the 261,708-cell cap is upstream, not config.
+## Concurrency: 4 parallel agentic sessions on 8084 — 2026-12-15
+
+Two variants (20k/10k specs, 4 sessions each, single 8084 slot); rows in
+`docs/bench-results/concurrency.jsonl`:
+
+- Identical prompts (same spec/codes): after the first session, A/B/C served from the
+  prefix cache (A cached 20,035; B 30,058; C 30,104); new tokens per session
+  0.5–31k; per-turn 10–46 s; all 4/4 sessions correct.
+- Distinct prompts (unique code suffixes, 20–23k specs): partial hits only (16–20k
+  from the shorter specs' shared UNIT text); new tokens 28–49k per session;
+  per-session cumulative elapsed 102–184 s (A 16–43 s, vs ~20 s solo); all 4/4
+  correct.
+
+Read: correctness holds at 4-way concurrency. Identical prompts are nearly free via
+the prefix tree (one prefill); distinct agents pay serialized prefill on the single
+slot (~2× solo latency at the front, cumulative ~2–3× solo per session). For swarm
+throughput: share prefixes (common system/spec scaffolding) or run multiple servers
+(VRAM-limited to one 512k server here).
