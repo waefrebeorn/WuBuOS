@@ -1098,3 +1098,32 @@ Staging was already ~0 after the first preload, so adding the last ~1% of covera
 **The hot-expert line is closed at ~36 tok/s.** Further decode work must come from the per-dispatch
 memory-latency ramp (see DEFERRED-BARRIERS.md: 1.84 us launch floor, 50 us alone vs 20.8 us pipelined for the
 same 4.46 MB), i.e. fusion into fewer, larger dispatches.
+
+## Profile AFTER the ILP default: the new leaderboard, and q5k_logits is 10% of the token in ONE dispatch
+
+N=32 minus N=16 slopes, current defaults (hot set, pool 3584, KEEP 64, q4k_mv_ilp):
+
+```
+pipeline        ms/token  disp/tok  us/disp
+q4k_mv_ilp          5.09     110.0     46.3
+q8_0_mv             3.94     272.0     14.5
+q6k_mv3             3.33      70.0     47.6
+iq2xs_mv            2.74     152.0     18.1
+q5k_logits          2.50       1.0   2500.0   <- ONE dispatch
+iq2s_mv             2.37     136.0     17.4
+iq2xxs_mv           1.67      48.1     34.8
+gdn_step            0.91      30.0     30.4
+moe_route           0.54      40.0     13.6
+iq3xxs_mv           0.36       8.0     45.3
+total              25.21
+```
+
+`q5k_logits` is a single 2.5 ms dispatch reading the 350 MB output head: 248,320 rows x 2048 Q5_K weights. That is
+**140 GB/s**, against ~300+ achievable for a kernel with that much work per launch - and unlike every other entry it
+has no dispatch-overhead excuse at all, because it is ONE dispatch with 2.5 ms of work. It is 10% of the token in a
+kernel that has never been tuned (leg230 only fixed its load width, which is a different problem).
+
+Note on q4k_mv_ilp: its per-dispatch interval went UP (46.3 vs 39.3 us) while the token got faster - the ILP body
+keeps more requests in flight, so its own interval overlaps its neighbours. Interval-based ranking misleads between
+overlapping dispatches; only the end-to-end number is trustworthy, which is exactly why every claim in this file is
+gated on an interleaved tok/s measurement.
