@@ -1,6 +1,12 @@
 #!/bin/bash
 # Nightly Atomic IQ4_XS 512k-capable harness row + 524k ctx test + commit (local).
 set -u
+LOCK=/tmp/nightly_basalt.lock
+exec 9>"$LOCK"
+if ! flock -n 9; then
+  echo "$(date -u +%FT%TZ) nightly Basalt already running; exiting" >&2
+  exit 0
+fi
 LOG=/tmp/nightly_basalt.log
 {
   echo "=== $(date -u +%FT%TZ) nightly Basalt Qwen4 ==="

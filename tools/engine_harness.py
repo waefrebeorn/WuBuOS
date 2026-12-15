@@ -144,6 +144,8 @@ def main():
                     help="HTTP timeout in seconds (default 900; 524k prefill needs it)")
     ap.add_argument("--ttft", action="store_true",
                     help="also measure cold TTFT/decode for the short prompt via streaming")
+    ap.add_argument("--json", action="store_true",
+                    help="also print the full summary as a single-line JSON object to stdout")
     a = ap.parse_args()
     DEFAULT_TIMEOUT = a.timeout or DEFAULT_TIMEOUT
     base, model = a.base_url, a.model
@@ -221,6 +223,8 @@ def main():
     with open(a.out, "a") as fh:
         fh.write(json.dumps(out) + "\n")
     print(json.dumps(out, indent=1)[:4000])
+    if a.json:
+        print(json.dumps(out))
 
 if __name__ == "__main__":
     main()

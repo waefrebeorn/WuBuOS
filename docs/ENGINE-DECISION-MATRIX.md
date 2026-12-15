@@ -16,6 +16,19 @@ Pack note: with `kv-pool true` the Qwen4 128k pack still shows 0 % branch reuse
 the prefix (97,703/97,710 cached) — reuse is pack-specific, not a kv-pool setting
 (the Inkling config also sets mmap/resident-experts; no reuse toggle found in 0.7.3).
 
+### Swarm guidance (2026-12-15)
+
+- Concurrency plateaus at 4 parallel agents; 8 adds no throughput (URE local-LLM bench;
+  local-llm-eval eval 2). Run 4 workers, not 8.
+- Workers: Atomic 8084 (Qwen4 512k) for tasks needing prefix reuse/long context;
+  Inkling Mini on Atomic 128k (727.7 tok/s cold, branch ~100 %) for cheap small-model
+  workers on short tasks.
+- Verified agentic loop (`tools/engine_agentic_session_test.py`): 350k peak —
+  199,655 → 349,400 (57.1 % cached) → summary (349,399 cached, 12.41 s) → 1.32 s
+  answer; 499k peak — 249,551 → 499,088 (50.0 % cached, 359.63 s) → summary
+  (499,087 cached, 13.0 s) → 1.38 s answer. Both 4/4 with both codes correct
+  post-compaction.
+
 Guidance:
 1. Cold prefill: Basalt NVFP4 wins everywhere measured (4483 @32k, 3198 @128k, ~2.7× Atomic);
    seppia is last (918).
