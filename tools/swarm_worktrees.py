@@ -32,6 +32,16 @@ def run(t):
         f"git -C {repo} worktree add -b swarm/{name} {wt} {main}"
     )
     sh(setup)
+    if t.get("verify"):
+        pre = sh(t["verify"], cwd=wt)
+        if pre.returncode == 0:
+            row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "name": name,
+                   "agent_exit": None, "agent_s": 0.0, "verify_exit": 1,
+                   "verify_out": "PREFLIGHT_FAIL: verify passes on the pristine worktree (task already satisfied on main)",
+                   "diff_stat": "", "patch": f"~/swarm-out/{name}.patch"}
+            print(json.dumps(row), flush=True)
+            with open(log, "a") as fh: fh.write(json.dumps(row) + "\n")
+            return
     prompt = (f"Working copy (edit only these files, relative to this directory): {wt}\n"
             + "Do not edit /home/wubu/wubuos directly; your changes live in this worktree.\n\n" + t["prompt"])
     if t.get("owned"):
