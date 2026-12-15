@@ -243,3 +243,17 @@ by the 16-thread-per-row reduction rather than the dot (16 threads x 16 elems, 3
 ## leg255: 32 threads per row is slower
 
 `q4k_mv_t32` (one warp per row, 8 rows/WG, each lane owns a k-pair): 26.5% of 384 GB/s vs 38.6% for the 16-thread default. Half the bytes in flight per thread plus a 5-step reduction outweigh the shorter per-thread chain. 16 threads/row stays. Workgroup-shape lever closed.
+
+## leg256: CPU expert-share ceiling on this box (research: ADAOFFLOAD arXiv:2611.10219, OSDI26 CPU-GPU hybrid, arXiv:2612.10247)
+
+Peer work confirms hybrid CPU-GPU MoE is the lever for models that do not fit VRAM (ADAOFFLOAD: CPU compute and
+expert transfers share host memory bandwidth; arXiv:2612.10247: one CPU hand-off per MoE layer on Intel GPUs;
+OSDI26 hybrid design reports 1200 tok/s prefill on dual-socket + consumer GPUs).
+
+Measured ceiling here with tools/bench_cpu_expert.c (2 GiB Q4_K-layout buffer, 24 threads, OpenMP):
+    raw host read      75.2 GB/s
+    scalar dequant+dot 17.3 GB/s  (25% of the ceiling, compute-bound, vectorizable)
+
+So a CPU expert share could add up to ~75 GB/s of independent bandwidth (scalar now 17 GB/s; AVX2 VNNI/pshufb
+nibble unpack should get 40-60 GB/s) on top of the GPU's ~165 GB/s effective. Next: vectorized CPU dequant kernel
++ routing the non-pooled experts to it, then re-measure decode.
