@@ -235,3 +235,7 @@ in place and shares one activation load across two rows (+11-13% on M2 Max). Nex
 nmats=4). The conversion of x to f16 eats what the cheaper multiply saves. Not promoted. Next candidate from the
 peer refs: the load-pattern vectorization of ggml PR #12505, and checking whether the single-row kernel is limited
 by the 16-thread-per-row reduction rather than the dot (16 threads x 16 elems, 3 shared-memory reductions per row).
+
+## leg254: 4-block ILP is slower
+
+`q4k_mv_ilp4` (four blocks in flight, 8 accumulators): 38.1% of 384 GB/s vs 42.7% for q4k_mv_ilp (two blocks). Register pressure costs more than the extra MLP. Two blocks is the optimum; do not unroll further. ALU/dot/unroll/row-sharing levers are all exhausted for this kernel shape.
