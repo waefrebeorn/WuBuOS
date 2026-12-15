@@ -18,6 +18,20 @@ Next steps, in order: (1) RunnerConfig struct on top of env_flags.h + delete dea
 by concern; (3) CPU IQ2_XXS/IQ2_S decoder + host expert pool wiring (design below); (4) consolidate the history
 below into one page.
 
+WRAP-UP (leg287, usable point):
+- Decode 34-36.5 tok/s (N=32/48), golden `seq` exact, `full40 -> 279`, 0 zombies, working tree clean.
+- Landed this stretch: rejected experiment shaders removed + tools/audit_shaders.py (99 shaders, 0 dead);
+  all 76 env flags hoisted to src/env_flags.h + RunnerConfig (cfg.f_*, zero getenv in q4_runner.cpp);
+  shared host decoders src/cpu_q4k.{h,c} (53 GB/s) and src/cpu_iq2.{h,c} (24.5 GB/s exact, 34.4 GB/s int8
+  with x quantised once/layer, parity 2.7e-6); q4k_mvk8/K-row benches (K rows 0.77-0.82x/row, not enough for
+  spec decode); q8_0_mv_w2 small-row kernel (rows<=128, 2 rows/WG) = the landed GPU speedup (~+3%).
+- Reverted/unfinished: q8_0_mv_multi (needs dense tensors in one arena buffer - dev[name] is per-tensor),
+  split-K for 256/512-row q8 (neutral, interrupted A/B), int8 IQ2_XXS slow-path (diagnosed, fixed via
+  once-per-layer quantise). All notes in this file.
+- For AGI training: the usable assets are the C11 host kernels (cpu_q4k, cpu_iq2) with parity gates, the
+  env_flags/RunnerConfig table (the full behavioural surface in one header), the shader audit tool, and the
+  CURRENT TRUTH summary above. wubuwizard/strata-vk is at a clean commit (36d89e7aa) on fork wubu-vk.
+
 ---
 # Design: decode-shaped M-row verify (the speculative-decode path to Strata's bar)
 
