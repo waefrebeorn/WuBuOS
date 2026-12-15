@@ -366,3 +366,27 @@ The earlier rel err 0.45 was catastrophic cancellation on random near-zero dots 
 use a scale-relative error (|a-b| / sum|terms|) for the accuracy gate. The 1.5 GB/s was the scalar lrintf
 quantise loop running per block per row - quantise x once per layer (or vectorise with cvtps_epi32 + packs) and
 the int8 kernel should beat the 24.5 GB/s exact path.
+
+## leg282: exact hook points for the CPU expert share in the arena MoE path
+
+From q4_runner.cpp (~1355-1412, arena_on branch, the default):
+- x for the layer: `mixed` (NE floats, host-visible - mixed.as<float>() is used for tracing already).
+- expert ids: `idxbuf` (device u32[KUSE]); the routed ids are also in host `eidx_buf[KUSE]` when read back (see
+  non-arena path `eidx = eidx_buf`; the arena path uses idxbuf on-device only -> for the share, read idxbuf once
+  per layer (KUSE*4 bytes BAR read is already done in the non-arena path, so no new cost).
+- weights: `shard_base[tg_all->shard] + tg_all->file_off + e * ebg` (and tu, td) is the exact host address of
+  expert e's gate/up/down bytes in the GGUF mmap (same arithmetic the staging memcpy uses at 1350-1360).
+  Sizes per expert: ebg/ebu/ebd = nbytes/NEXP. Types: tg/tu = 16 (IQ2_XXS, 66 B/256), td = 22/18 (IQ2_S/..).
+- dims: FF = ffn intermediate (rows of gate/up per expert, cols = NE), NE = hidden.
+- GPU results land in `eg` (gate, then silu_mul overwrites it with silu(gate)*up), `eu` (up), `edn`
+  (down output rows for the KUSE experts at s*NE), then the weighted sum into `block`.
+Hook plan (minimum-risk first version):
+1. pick last m experts (s = KUSE-m .. KUSE-1) for CPU; GPU still computes all (no routing change yet);
+2. CPU: for each of those s: qg = cpu_iq2xxs_row_i8q(gate_e, qx, sc, NE) (FF rows), qu likewise (FF rows),
+   g = silu(qg)*qu elementwise, then down = sum over FF of down_e[NE rows] . g (type 22/18 needs cpu_iq2s
+   decoder - IQ2_S 82 B blocks, or reuse the IQ2_XS decoder for type 18/22);
+3. compare CPU down rows vs GPU edn rows for the same s (the parity check that validates the whole path);
+4. only then: skip GPU for those s (guard the gemv_x calls to KUSE-m) and let CPU write edn directly,
+   gating on golden seq / full40 and sweeping m = 0..3 interleaved.
+Prereq still missing: a host decoder for the down type (22 = IQ2_S 82 B, 18 = IQ2_3_XXS 98 B - check td_all->type
+at runtime with a one-line log).
