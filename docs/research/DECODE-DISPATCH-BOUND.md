@@ -1084,3 +1084,17 @@ What the slope table actually says: the dense token reads ~1.78 GiB of weights (
 4.6 ms at 384 GB/s. Measured 21.7 ms is 4.7x that, spread over 788 GEMV dispatches that each run ~1.5-2x their
 memory time, plus ~8 ms of per-dispatch launch overhead across 1,608 dispatches. So the lever is still fewer
 dispatches, but the win is bounded by ~8 ms of launch cost, not the 15 ms I implied.
+
+## Hot-set saturation: richer calibration buys nothing (the line is closed)
+
+A 192-token dump gives 61,440 accesses over **2,904 distinct experts** (vs 2,169 from 32 tokens), preloaded with
+KEEP=96 into 2,904/3,501 slots - i.e. coverage goes from 98.8% to ~99.7% of accesses.
+
+    interleaved N=48, pool 3584:  hot32/KEEP64 35.8 / 33.9    hot192/KEEP96 34.2 / 36.0
+
+No difference beyond the run-to-run spread (the same spread that makes single-run comparisons worthless here).
+Staging was already ~0 after the first preload, so adding the last ~1% of coverage cannot help.
+
+**The hot-expert line is closed at ~36 tok/s.** Further decode work must come from the per-dispatch
+memory-latency ramp (see DEFERRED-BARRIERS.md: 1.84 us launch floor, 50 us alone vs 20.8 us pipelined for the
+same 4.46 MB), i.e. fusion into fewer, larger dispatches.
