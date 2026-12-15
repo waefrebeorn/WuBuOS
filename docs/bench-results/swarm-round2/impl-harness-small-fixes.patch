@@ -1,0 +1,33 @@
+diff --git a/tools/engine_harness.py b/tools/engine_harness.py
+index e87550cc..1dd731a7 100755
+--- a/tools/engine_harness.py
++++ b/tools/engine_harness.py
+@@ -33,7 +33,7 @@ def post(base, body, timeout=600):
+         r = json.loads(urllib.request.urlopen(req, timeout=timeout).read())
+         return {"ok": True, "elapsed": time.time() - t0, "resp": r}
+     except urllib.error.HTTPError as e:
+-        return {"ok": False, "elapsed": time.time() - t0, "error": f"HTTP {e.code}: {e.read()[:200]}"}
++        return {"ok": False, "elapsed": time.time() - t0, "error": f"HTTP {e.code}: {e.read()[:200].decode('utf-8', 'replace')}"}
+     except Exception as e:
+         return {"ok": False, "elapsed": time.time() - t0, "error": str(e)}
+ 
+@@ -107,8 +107,6 @@ def main():
+     out["tests"]["refire"] = summarize("refire", rrep)
+ 
+     # 5. branch (shared prefix + new tail)
+-    branchp = longp + " Additional instruction: reply with one word: BRANCH"
+-    assert len(branchp) > len(longp)
+     # truncate base prompt by its tail so prefix is identical
+     shared = UNIT * (a.long_chars // len(UNIT))
+     rb = ask(base, model, shared + "\nNow reply with one word: BRANCH", 32)
+@@ -124,7 +122,9 @@ def main():
+     swarm = [summarize(f"swarm{i}", r) for i, r in enumerate(results)]
+     out["tests"]["swarm"] = {"wall_s": round(wall, 2), "requests": swarm}
+ 
+-    os.makedirs(os.path.dirname(a.out), exist_ok=True)
++    out_dir = os.path.dirname(a.out)
++    if out_dir:
++        os.makedirs(out_dir, exist_ok=True)
+     with open(a.out, "a") as fh:
+         fh.write(json.dumps(out) + "\n")
+     print(json.dumps(out, indent=1)[:4000])

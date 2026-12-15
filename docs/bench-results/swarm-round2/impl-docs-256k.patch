@@ -1,0 +1,14 @@
+diff --git a/docs/research/ENGINE-LONGCTX-ASSESSMENT.md b/docs/research/ENGINE-LONGCTX-ASSESSMENT.md
+index 426da8af..6a063fcf 100644
+--- a/docs/research/ENGINE-LONGCTX-ASSESSMENT.md
++++ b/docs/research/ENGINE-LONGCTX-ASSESSMENT.md
+@@ -275,6 +275,9 @@ Atomic 512k accepted: `/v1/models` reports max_model_len 524288 on port 8084 (IQ
+ - fresh: 274.62 s → **952.7 tok/s** prefill (scales down from 1199.7 @128k)
+ - refire: 0.41 s (261,619 cached)
+ - branch: 66.33 s, **208,896 cached (80 %)** → 795.0 tok/s on the new 52k tail
++Contrast: Basalt's cache is per-conversation (a `session_id` picks the slot, so a branch sent as a
++new session reuses nothing), while Atomic's server-side prefix tree is shared across all requests —
++the architectural reason for the 80 % branch hit, not a speed difference.
+ So the 512k claim is loadable and the prefix tree holds 80 % of a 256k branch; a full 512k fresh
+ prompt would be ~9-10 min at this rate. Keep the 512k endpoint for the nightly harness.
+ 

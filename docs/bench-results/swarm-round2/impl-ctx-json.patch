@@ -1,0 +1,43 @@
+diff --git a/tools/engine_ctx_test.py b/tools/engine_ctx_test.py
+new file mode 100644
+index 00000000..94059ee3
+--- /dev/null
++++ b/tools/engine_ctx_test.py
+@@ -0,0 +1,37 @@
++#!/usr/bin/env python3
++"""Long-context test: fresh prefill, refire (cache), branch (partial prefix).
++
++Usage: engine_ctx_test.py [--json] <base_url> <tag> <target_tokens> [gen]
++Prompt = UNIT repeated (~33.07 tok/UNIT), then: fresh, same prompt again, shared prefix + unique tail.
++Appends a row to docs/bench-results/harness.jsonl.
++--json prints the result row as a single JSON object to stdout (default: pretty-printed).
++"""
++import json, os, sys, time
++sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
++import engine_harness as H
++
++as_json = "--json" in sys.argv[1:]
++pos = [a for a in sys.argv[1:] if a != "--json"]
++base, tag, target = pos[0], pos[1], int(pos[2])
++gen = int(pos[3]) if len(pos) > 3 else 16
++reps = max(1, round(target / 33.07))
++prompt = H.UNIT * reps + "\nReply with one word: OK"
++
++def run(p, gt):
++    t0 = time.time(); r = H.ask(base, "qwen4-35b-a3b", p, max_tokens=gt); dt = time.time() - t0
++    return {"elapsed_s": round(dt, 2), "prompt_tokens": r.get("prompt_tokens"),
++            "completion_tokens": r.get("completion_tokens"), "cached_tokens": r.get("cached_tokens", 0),
++            "ok": r.get("ok")}
++
++fresh = run(prompt, gen)
++refire = run(prompt, gen)
++branch = run(prompt + " (branch id 0)", gen)
++row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "engine_tag": tag, "base_url": base,
++       "model": "qwen4-35b-a3b", "tests": {"fresh": fresh, "refire": refire, "branch": branch,
++       "prompt_reps": reps}}
++for k in ("fresh", "refire", "branch"):
++    t = row["tests"][k]
++    t["prefill_tok_s"] = round((t["prompt_tokens"] - t["cached_tokens"]) / t["elapsed_s"], 1) if t["elapsed_s"] else None
++out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "bench-results", "harness.jsonl")
++with open(out, "a") as f: f.write(json.dumps(row) + "\n")
++print(json.dumps(row) if as_json else json.dumps(row, indent=1))

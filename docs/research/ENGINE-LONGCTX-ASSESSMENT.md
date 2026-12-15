@@ -2,7 +2,7 @@
 
 Box: RTX 5050 Laptop 8 GB (sm_120), 93 GB RAM, 24 threads. Model: `Qwen4-35B-A3B-UD-IQ2_XXS`
 (2 shards, 21.8 GB). GGUF metadata: `context_length = 1,048,576` (1M native), 41 blocks,
-2 KV heads, key/value length 256 → **1,056 B/token/layer int8, ~528 B/cell q4_0** →
+2 KV heads, key/value length 256 → **1,024 B/token/layer int8, ~576 B/cell q4_0** →
 q4_0 KV ≈ 11 GB at 512k, fp16 ≈ 43 GB at 512k. RAM is 93 GB, VRAM 8 GB: long-context KV must
 live in host RAM (llama.cpp `-nkvo 1`, strata `--kv-resident`).
 
@@ -71,7 +71,7 @@ engine of record. Prefer strata and non-llama engines: vLLM, SGLang, KTransforme
 
 - `model_overrides.custom:local-qwen4.qwen4-35b-a3b.context_window = 524288` (set, verified).
 - `compression.threshold = 0.5`, `threshold_tokens = null` → compaction point = 0.5 × 524288 =
-  **262,144 tokens (256k)**.
+  **262,144 tokens nominal (256k); the measured 256k prompt was 261,620.**
 - Personal API plan: `llama-server -m M1 -ngl 99 -ncmoe 40 -c 524288 -ctk q4_0 -ctv q4_0 -fa on
   -nkvo 1 --cache-reuse 256 --host 127.0.0.1 --port 8080 -t 20 --alias qwen4-35b-a3b` as
   custom provider `local-qwen4`.
@@ -267,7 +267,8 @@ should hit. Atomic keeps a server-side prefix tree across all requests (branch 8
 That is the architectural reason for the branch numbers, not a speed difference.
 
 Atomic 512k accepted: `/v1/models` reports max_model_len 524288 on port 8084 (IQ4_XS, ctx 524288);
-256k (262,144-token) prompt test running in background (`atomic-iq4xs-256k`).
+256k test complete: measured 261,620-token prompt (nominal 262,144) — fresh 274.62 s → 952.7 tok/s,
+refire 0.41 s (261,619 cached), branch 66.33 s (208,896 cached, 80 %); see the section below.
 
 ## 256k context (261,620-token prompt) — Atomic IQ4_XS, ctx 524288 — 2026-12-15
 
@@ -275,6 +276,9 @@ Atomic 512k accepted: `/v1/models` reports max_model_len 524288 on port 8084 (IQ
 - fresh: 274.62 s → **952.7 tok/s** prefill (scales down from 1199.7 @128k)
 - refire: 0.41 s (261,619 cached)
 - branch: 66.33 s, **208,896 cached (80 %)** → 795.0 tok/s on the new 52k tail
+Contrast: Basalt's cache is per-conversation (a `session_id` picks the slot, so a branch sent as a
+new session reuses nothing), while Atomic's server-side prefix tree is shared across all requests —
+the architectural reason for the 80 % branch hit, not a speed difference.
 So the 512k claim is loadable and the prefix tree holds 80 % of a 256k branch; a full 512k fresh
 prompt would be ~9-10 min at this rate. Keep the 512k endpoint for the nightly harness.
 

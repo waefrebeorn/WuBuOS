@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """engine_harness.py - standardized agentic-serving benchmark for any OpenAI-compatible engine.
 
-Runs the same suite against whatever serves on --base-url (default http://127.0.0.1:8080/v1):
+Runs the same suite against whatever serves on --base-url (default http://127.0.0.1:8084/v1):
   1. accuracy   : fixed greedy prompts (answers stored for cross-engine comparison; deterministic)
   2. short      : 512-token prompt, 64 decode  -> ttft, prefill tok/s, decode tok/s
   3. long       : ~20k-token prompt, 32 decode -> ttft, prefill tok/s, decode tok/s
@@ -10,7 +10,7 @@ Runs the same suite against whatever serves on --base-url (default http://127.0.
   6. swarm      : 4 concurrent 4k prompts sharing a prefix -> wall time, ttft per request, tok/s
 Writes one JSON summary per run to --out (jsonl).
 
-Usage: engine_harness.py [--base-url URL] [--model NAME] [--out PATH] [--tag TAG]
+Usage: engine_harness.py [--base-url URL] [--model NAME] [--out PATH] [--tag TAG] [--session ID]
 """
 import argparse, json, time, urllib.request, urllib.error, concurrent.futures, datetime, os, sys
 
@@ -33,13 +33,15 @@ def post(base, body, timeout=600):
         r = json.loads(urllib.request.urlopen(req, timeout=timeout).read())
         return {"ok": True, "elapsed": time.time() - t0, "resp": r}
     except urllib.error.HTTPError as e:
-        return {"ok": False, "elapsed": time.time() - t0, "error": f"HTTP {e.code}: {e.read()[:200]}"}
+        return {"ok": False, "elapsed": time.time() - t0, "error": f"HTTP {e.code}: {e.read()[:200].decode('utf-8', 'replace')}"}
     except Exception as e:
         return {"ok": False, "elapsed": time.time() - t0, "error": str(e)}
 
-def ask(base, model, prompt, max_tokens=64, temperature=0.0):
+def ask(base, model, prompt, max_tokens=64, temperature=0.0, session=None):
     body = {"model": model, "messages": [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens, "temperature": temperature}
+    if session is not None:
+        body["session_id"] = session  # per-conversation cache hint (e.g. Basalt)
     r = post(base, body)
     if not r["ok"]:
         return r
@@ -70,20 +72,24 @@ def summarize(label, r, prompt_tokens=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--base-url", default="http://127.0.0.1:8080/v1")
+    ap.add_argument("--base-url", default="http://127.0.0.1:8084/v1")
     ap.add_argument("--model", default="qwen4-35b-a3b")
     ap.add_argument("--out", default=os.path.expanduser("~/wubuos/docs/bench-results/harness.jsonl"))
     ap.add_argument("--tag", default="engine")
+    ap.add_argument("--session", default=None,
+                    help="session ID sent as extra body field 'session_id' (per-conversation caches, e.g. Basalt)")
     ap.add_argument("--long-chars", type=int, default=20000 * 5)  # ~20k tokens
     a = ap.parse_args()
     base, model = a.base_url, a.model
     out = {"ts": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "engine_tag": a.tag, "base_url": base, "model": model, "tests": {}}
+    if a.session is not None:
+        out["session_id"] = a.session
 
     # 1. accuracy
     acc = []
     for prompt, expect in ACC:
-        r = ask(base, model, prompt, max_tokens=128)
+        r = ask(base, model, prompt, max_tokens=128, session=a.session)
         if r.get("ok"):
             got = r["content"]
             acc.append({"prompt": prompt, "expect": expect, "got": got[:120],
@@ -94,37 +100,37 @@ def main():
     out["tests"]["accuracy"] = acc
 
     # 2. short
-    short = summarize("short", ask(base, model, UNIT * 14 + "\nReply with one word: OK", 64))
+    short = summarize("short", ask(base, model, UNIT * 14 + "\nReply with one word: OK", 64, session=a.session))
     out["tests"]["short"] = short
 
     # 3. long
     longp = UNIT * (a.long_chars // len(UNIT)) + "\nReply with one word: DONE"
-    rlong = ask(base, model, longp, 32)
+    rlong = ask(base, model, longp, 32, session=a.session)
     out["tests"]["long"] = summarize("long", rlong)
 
     # 4. refire (same prompt twice)
-    rrep = ask(base, model, longp, 32)
+    rrep = ask(base, model, longp, 32, session=a.session)
     out["tests"]["refire"] = summarize("refire", rrep)
 
     # 5. branch (shared prefix + new tail)
-    branchp = longp + " Additional instruction: reply with one word: BRANCH"
-    assert len(branchp) > len(longp)
     # truncate base prompt by its tail so prefix is identical
     shared = UNIT * (a.long_chars // len(UNIT))
-    rb = ask(base, model, shared + "\nNow reply with one word: BRANCH", 32)
+    rb = ask(base, model, shared + "\nNow reply with one word: BRANCH", 32, session=a.session)
     out["tests"]["branch"] = summarize("branch", rb)
 
     # 6. swarm: 4 concurrent requests sharing a ~4k-token prefix
     swarm_prompt = UNIT * 200 + "\nReply with one word: OK"
     t0 = time.time()
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-        futs = [ex.submit(ask, base, model, swarm_prompt, 32) for _ in range(4)]
+        futs = [ex.submit(ask, base, model, swarm_prompt, 32, session=a.session) for _ in range(4)]
         results = [f.result() for f in futs]
     wall = time.time() - t0
     swarm = [summarize(f"swarm{i}", r) for i, r in enumerate(results)]
     out["tests"]["swarm"] = {"wall_s": round(wall, 2), "requests": swarm}
 
-    os.makedirs(os.path.dirname(a.out), exist_ok=True)
+    out_dir = os.path.dirname(a.out)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
     with open(a.out, "a") as fh:
         fh.write(json.dumps(out) + "\n")
     print(json.dumps(out, indent=1)[:4000])
