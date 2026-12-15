@@ -1142,3 +1142,21 @@ reaching for it next (including me, an hour ago) needs to know before they build
 Implication for the 350 MB head (2.5 ms, one dispatch, 140 GB/s): the int8-dot route needs a correct
 implementation, not the existing one. The cheaper first test is ILP at the ROW level in q5k_logits (two rows per
 warp with two accumulators), which is the same change that paid +4.6% in q4k_mv and needs no numerics change.
+
+## q5k_logits 2-block unroll: correct, seq-clean, and SLOWER - reverted
+
+The head kernel is latency-bound on paper (36% of bandwidth, 22% of ALU peak, 8 dependent block iterations per
+row), so the q4k_mv_ilp medicine was applied literally: the per-block dot extracted into a function, blocks
+processed as pairs with two accumulators.
+
+    gated:   full40 -> 279, seq CLEAN
+    N=64, .spv swapped between runs, 3 rounds:  old 35.9 / 35.7 / 35.4   unroll 35.0 / 35.3 / 35.0
+
+Consistently **-0.7 tok/s**. The compiler was already software-pipelining those iterations; the extra accumulator
+and the call boundary cost registers and bought nothing. Reverted (source and .spv both restored).
+
+That is now three kernel micro-optimisations measured negative today (q8_0 ILP -2%, q4k wide loads -1%,
+q5k unroll -2%) against one positive (q4k_mv_ilp +4.6%). The pattern is consistent and worth stating plainly:
+**these kernels are already at the efficiency this access pattern allows.** The remaining 2.9x is not reachable by
+tuning the existing dispatch structure - it needs fewer, larger dispatches (fusion) or a persistent-kernel
+execution model, which is a different class of work than everything measured today.
