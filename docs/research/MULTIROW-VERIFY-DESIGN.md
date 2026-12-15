@@ -293,3 +293,12 @@ tools/bench_real_cpu.c uses the REAL block layout (qs[g*32+r] low/high nibble = 
 ## leg261: cpu_q4k module in the tree
 
 src/cpu_q4k.{h,c}: cpu_q4k_row / cpu_q4k_mv (scalar + AVX2 real-layout block dot). The parity test now runs the AVX2 module against GPU q4k_mv_ilp (64 rows x 512): MATCH, max rel 1.2e-5. The host expert kernel is a reusable, gated module in the tree; only the routing/merge plumbing remains.
+
+## leg262: correction to the CPU-share plan - expert weights are IQ2, not Q4_K
+
+Reading the MoE block in q4_runner.cpp (around :1195-1230, :1360-1410): the routed expert tensors are
+`ffn_gate_exps` / `ffn_up_exps` at **type 16 (IQ2_XXS, 66 B / 256 weights)** and `ffn_down_exps` at type 22
+(IQ2_S, 82 B) / 18 - the Q4_K-coded paths (`q4k_mv`, cpu_q4k) are the dense projections, not the experts.
+So the CPU expert share needs CPU decoders for IQ2_XXS and IQ2_S (grid 512x8 + ksigns LUTs; the tables already
+exist in shaders/q4/iq2xs_mv.comp and in wubuwizard gguf_reader.c / dequant_iq2_xxs.c - reuse, do not rewrite).
+cpu_q4k.{h,c} stays as the dense-CPU module and the template for those two kernels.
