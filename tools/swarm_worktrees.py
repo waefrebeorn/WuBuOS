@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""MEGA CODE worker: one git worktree per task, isolated edits, deterministic verify, no auto-merge.
+
+Usage: swarm_worktrees.py <tasks.json> [concurrency] [base_url] [agent_cmd]
+tasks.json entry: {"name": "...", "prompt": "...", "owned": ["path/glob"], "verify": "cmd"}
+Creates ../wubuos-wt/<name> worktrees on branch swarm/<name> from the repo's main,
+runs the agent with cwd in the worktree, runs verify, saves the patch to ~/swarm-out/<name>.patch,
+and logs to docs/bench-results/swarm-worktrees.jsonl. Merges are left to the coordinator.
+"""
+import concurrent.futures as cf, json, os, subprocess, sys, time
+
+repo = os.path.expanduser("/home/wubu/wubuos")
+wt_root = os.path.expanduser("/home/wubu/wubuos-wt")
+outdir = os.path.expanduser("~/swarm-out")
+os.makedirs(outdir, exist_ok=True)
+tasks = json.load(open(sys.argv[1]))
+conc = int(sys.argv[2]) if len(sys.argv) > 2 else 2
+base = sys.argv[3] if len(sys.argv) > 3 else "http://127.0.0.1:8084/v1"
+agent_cmd = sys.argv[4] if len(sys.argv) > 4 else None
+log = os.path.join(repo, "docs/bench-results/swarm-worktrees.jsonl")
+main = subprocess.run(["git", "-C", repo, "rev-parse", "main"], capture_output=True, text=True).stdout.strip()
+
+def sh(cmd, cwd=None, timeout=3600):
+    return subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+
+def run(t):
+    name = t["name"]; wt = os.path.join(wt_root, name)
+    setup = (
+        f"git -C {repo} worktree remove --force {wt} 2>/dev/null; "
+        f"git -C {repo} branch -D swarm/{name} 2>/dev/null; "
+        f"git -C {repo} worktree prune; rm -rf {wt}; "
+        f"git -C {repo} worktree add -b swarm/{name} {wt} {main}"
+    )
+    sh(setup)
+    prompt = t["prompt"]
+    if t.get("owned"):
+        prompt += f"\n\nYou may only edit these paths: {', '.join(t['owned'])}. Do not touch anything else."
+    cmd = agent_cmd or (f"hermes2 chat -q {json.dumps(prompt)} --oneshot --base-url {base} --format text")
+    t0 = time.time()
+    ag = sh(cmd, cwd=wt)
+    dt = time.time() - t0
+    ver = sh(t.get("verify", "true"), cwd=wt) if t.get("verify") else None
+    sh(f"git -C {wt} add -A", cwd=wt)
+    patch = sh(f"git -C {wt} diff --cached --binary > {outdir}/{name}.patch; git -C {wt} diff --cached --stat", cwd=wt)
+    row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "name": name,
+           "agent_exit": ag.returncode, "agent_s": round(dt, 1),
+           "verify_exit": ver.returncode if ver else None, "verify_out": (ver.stdout + ver.stderr)[-400:] if ver else "",
+           "diff_stat": patch.stdout.strip()[:400], "patch": f"~/swarm-out/{name}.patch"}
+    print(json.dumps(row), flush=True)
+    with open(log, "a") as f: f.write(json.dumps(row) + "\n")
+    return row
+
+with cf.ThreadPoolExecutor(max_workers=conc) as ex:
+    list(ex.map(run, tasks))
+print("done ->", log)

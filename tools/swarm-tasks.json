@@ -1,0 +1,10 @@
+[
+  {"name": "t1-harness-audit",
+   "prompt": "Read-only audit. Read /home/wubu/wubuos/tools/engine_harness.py, engine_ctx_test.py and engine_session_test.py. List concrete correctness bugs or flakiness risks with file:line and a one-line fix. Do not edit any files. Be specific and skip style nits."},
+  {"name": "t2-512k-plan",
+   "prompt": "Read-only design task. Design a 512k-context verification plan for the local Qwen4-35B-A3B endpoint at http://127.0.0.1:8084/v1 (Atomic Engine, IQ4_XS, max_model_len 524288). Include the KV memory math for 512k at q4_0 and int8, which prompt sizes to run, what metrics to record (prefill tok/s, TTFT, cached tokens, peak RAM/VRAM), and failure modes to watch. Do not edit files. Concrete numbers only."},
+  {"name": "t3-doc-audit",
+   "prompt": "Read-only audit. Read /home/wubu/wubuos/docs/research/ENGINE-LONGCTX-ASSESSMENT.md and list any stale, contradictory or unverified numbers with the line and the correction. Do not edit files. If it is accurate, say so explicitly."},
+  {"name": "t4-mega-code-plan",
+   "prompt": "Design-only task. Propose a MEGA CODE orchestration plan for a local Hermes2 agent swarm (all agents on the same local Qwen4 endpoint, shared skills) that codes and verifies WuBuOS changes. Cover: task granularity, a strict report contract (what the agent must return), the verification gate before any commit, how to prevent conflicting edits (worktrees or file ownership), and how to measure swarm throughput. No code edits, no file writes outside your answer."}
+]
