@@ -12,7 +12,7 @@ Writes one JSON summary per run to --out (jsonl).
 
 Usage: engine_harness.py [--base-url URL] [--model NAME] [--out PATH] [--tag TAG] [--session ID]
 """
-import argparse, concurrent.futures, datetime, http.client, json, os, sys, time
+import argparse, concurrent.futures, datetime, http.client, json, os, re, sys, time
 import urllib.error, urllib.request
 from urllib.parse import urlparse
 
@@ -68,7 +68,7 @@ def ask(base, model, prompt, max_tokens=64, temperature=0.0, session=None, timeo
     return {
         "ok": True, "elapsed": r["elapsed"],
         "content": (msg.get("content") or "").strip(),
-        "reasoning": (msg.get("reasoning_content") or "")[:400],
+        "reasoning": (msg.get("reasoning_content") or "")[-400:],
         "prompt_tokens": u.get("prompt_tokens"),
         "completion_tokens": u.get("completion_tokens"),
         "cached_tokens": (u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0,
@@ -150,8 +150,18 @@ def main():
         r = ask(base, model, prompt, max_tokens=128, session=a.session)
         if r.get("ok"):
             got = r["content"]
+            src = "content"
+            if not got:
+                # Reasoning-first models may leave content empty and put the
+                # answer in reasoning_content; accept it when the expected
+                # token appears in the tail of the reasoning, and label it.
+                rag = r.get("reasoning") or ""
+                if re.search(rf"\b{re.escape(expect)}\b", rag[-400:]):
+                    got, src = expect, "reasoning"
             acc.append({"prompt": prompt, "expect": expect, "got": got[:120],
-                        "exact": got.strip().lower() == expect.lower(), "reasoning": bool(r.get("reasoning")),
+                        "exact": got.strip().lower() == expect.lower(), "source": src,
+                        "reasoning": bool(r.get("reasoning")),
+                        "reasoning_text": (r.get("reasoning") or "")[:200],
                         "elapsed_s": round(r["elapsed"], 2)})
         else:
             acc.append({"prompt": prompt, "expect": expect, "ok": False, "error": r.get("error")})

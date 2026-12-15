@@ -316,3 +316,20 @@ v0.6.2/0.6.3). Takeaways for the wizard:
 The 512k window is loadable and servable; a full cold prefill is ~11 min, which is exactly why
 the 50 % (256k) compaction point matters for agentic turns: a compacted context reuses ~80-90 %
 of its prefix on follow-up turns instead of re-prefilling 512k.
+
+## Inkling 2 Mini on Atomic Engine — 8085 — 2026-12-15
+
+Inkling-2-Mini-UD-IQ2_XXS.gguf, tokenizer built with terminal/tools/strata_tokenizer.py
+(vocab 200058, round trip 0 failed), max-context 65536, Atomic strata-poly CUDA. 8084 was
+stopped first: the IQ4_XS 512k server holds 7.48 GiB VRAM, leaving no room for Inkling's
+dense weights ("no VRAM for the dense weights (864 MiB)").
+
+- accuracy 4/5 — the miss is "Write the reverse of the word 'straw'": the model reasoned it
+  correctly (w a r t s) but returned no clean final word; the other 4 prompts pass
+- short 498 tok / 1.49 s; long 21,953 tok → **1010.1 tok/s** prefill; branch 20,480 cached
+  (**93 %**); swarm wall 5.4 s (4-way)
+Basalt + Inkling Mini (NVFP4-MX8, 32k) for contrast: 5/5, long 1701.7 tok/s cold, branch 0
+cached (per-conversation session cache), swarm 7.35 s.
+Read: Atomic gives the prefix tree (93 % branch) and a lower swarm wall; Basalt gives ~1.7× cold
+prefill and 5/5 on the strict reverse prompt. Use Atomic for agentic reuse, Basalt for cold
+prefill / strict accuracy; both fit 8 GB with expert offload.
