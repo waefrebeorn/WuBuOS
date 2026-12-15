@@ -212,3 +212,19 @@ So four rows cost ~3.15x one row = 0.79x per row (a 21% per-row cut), not 1.02x.
 until the kernel is bandwidth-bound rather than latency/ALU bound (175-220 GB/s of 384 available). That is now
 the target: cut the per-block unpack/ALU cost (nibble unpack, dp4a-style dot) so K rows share the weight stream
 for free, instead of the ALU repeating per row.
+
+## K rows saturate; next lever is ALU (leg251/252) + peer references
+
+    q4k_mv_lut (packed-byte unpack unpackUnorm4x8*255, branchless h shift): +2-3% only (176.8->181.8 L2, 42.4->43.4% DRAM)
+    K=4 0.818x/row (180.8 GB/s)   K=8 0.767x/row (207.1 GB/s)   both bit-exact
+
+Row sharing fills the single-row latency gaps (160 GB/s of 384) and then hits the dequant+dot ALU wall: total time
+scales ~1:1 with arithmetic (8 rows = 6.14x one). Spec decode needs <0.67x/row; K sharing tops out at 0.77x, so it
+cannot pay on its own. What is left is cutting ops per element.
+
+Peer references for that: ggml PR #10296 / #12505 (jeffbolznv) "Optimize the Q4_K shader to vectorize most loads and
+reduce the number of bit twiddling instructions"; PR #34159 (Taser-Tater) does the nibble dot on packed words
+in place and shares one activation load across two rows (+11-13% on M2 Max). Next experiments in order:
+1. half2/fp16 dot path for q4k_mv (RTX 5050 FP16 is 2x FP32) with the golden-seq parity gate.
+2. vectorized load pattern per PR #12505 (fewer bit-twiddling ops per block).
+3. re-run the K=4/K=8 break-even after either lands; target is <=0.67x/row.
