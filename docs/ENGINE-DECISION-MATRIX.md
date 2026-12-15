@@ -92,3 +92,17 @@ live 200 ok:true, closed port ok:false exit 0); `swarm-health-test` 329.5 s — 
 worktree verify used a hardcoded worktree path, but the applied test passes
 ALL PASS and the tool behaves correctly on both cases. Ledger row keeps the
 original verify_exit 1 as produced.
+## Paired wave 13 (q13/i13, no merge between) — 2026-12-15
+
+Same three tasks, engine-prefixed names, both against clean main:
+- `engines_search` tool: Qwen4 189.8 s vs Inkling 121.1 s (1.57×); both verify 1
+  because the verify piped through `head -1` (header line first) — the tool is
+  correct, re-verified SEARCH_JSON_OK with a full-output grep.
+- `engines_search` test: Qwen4 404.9 s vs Inkling 283.3 s (1.43×); both verify 1 —
+  q13 hardcoded the worktree path; i13 was path-relative but its --json step
+  omitted the required --grep (fixed: `--json --grep seppia`); re-verified ALL PASS.
+- `Reproduction` docs: Qwen4 488.5 s vs Inkling 359.3 s (1.36×), both REPRO_OK.
+
+Read: Inkling ~1.4–1.6× on these concrete tasks. Verify commands must grep full
+output (not head -1), tests must include required flags, and a cross-task test
+needs its sibling tool applied before it can pass.

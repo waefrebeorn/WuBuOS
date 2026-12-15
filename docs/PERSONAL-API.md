@@ -67,3 +67,36 @@ Operational notes:
   an empty patch has not done the work and must not be counted as verified;
   the runner records it as `verify_exit 1 EMPTY_PATCH` (wave 11: Inkling rows
   had empty patches because the tasks were already satisfied on main).
+## Reproduction
+
+Swarm wave (one wave = one tasks file, one runner invocation):
+
+    python3 tools/swarm_worktrees.py <tasks.json> [concurrency] [base_url] [agent_cmd]
+
+- tasks.json entry: {"name": "...", "prompt": "...", "owned": ["path/glob"], "verify": "cmd"}
+- concurrency: default 2; use 4 (the plateau).
+- base_url: default http://127.0.0.1:8084/v1 (Atomic Qwen4 512k). For Inkling Mini,
+  point at the 8085 unit instead.
+- agent_cmd: default `hermes2 chat -q <prompt> --oneshot --base-url <base> --format text`;
+  override with a custom command (it is .format()'d with prompt= and base=).
+- Each task gets a worktree at ../wubuos-wt/<name> on branch swarm/<name> from main;
+  the agent runs with cwd in the worktree; verify runs in the worktree; the patch is
+  saved to ~/swarm-out/<name>.patch and logged to docs/bench-results/swarm-worktrees.jsonl.
+  Merges are left to the coordinator.
+
+Engine port swap (Inkling Mini on 8085, then restore 8084):
+
+    fuser -k 8084/tcp                                   # stop the 512k Atomic server
+    systemd-run --user --unit=<inkling-unit> ...        # start Inkling on 8085
+    python3 tools/swarm_worktrees.py <tasks.json> 4 http://127.0.0.1:8085/v1
+    fuser -k 8085/tcp                                   # stop Inkling
+    systemd-run --user --unit=<atomic-unit> ...         # restore the 8084 512k server
+
+(The exact unit names/commands are the transient systemd user units used for the
+engine; see docs/research/ENGINE-LONGCTX-ASSESSMENT.md for the Inkling 8085 setup.
+8084 holds 7.48 GiB VRAM — stop it before loading Inkling.)
+
+Empty-patch rule: a task with no diff is not a success. A worker returning an empty
+patch has not done the work and must not be counted as verified; the runner records
+it as `verify_exit 1 EMPTY_PATCH` (wave 11: Inkling rows had empty patches because
+the tasks were already satisfied on main).
