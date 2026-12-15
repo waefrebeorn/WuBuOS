@@ -95,3 +95,26 @@ References that fix the shape of the correct implementation:
 
 So the target is a decode-tape kernel that loads each weight block ONCE per dispatch and applies it to K rows
 (K=2..8, well under the ~31 crossover), rather than running K narrow passes through prefill's wide-row tiling.
+
+## The free regime is already proven in our own tree - prefill is 11.7x better per row than decode
+
+Two numbers from the same engine, same weights, same machine:
+
+    decode (M=1, GEMV path)   28.0 ms per row    = 36 tok/s
+    prefill M=256 (GEMM path)  2.4 ms per row    = 179 tok/s (620 ms of GPU work / 256 rows)
+
+That is a **11.7x lower cost per row** when one weight read serves 256 rows, and it is exactly the regime the
+literature describes (weights already loaded, arithmetic intensity k FLOPs/byte, still memory-bound). So the
+K-row kernel contract is not a hypothesis about our hardware - our prefill path already implements it and
+demonstrates it.
+
+What breaks at small K is **tiling granularity, not the algorithm**: the prefill kernels are tiled so that work
+per row is amortised across a wide M (95%+ efficiency at 256 rows), and at M=8 the fixed tiling dominates and
+the path degrades below serial (657 ms of GPU for 8 rows). The fix is therefore narrow and specific:
+
+- grid dimension must scale with rows and output tile, not assume a wide M,
+- one block header load per dispatch shared by the K rows (acc[K], x addressed by row stride),
+- K bounded by the ~31 ops:byte crossover (so 2..8, never 16+ which is where prefill's own tiling wins).
+
+That is the whole kernel contract. Everything else - routing per row, KV per position, expert selection per
+row - is integration on the existing decode tape, which already re-records on shape change.
