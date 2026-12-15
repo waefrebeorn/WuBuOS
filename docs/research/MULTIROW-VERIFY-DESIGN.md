@@ -323,3 +323,17 @@ Reading the MoE block in q4_runner.cpp (around :1195-1230, :1360-1410): the rout
 So the CPU expert share needs CPU decoders for IQ2_XXS and IQ2_S (grid 512x8 + ksigns LUTs; the tables already
 exist in shaders/q4/iq2xs_mv.comp and in wubuwizard gguf_reader.c / dequant_iq2_xxs.c - reuse, do not rewrite).
 cpu_q4k.{h,c} stays as the dense-CPU module and the template for those two kernels.
+
+## leg278: next step for the host IQ2_XXS kernel - int8 maddubs path
+
+Current: 24.5 GB/s AVX2 (33% of 75 GB/s ceiling), ops per 8-weight chunk = cvtepu8_epi32, cvtepi32_ps, xor(sign
+LUT), mul(dbv), fma. The float conversions are the remaining cost. Plan (same shape as ggml q8_K):
+1. quantise the 256-float x block to int8 with one scale s (max|x|/127) per block, once per token;
+2. pack the 4 grid entries of a 32-group into one 32-byte vector (u8 magnitudes, <=43 so they fit);
+3. sign: _mm256_sign_epi8(xq, signvec) with signvec from a 256x8 byte LUT of +/-1 (the SIGNMASK table's byte twin);
+4. p16 = _mm256_maddubs_epi16(grid32, xs32); p32 = _mm256_madd_epi16(p16, ones); accumulate int32 per group;
+   at block end multiply by (dbv * s).
+That is ~3 ops per 8 weights with no int->float conversion; expect 45-60 GB/s.
+IMPORTANT: this is an approximate (int8) path, so it must NOT replace cpu_iq2xxs_block - the parity tests
+(iq2xxs_mv/gu/gemm at 1e-4) use the exact scalar/float reference. Add it as cpu_iq2xxs_row_i8 and gate the
+share on argmax/seq parity instead of bit parity.
