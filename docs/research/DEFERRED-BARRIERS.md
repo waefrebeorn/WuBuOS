@@ -200,3 +200,16 @@ the GDN branch and consumed by gdn_step immediately, attn_k/v are in the attenti
 in program order. To fuse: hoist the three gemv_d calls to the top of the layer (all three only read `mixed`,
 write different buffers) and dispatch one q8_0_mv_multi covering woff/rows/yoff of all three, then let the
 branches consume their outputs. That is the wiring change for leg286 (no shader work left).
+
+## leg288: post-w2 decode profile (N=32 tokens, tape)
+
+    q4k_mv_ilp  169.4 ms / 3520 disp (110/token, 48 us)  5.3 ms/token
+    q8_0_mv     125.4 ms / 7744 disp (242/token, 16.2 us) 3.9 ms/token
+    q6k_mv3     114.4 ms / 2240 disp (70/token, 51 us)   3.6 ms/token
+    q5k_logits   80.3 ms /   32 disp (1/token, 2.5 ms)    2.5 ms/token
+    q8_0_mv_w2    6.4 ms /  960 disp (30/token, 6.7 us)   0.2 ms/token   <- new, ~2.4x cheaper per dispatch
+    total 837.2 ms / 32 = 26.2 ms/token
+
+q8_0_mv dispatch bandwidth: 260x8192 -> 2.26MB/16us = 141 GB/s; 512x2048 and 2048x512 -> 1.11MB ~ 69 GB/s;
+256x2048 -> 557KB ~ 35 GB/s (32 WGs). The 256/512-row ones are bandwidth-poor, so the remaining q8 lever is
+split-K over the block dimension (2 WGs per row) or the packed-arena multi fusion - not more occupancy tinkering.
