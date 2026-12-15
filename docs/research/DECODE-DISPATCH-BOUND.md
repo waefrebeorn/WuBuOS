@@ -1127,3 +1127,18 @@ Note on q4k_mv_ilp: its per-dispatch interval went UP (46.3 vs 39.3 us) while th
 keeps more requests in flight, so its own interval overlaps its neighbours. Interval-based ranking misleads between
 overlapping dispatches; only the end-to-end number is trustworthy, which is exactly why every claim in this file is
 gated on an interleaved tok/s measurement.
+
+## Q4IDOT is both slower AND numerically wrong - do not build the head optimization on it
+
+`Q4IDOT=1` (leg147: quantize activations, then packed-idot matvec) measured against the current ILP default:
+
+    N=48 interleaved:  ilp 35.2 / 35.7    idot 32.9 / 31.7   (slower)
+    seq: 279 1245 314 279 **4034** 13 ...                    (DIVERGES at token 5)
+
+So the in-tree int8-dot path is not a foundation for the q5k_logits head work: it is slower on this card and it
+does not reproduce the sequence. That is a correctness bug behind an env flag, not just a perf option - anyone
+reaching for it next (including me, an hour ago) needs to know before they build on it.
+
+Implication for the 350 MB head (2.5 ms, one dispatch, 140 GB/s): the int8-dot route needs a correct
+implementation, not the existing one. The cheaper first test is ILP at the ROW level in q5k_logits (two rows per
+warp with two accumulators), which is the same change that paid +4.6% in q4k_mv and needs no numerics change.
