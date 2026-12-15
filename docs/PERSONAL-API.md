@@ -13,8 +13,10 @@ Measured (2026-12-15, `tools/engine_ctx_test.py`):
   `compression.threshold = 0.5`).
 - Agentic loop (2026-12-15, tools/engine_agentic_session_test.py): 199,655 →
   349,400 prompt (57.1 % cached, 192.43 s) → compaction summary (349,399 cached,
-  693 tok, 12.41 s) → post-compaction answer 532 tok / 1.32 s, both codes correct.
-  Peak ~350k, under the 512k cap.
+  693 tok, 12.41 s) → post-compaction answer 532 tok / 1.32 s, both codes correct;
+  peak ~350k. Repeat at 249,551 → 499,088 (50.0 % cached, 359.63 s) → summary
+  (499,087 cached, 670 tok, 13.0 s) → answer 520 tok / 1.38 s; peak ~499k,
+  under the 512k cap.
 
 Engine choice:
 - Atomic: the only engine with server-side prefix reuse (89 % @128k, 80 % @256k/512k)

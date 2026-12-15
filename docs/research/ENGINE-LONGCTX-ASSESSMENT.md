@@ -430,3 +430,15 @@ costs only the 693-token summary (12.41 s); the post-compaction answer is 1.32 s
 from the summary alone. Peak ~350k, under the 512k cap. Smoke runs caught a test bug (both
 specs were labeled "reservation code", so the model truthfully said there was no shipping
 code) — fixed with per-label notes; smoke 4/4 after.
+### 500k peak (same tool, 2026-12-15)
+
+| turn | prompt | cached | completion | elapsed | codes |
+|---|---|---|---|---|---|
+| A | 249,551 | 65,536* | 21 | 267.49 s | 1/0 |
+| B | 499,088 | 249,550 (50.0 %) | 127 | 359.63 s | 2/2 |
+| C | 499,134 | 499,087 (99.99 %) | 670 | 13.0 s | 2/2 (summary) |
+| D | 520 | 0 | 45 | 1.38 s | 2/2 (from summary) |
+
+* A carried a 65,536-token warm prefix from a first attempt killed mid-turn; the
+  loop numbers that matter (B 50.0 % → C 99.99 % → D 1.38 s) are unaffected.
+  Peak ~499k, under the 512k cap; compaction costs only the 670-token summary (13.0 s).
