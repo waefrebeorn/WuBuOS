@@ -144,3 +144,12 @@ consumer GPUs and system-RAM/SSD expert offload — exactly the profile of this 
 [37] https://github.com/turboderp-org/exllamav3 — ExLlamaV3
 [38] https://github.com/jundot/omlx — oMLX (Apple)
 [39] https://github.com/warpfront/hipfire — hipfire
+
+## Standing goal — all engines, all sources, offline token fallback (user, 2026-12-15)
+
+Mirror **every** engine's source into `~/opt/engines/` (shallow full trees + `MANIFEST.tsv`) so the
+whole corpus can be read to improve wubuwizard and nothing is a black box. End state: at least one
+local engine serving an OpenAI-compatible API on this box (Atomic Engine / Basalt / strata / vLLM /
+seppia) wired into Hermes as a custom provider — so when cloud API tokens run out, the wizard keeps
+generating on infinite free offline tokens, potentially with the engine running itself in a loop.
+Clone driver: `~/opt/engines/clone_all_engines.sh`.
