@@ -189,3 +189,14 @@ Occupancy math (16 rows per workgroup): 64 rows = 4 WGs, 256 = 16, 512 = 32, on 
 dispatch removes 3 launches/layer (120 per token) and turns three under-occupied dispatches into one full one.
 That is the first fusion target: a `gemv_multi` kernel taking a small table {woff, rows, yoff} per matrix and a
 row->matrix prefix so block g knows which weight block to read; x is shared.
+
+## leg285: which call sites are the same-x q8 group (constants: NE=2048, NVH=32, NKV=2, HD=256)
+
+  rows=64  n_in=2048  = ssm_beta_alpha (2*NVH=64)   line ~1010/1082  x = mixed
+  rows=512 n_in=2048  = attn_k (NKV*HD=512)          line ~1127       x = mixed
+  rows=512 n_in=2048  = attn_v (NKV*HD=512)          line ~1130       x = mixed
+Hence the fusible same-x set is {ssm_beta_alpha, attn_k, attn_v} (1088 rows, 136 WGs). BUT: ssm_beta_alpha is in
+the GDN branch and consumed by gdn_step immediately, attn_k/v are in the attention branch - they are not adjacent
+in program order. To fuse: hoist the three gemv_d calls to the top of the layer (all three only read `mixed`,
+write different buffers) and dispatch one q8_0_mv_multi covering woff/rows/yoff of all three, then let the
+branches consume their outputs. That is the wiring change for leg286 (no shader work left).
