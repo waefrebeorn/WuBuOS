@@ -405,3 +405,9 @@ same budget.
 Read: Atomic gives Inkling Mini full prefix reuse at 128k (branch ~100 %, 0.59 s) and
 727.7 tok/s cold — the small-model long-context engine. Basalt's Inkling pack reuses too
 but is capped at 96k by VRAM (631 MiB spill at 128k).
+
+256k boundary: with max-context 262,144 the server starts and serves the 21,953-token
+harness (5/5, 1005.9 tok/s, swarm 5.41 s) but rejects a ~259k prompt with HTTP 400
+"not enough VRAM to grow the attention cache" — the practical ceiling sits between
+131k and 259k for this model/config; a `--kv q8_0 --kv-resident 32768` retry did not
+bring the server up (not a measured result).

@@ -36,5 +36,7 @@ Inkling 2 Mini (separate model, NVFP4-MX8 on Basalt / UD-IQ2_XXS GGUF on Atomic)
   tok/s, refire 0.51 s/130,581, branch 0.59 s/130,581 (99.99 %); harness 21,953 →
   1002.4 tok/s, swarm 5.46 s; accuracy 5/5 at 512 budget (the 4/5 was a 128-token
   truncation, finish_reason=length, fixed in engine_harness.py c2991d7e). 256k:
-  pending (KV growth 400 on the default config).
+  blocked — the 262,144 config serves 21,953 (5/5, 1005.9 tok/s) but rejects a ~259k
+  prompt with "not enough VRAM to grow the attention cache"; ceiling between 131k and
+  259k.
 - Atomic: 128k 1010.1 tok/s, 4/5 (reverse-'straw' miss), branch 93 % cached, swarm 5.4 s.
