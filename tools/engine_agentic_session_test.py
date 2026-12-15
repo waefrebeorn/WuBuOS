@@ -61,7 +61,13 @@ def main():
     ap.add_argument("--a-tokens", type=int, default=200000)
     ap.add_argument("--b-tokens", type=int, default=150000)
     ap.add_argument("--out", default="docs/bench-results/agentic-session.jsonl")
+    ap.add_argument("--code-suffix", default="",
+                  help="append to both codes so parallel sessions have distinct prompts")
     a = ap.parse_args()
+    global CODE1, CODE2
+    if a.code_suffix:
+        CODE1 = CODE1 + a.code_suffix
+        CODE2 = CODE2 + a.code_suffix
     base = a.base_url.rstrip("/")
     rows = []
 
