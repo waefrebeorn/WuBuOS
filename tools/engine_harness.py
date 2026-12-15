@@ -12,7 +12,9 @@ Writes one JSON summary per run to --out (jsonl).
 
 Usage: engine_harness.py [--base-url URL] [--model NAME] [--out PATH] [--tag TAG] [--session ID]
 """
-import argparse, json, time, urllib.request, urllib.error, concurrent.futures, datetime, os, sys
+import argparse, concurrent.futures, datetime, http.client, json, os, sys, time
+import urllib.error, urllib.request
+from urllib.parse import urlparse
 
 UNIT = ("The quick brown fox jumps over the lazy dog and keeps running through the meadow. "
         "In the quiet valley the river drew a slow silver line between the reeds. ")
@@ -28,17 +30,28 @@ DEFAULT_TIMEOUT = 900  # seconds: 524k prefill can exceed 10 min on 8 GB VRAM
 
 def post(base, body, timeout=None):
     timeout = timeout or DEFAULT_TIMEOUT
-    req = urllib.request.Request(base.rstrip("/") + "/chat/completions",
-                                 data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json"})
-    t0 = time.time()
-    try:
-        r = json.loads(urllib.request.urlopen(req, timeout=timeout).read())
-        return {"ok": True, "elapsed": time.time() - t0, "resp": r}
-    except urllib.error.HTTPError as e:
-        return {"ok": False, "elapsed": time.time() - t0, "error": f"HTTP {e.code}: {e.read()[:200].decode('utf-8', 'replace')}"}
-    except Exception as e:
-        return {"ok": False, "elapsed": time.time() - t0, "error": str(e)}
+    last = {"ok": False, "elapsed": 0.0, "error": "no attempt"}
+    for attempt in range(3):
+        req = urllib.request.Request(base.rstrip("/") + "/chat/completions",
+                                     data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        t0 = time.time()
+        try:
+            r = json.loads(urllib.request.urlopen(req, timeout=timeout).read())
+            if not isinstance(r, dict):
+                return {"ok": False, "elapsed": time.time() - t0, "error": "non-dict JSON response"}
+            return {"ok": True, "elapsed": time.time() - t0, "resp": r}
+        except urllib.error.HTTPError as e:
+            last = {"ok": False, "elapsed": time.time() - t0,
+                    "error": f"HTTP {e.code}: {e.read()[:200].decode('utf-8', 'replace')}"}
+            if e.code not in (429, 502, 503, 504) or attempt == 2:
+                return last
+        except Exception as e:
+            last = {"ok": False, "elapsed": time.time() - t0, "error": str(e)}
+            if attempt == 2:
+                return last
+        time.sleep(0.5 * (attempt + 1))
+    return last
 
 def ask(base, model, prompt, max_tokens=64, temperature=0.0, session=None, timeout=None):
     body = {"model": model, "messages": [{"role": "user", "content": prompt}],
@@ -61,6 +74,42 @@ def ask(base, model, prompt, max_tokens=64, temperature=0.0, session=None, timeo
         "cached_tokens": (u.get("prompt_tokens_details") or {}).get("cached_tokens") or 0,
         "finish": ch.get("finish_reason"),
     }
+
+def ttft_stream(base, model, prompt, timeout=None, session=None):
+    """Time to the first streamed content/reasoning chunk (seconds)."""
+    timeout = timeout or DEFAULT_TIMEOUT
+    u = urlparse(base)
+    conn = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=timeout)
+    body = {"model": model, "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": 64, "temperature": 0.0, "stream": True}
+    if session is not None:
+        body["session_id"] = session
+    t0 = time.time()
+    try:
+        conn.request("POST", u.path.rstrip("/") + "/chat/completions", body=json.dumps(body),
+                     headers={"Content-Type": "application/json"})
+        resp = conn.getresponse()
+        if resp.status != 200:
+            return {"ok": False, "error": f"HTTP {resp.status}"}
+        for raw in resp:
+            line = raw.decode("utf-8", "replace").strip()
+            if not line.startswith("data:"):
+                continue
+            payload = line[5:].strip()
+            if payload == "[DONE]":
+                break
+            try:
+                chunk = json.loads(payload)
+            except json.JSONDecodeError:
+                continue
+            delta = ((chunk.get("choices") or [{}])[0].get("delta") or {})
+            if delta.get("content") or delta.get("reasoning_content"):
+                return {"ok": True, "ttft_s": time.time() - t0}
+        return {"ok": False, "error": "no first chunk"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    finally:
+        conn.close()
 
 def summarize(label, r, prompt_tokens=None):
     if not r.get("ok"):
@@ -85,6 +134,8 @@ def main():
     ap.add_argument("--long-chars", type=int, default=20000 * 5)  # ~20k tokens
     ap.add_argument("--timeout", type=int, default=None,
                     help="HTTP timeout in seconds (default 900; 524k prefill needs it)")
+    ap.add_argument("--ttft", action="store_true",
+                    help="also measure cold TTFT/decode for the short prompt via streaming")
     a = ap.parse_args()
     DEFAULT_TIMEOUT = a.timeout or DEFAULT_TIMEOUT
     base, model = a.base_url, a.model
@@ -106,8 +157,17 @@ def main():
             acc.append({"prompt": prompt, "expect": expect, "ok": False, "error": r.get("error")})
     out["tests"]["accuracy"] = acc
 
-    # 2. short
+    # 2. short (optional cold TTFT probe on a distinct same-length prompt)
+    probe = UNIT * 14 + "\nReply with one word: PROBE"
+    tt = ttft_stream(base, model, probe, session=a.session) if a.ttft else {"ok": False}
     short = summarize("short", ask(base, model, UNIT * 14 + "\nReply with one word: OK", 64, session=a.session))
+    if a.ttft:
+        if tt.get("ok"):
+            short["ttft_s"] = round(tt["ttft_s"], 3)
+            short["decode_tok_s"] = round(short["completion_tokens"] / max(1e-9, short["elapsed_s"] - tt["ttft_s"]), 1)
+        else:
+            short["ttft_s"] = None
+            short["ttft_error"] = tt.get("error")
     out["tests"]["short"] = short
 
     # 3. long
