@@ -25,6 +25,11 @@ ACC = [
     ("Write the reverse of the word 'straw'. Reply with only that word.", "warts"),
     ("How many letters are in the word 'seven'? Reply with only the number.", "5"),
 ]
+# Verbose-reasoning models (e.g. Inkling Mini on Atomic) burn the whole decode
+# budget in self-correcting reasoning and never reach content: at 128 tokens the
+# reverse-'straw' prompt ended finish_reason=length with content ''. 512 lets the
+# answer land while keeping the other four at ~1 s.
+ACC_MAX_TOKENS = 512
 
 DEFAULT_TIMEOUT = 900  # seconds: 524k prefill can exceed 10 min on 8 GB VRAM
 
@@ -147,7 +152,7 @@ def main():
     # 1. accuracy
     acc = []
     for prompt, expect in ACC:
-        r = ask(base, model, prompt, max_tokens=128, session=a.session)
+        r = ask(base, model, prompt, max_tokens=ACC_MAX_TOKENS, session=a.session)
         if r.get("ok"):
             got = r["content"]
             src = "content"
@@ -162,6 +167,8 @@ def main():
                         "exact": got.strip().lower() == expect.lower(), "source": src,
                         "reasoning": bool(r.get("reasoning")),
                         "reasoning_text": (r.get("reasoning") or "")[:200],
+                        "finish": r.get("finish"),
+                        "completion_tokens": r.get("completion_tokens"),
                         "elapsed_s": round(r["elapsed"], 2)})
         else:
             acc.append({"prompt": prompt, "expect": expect, "ok": False, "error": r.get("error")})
