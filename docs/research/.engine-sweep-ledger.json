@@ -1,0 +1,239 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": 1,
+      "url": "https://github.com/Niko1221/Strata",
+      "title": "Strata",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 2,
+      "url": "https://github.com/JustVugg/colibri",
+      "title": "colibri",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 3,
+      "url": "https://github.com/magnitudedev/magnitude",
+      "title": "Magnitude",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 4,
+      "url": "https://github.com/jesdga95/basalt",
+      "title": "Basalt",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 5,
+      "url": "https://github.com/EricLBuehler/mistral.rs",
+      "title": "mistral.rs",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 6,
+      "url": "https://github.com/Luce-Org/lucebox",
+      "title": "Lucebox",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 7,
+      "url": "https://github.com/rednote-machine-learning/RedKnot",
+      "title": "RedKnot",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 8,
+      "url": "https://github.com/lightseekorg/tokenspeed",
+      "title": "TokenSpeed",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 9,
+      "url": "https://github.com/ashhart/TensorFold",
+      "title": "TensorFold",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 10,
+      "url": "https://github.com/kazuho/citron",
+      "title": "Citron",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 11,
+      "url": "https://github.com/liuzl/qwen4-lab",
+      "title": "Qwen4 Local Inference Lab",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 12,
+      "url": "https://github.com/elouardighi/titan-layer",
+      "title": "TITAN LAYER",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 13,
+      "url": "https://github.com/antirez/ds4",
+      "title": "DwarfStar (ds4)",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 14,
+      "url": "https://github.com/Michael-A-Kuykendall/shimmy",
+      "title": "Shimmy",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 15,
+      "url": "https://github.com/lyogavin/airllm",
+      "title": "AirLLM",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 16,
+      "url": "https://github.com/AtomicBot-ai/atomic-engine",
+      "title": "Atomic Engine",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 17,
+      "url": "https://github.com/AtomicBot-ai/Atomic-Chat",
+      "title": "Atomic Chat",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 18,
+      "url": "https://github.com/sfumato-ai/seppia",
+      "title": "seppia",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 19,
+      "url": "https://github.com/simplexai-labs/PolyStrata",
+      "title": "PolyStrata",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 20,
+      "url": "https://github.com/leinasi2014/170hx-seppia-mflashkv-qwen4",
+      "title": "170HX-Seppia-MFlashKV-Qwen4",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 21,
+      "url": "https://github.com/kvcache-ai/ktransformers",
+      "title": "KTransformers",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 22,
+      "url": "https://github.com/vllm-project/vllm",
+      "title": "vLLM",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 23,
+      "url": "https://vllm.ai/blog/2026-12-04-qwen4-35b-a3b",
+      "title": "vLLM Qwen4 day-0 blog",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 24,
+      "url": "https://docs.sglang.io/cookbook/autoregressive/Qwen/Qwen4-35B-A3B",
+      "title": "SGLang Qwen4 cookbook",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 25,
+      "url": "https://github.com/trymirai/uzu",
+      "title": "uzu",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 26,
+      "url": "https://github.com/pegainfer-project/pegainfer",
+      "title": "PegaInfer",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 27,
+      "url": "https://github.com/opensetlabs/openset-llm",
+      "title": "openset-llm",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 28,
+      "url": "https://github.com/alibaba/MNN",
+      "title": "MNN",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 29,
+      "url": "https://github.com/deepseek-ai/DeepInfer",
+      "title": "DeepInfer",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 30,
+      "url": "https://github.com/xlite-dev/Awesome-LLM-Inference",
+      "title": "Awesome-LLM-Inference",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 31,
+      "url": "https://github.com/microsoft/LLMLingua",
+      "title": "LLMLingua",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 32,
+      "url": "https://github.com/flashinfer-ai/flashinfer",
+      "title": "FlashInfer",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 33,
+      "url": "https://github.com/mit-han-lab/omniserve",
+      "title": "OmniServe (QServe)",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 34,
+      "url": "https://github.com/NVIDIA/TensorRT-LLM",
+      "title": "TensorRT-LLM",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 35,
+      "url": "https://github.com/ggml-org/llama.cpp",
+      "title": "llama.cpp (user-demoted)",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 36,
+      "url": "https://github.com/sgl-project/sglang",
+      "title": "SGLang",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 37,
+      "url": "https://github.com/turboderp-org/exllamav3",
+      "title": "ExLlamaV3",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 38,
+      "url": "https://github.com/jundot/omlx",
+      "title": "oMLX (Apple)",
+      "accessed": "2026-12-15"
+    },
+    {
+      "id": 39,
+      "url": "https://github.com/warpfront/hipfire",
+      "title": "hipfire",
+      "accessed": "2026-12-15"
+    }
+  ]
+}
