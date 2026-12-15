@@ -261,3 +261,23 @@ nibble unpack should get 40-60 GB/s) on top of the GPU's ~165 GB/s effective. Ne
 ## leg257: AVX2 CPU expert dequant is viable
 
 tools/bench_cpu_expert.c AVX2 path (nibble split + 8-wide int->float + FMA, x pre-split into lo/hi): 56.4 GB/s and 100 GMAC/s, 75% of the 75.5 GB/s raw host read ceiling (scalar was 17.3 GB/s). A CPU expert share can add ~56 GB/s of genuinely independent bandwidth next to the GPU path; the work is to route non-pooled experts through a host thread pool.
+
+## leg258: CPU expert share - design note from peer reading
+
+References: ggml `ggml-cpu-quants.c` `ggml_vec_dot_q4_K_q8_K` (the canonical AVX2 Q4_K dot: activations are
+quantized to q8_K once per 256-element block, then integer dot products via `maddubs`/`madd` instead of float),
+and arXiv:2608.23841 (single-token decode on CPUs is memory-bandwidth bound: ~1 TFLOP/s compute but ~50 GB/s of
+main memory - our measured 75.5 GB/s ceiling and 56.4 GB/s float AVX2 path agree with that).
+
+Design for the share (next session):
+1. In the MoE layer, split the KUSE routed experts: the first m on GPU (pool/arena as today), the rest on a
+   persistent OpenMP/pthread pool (8-12 threads, pinned to the E-cores or to physical cores not used by GPU prep).
+2. Host side needs: x for the layer (2048 floats - one D2H copy, or keep a host shadow), the expert weights
+   directly from the GGUF mmap (already resident in host memory - no copy), and a small H2D of the per-expert
+   partial outputs to add into the GPU's gu/down accumulation buffer (a `scatter_add` or a 1-dispatch elementwise
+   add of m x 2048 floats).
+3. Use the q8_K trick to move the CPU kernel from 56.4 GB/s (float AVX2) toward the 75 GB/s ceiling: quantize the
+   256-block of x once, then integer dot (maddubs + madd) per nibble pair.
+4. Parity gate: same seeded decode with share=0 and share>0 must produce the same argmax sequence on the golden
+   seq; bit-exactness is not expected (fp vs int dot), so the gate is argmax parity + logit delta bound.
+5. Measure: decode tok/s vs share count 0/1/2/3 experts per layer (out of 8), interleaved.
