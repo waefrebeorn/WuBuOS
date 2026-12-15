@@ -191,3 +191,25 @@ engines; same prompt bytes; same ctx), and judge a quant separately by
 - perplexity (seppia `ppl`; engines that expose it) — the crisp reference is the BF16/FP8 card.
 Violating this confounds engine-with-quant and inflates the winner (leg298: Atomic-IQ2 vs
 seppia-IQ4 = 1.32x vs same-IQ4 = 1.20x; the branch/swarm gap was 100% serving layer).
+
+## Basalt v0.7.3 + Inkling 2 Mini NVFP4-MX8 pack — 2026-12-15
+
+Pack `~/models/basalt/Inkling-2-Mini-NVFP4-MX8.basalt` (19.6 GiB). Config needs the engine block
+`{"resident-experts": true, "mmap-experts": true, "vram-reserve-mib": 700}`, kv int8, ctx 32768.
+Loaded 17.0 GiB total (2.7 GPU + 14.3 RAM), **slots 1 × up to 32768 ctx, others queue**.
+Must be started via `systemd-run --user` (a terminal background scope caps RAM ~4 GB and fails
+with "RAM ran out loading"; the user-session service loads fine).
+
+Harness tag `basalt-inkling-mini` (server 8081, model id qwen4-35b-a3b):
+- accuracy 5/5 exact (HARNESS OK / 42 / Paris / warts / 5).
+- short 498 pt: 1.85 s (269.3 prefill tok/s); long 21,953 pt: 12.43 s → **1766.5 prefill tok/s** (fastest prefill so far; Atomic 1097, seppia 918).
+- refire 0.71 s (21,952 cached); branch (shared prefix + unique tail): 12.52 s, **0 cached** → no partial-prefix reuse.
+- swarm 4 × 6821 pt: wall 7.35 s; first 0 cached (6.04 s), followers 6821 cached.
+
+Max-swarm read-out: Basalt is single-slot (queueing, no batching); Atomic serializes prefill under
+concurrency (branch c=1→16: aggregate prefill ~240-250 tok/s, wall 14.4→139.5 s); cached-prefix
+aggregate is flat ~70 tok/s from c=1 to c=16 (Atomic). Concurrency is not the lever — continuous
+batching is (vLLM/SGLang), which this disk-constrained box can't host (FP8 checkpoint ~63 GB).
+
+Inkling 2 Small (Thinking Machines, 594B total / 17B active, 1M ctx): GGUF IQ1_S 129.7 GB, Q4_K_M
+369 GB — infeasible here (83 GB free); the local sibling **Inkling 2 Mini** is the test bed.
