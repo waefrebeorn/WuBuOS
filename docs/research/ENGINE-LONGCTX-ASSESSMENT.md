@@ -277,3 +277,24 @@ Atomic 512k accepted: `/v1/models` reports max_model_len 524288 on port 8084 (IQ
 - branch: 66.33 s, **208,896 cached (80 %)** → 795.0 tok/s on the new 52k tail
 So the 512k claim is loadable and the prefix tree holds 80 % of a 256k branch; a full 512k fresh
 prompt would be ~9-10 min at this rate. Keep the 512k endpoint for the nightly harness.
+
+## Opensky (saadkamal/opensky) design notes for the WuBuOS wizard/AGI — 2026-12-15
+
+Read from its engineering blog (saadkamal.github.io/opensky/inside-opensky/) and repo (MIT,
+v0.6.2/0.6.3). Takeaways for the wizard:
+- **Deterministic command layer before the model**: typed/local commands go through a command
+  parser to structured actions (e.g. `{"action":"scroll","dy":600}`) with zero screenshots; only
+  vision-dependent requests ("point to the mute button") take a screenshot. Warm local scroll
+  369 ms vs 1.77 s for Qwen4-35B pointing — the parser, not a bigger model, is the latency win.
+- One normalized coordinate space (0,0)-(1000,1000) mapped to the display with OS scaling;
+  per-platform native input (Koffi / xdotool / Hyprland grim+compositor).
+- **UI occlusion**: hide the input bar if it overlaps the target, restore without stealing focus
+  (35 ms trade) — the bar once covered the button being clicked.
+- **Cancellation token**: session counter checked after every wait; late screenshots/tool results
+  from superseded turns are discarded (Stop cannot undo a keystroke that already landed).
+- **Action batch validation**: max 8 actions per batch, unknown actions/out-of-range coords
+  rejected before execution; a valid coordinate can still hit the wrong control.
+- **Fresh screen state with tool results**: include the new image in the tool result (a stale frame
+  once made the model say "yellow").
+- Model split: small vision model for pointing (Qwen3-VL 2B, 1.14 s, 7/7) vs larger model for
+  reasoning; memory-saver mode quantizes KV and releases the model on disconnect.
