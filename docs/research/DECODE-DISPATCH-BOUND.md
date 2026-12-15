@@ -1213,3 +1213,26 @@ Next kernel change, concretely: give q4k_mv / iq2xs_mv / iq2s_mv N=2..4 rows per
 `float acc[N]`, hoisting the x load out of the row loop and keeping the per-row weight loads independent. This is
 the same shape as ggml's rm_id=4, not a new invention, and it is gated by `seq:` exactly as every other kernel
 change was.
+
+## Reading our own geometry honestly: the row-sharing trick may NOT transfer
+
+Our `q4k_mv` is 16 THREADS per row, 16 rows per 256-thread workgroup (each thread walks 16 elements of each
+256-block, `nb` blocks deep). ggml is 32 threads per row, 4 rows per workgroup - and the warp-level win there is
+that one x register feeds four rows' weight loads.
+
+But in OUR layout a workgroup already has **16 independent weight streams** in flight (one per row-group), and x
+is the SAME vector for every row, so the x loads are L1 hits that all 16 groups coalesce. On that reading our
+geometry may already be at least as good as ggml's on the axes ggml optimises, and copying rm_id=4 would just
+shrink the block-deep chain per thread from 16 lanes to 32 - which does not shorten the nb-deep dependency at all.
+
+I cannot settle that without a profiler (`ncu`/`nsys` do not attach to this app - recorded earlier), so I am NOT
+going to rewrite three hot kernels on it. What the numbers DO single out is a different and better-supported
+target:
+
+    q8_0_mv  272 dispatches/token at 14.5 us each = 3.94 ms
+    iq2xs_mv 152 at 18.1 = 2.74 ms      iq2s_mv 136 at 17.4 = 2.37 ms
+
+Those launches are 14-18 us apiece on tiny tensors - far too short to be bandwidth-bound - and they add up to
+9.05 ms of the 25.2 ms token. That is the case for BATCHING: fewer, larger dispatches over the same bytes, which
+is exactly what `gemv_x` already does for experts. Extend that mechanism to groups of dense GEMVs that share an
+input (per-layer q/k/v and qkv_gate/beta_alpha), and the win does not depend on any unverified geometry theory.
