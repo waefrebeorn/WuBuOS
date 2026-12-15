@@ -11,6 +11,10 @@ on the same box; unsourced cells are marked "not measured". Source:
 | Basalt NVFP4 (Qwen4 pack) | 4483.2 · 4.79 s (0c) · 1.84 s | 3198.2 · 31.56 s (0c) · not measured | BLOCKED: KV pool 261,708 cells rejects the 261,620-token compaction prompt (even max_tokens 1) | not measured |
 | seppia IQ4_XS | 917.6 · 23.38 s (0c) · 9.13 s | not measured | not measured | not measured |
 
+Pack note: with `kv-pool true` the Qwen4 128k pack still shows 0 % branch reuse
+(fresh 3195.9 tok/s, branch 31.65 s/0), while the Inkling Mini pack at 96k reuses
+the prefix (97,703/97,710 cached) — reuse is pack-specific, not a kv-pool setting.
+
 Guidance:
 1. Cold prefill: Basalt NVFP4 wins everywhere measured (4483 @32k, 3198 @128k, ~2.7× Atomic);
    seppia is last (918).
