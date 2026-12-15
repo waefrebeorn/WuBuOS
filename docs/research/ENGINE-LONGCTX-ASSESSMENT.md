@@ -82,3 +82,17 @@ engine of record. Prefer strata and non-llama engines: vLLM, SGLang, KTransforme
 - Cache refire test: same ~128k prefix twice against llama-server `--cache-reuse` (expect TTFT
   collapse on second call); strata has no serve mode here so it cannot be tested for refire.
 - Optionally rebuild `build-vk` at fdbe493 for Vulkan comparison.
+
+## Atomic Engine (strata-poly) — built and measured on this box (2026-12-15)
+
+Source `~/opt/engines/atomic-engine` commit `a4b32a8`; built with CUDA 13.5 (`/usr/local/cuda-13.5/bin/nvcc`),
+`cmake -S engine -B build/qwen4-cuda -G Ninja -DCMAKE_CUDA_ARCHITECTURES=120 -DSTRATA_ENABLE_CUDA=ON -DSTRATA_BUILD_POLY=ON`,
+target `strata-poly` (92 MB). Runs the existing unsloth UD-IQ2_XXS GGUF directly (2 shards, `--shard`).
+
+- 8k ctx smoke: 16-token prompt → 64.3 tok/s prefill, **62.76 tok/s** decode; 4912/10496 routed experts in
+  4.2 GiB VRAM, 6700 experts in 6.0 GiB pinned RAM; BasinKV MTP window=auto max=4.
+- 32k ctx (32768 tokens): prefill **1471.9 tok/s**, decode **54.42 tok/s** (93.9% experts from VRAM,
+  CPU experts 0.0 ms/token).
+- `--serve` on the native worker is a stdin-driven worker protocol (prints `READY 33792 stop`), not HTTP;
+  HTTP OpenAI/Anthropic endpoints come from the Python `terminal/serve/server.py --engine strata --config <json>`
+  layer (venv at `~/opt/engines/atomic-engine/terminal/.venv` ready with requirements).
