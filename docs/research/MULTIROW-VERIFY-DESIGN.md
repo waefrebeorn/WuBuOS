@@ -257,3 +257,7 @@ Measured ceiling here with tools/bench_cpu_expert.c (2 GiB Q4_K-layout buffer, 2
 So a CPU expert share could add up to ~75 GB/s of independent bandwidth (scalar now 17 GB/s; AVX2 VNNI/pshufb
 nibble unpack should get 40-60 GB/s) on top of the GPU's ~165 GB/s effective. Next: vectorized CPU dequant kernel
 + routing the non-pooled experts to it, then re-measure decode.
+
+## leg257: AVX2 CPU expert dequant is viable
+
+tools/bench_cpu_expert.c AVX2 path (nibble split + 8-wide int->float + FMA, x pre-split into lo/hi): 56.4 GB/s and 100 GMAC/s, 75% of the 75.5 GB/s raw host read ceiling (scalar was 17.3 GB/s). A CPU expert share can add ~56 GB/s of genuinely independent bandwidth next to the GPU path; the work is to route non-pooled experts through a host thread pool.
