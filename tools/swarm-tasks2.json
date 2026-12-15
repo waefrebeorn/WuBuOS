@@ -1,0 +1,8 @@
+[
+  {"name": "t2b-512k-plan",
+   "prompt": "Answer directly, no tools: do not read files, do not run commands, do not use code execution. Design a 512k-context verification plan for the local Qwen4-35B-A3B endpoint at http://127.0.0.1:8084/v1 (Atomic Engine, IQ4_XS, max_model_len 524288). Include KV memory math for 512k at q4_0 and int8 with your assumptions stated, prompt sizes to run, metrics to record (prefill tok/s, TTFT, cached tokens, peak RAM/VRAM), and failure modes. Be concise (under 400 words) with concrete numbers."},
+  {"name": "t3b-doc-audit",
+   "prompt": "Read-only audit using your file-read tool only: do not run shell commands and do not use code execution (they are blocked in this mode). Read /home/wubu/wubuos/docs/research/ENGINE-LONGCTX-ASSESSMENT.md and list any stale, contradictory or unverified numbers with the line and the correction. If it is accurate, say so explicitly. Be concise."},
+  {"name": "t4b-mega-code-plan",
+   "prompt": "Answer directly, no tools: do not read files, do not run commands, do not use code execution. Propose a MEGA CODE orchestration plan for a local Hermes2 agent swarm (all agents on the same local Qwen4 endpoint, shared skills) that codes and verifies WuBuOS changes. Cover task granularity, a strict report contract, the verification gate before any commit, how to prevent conflicting edits (git worktrees / file ownership), and how to measure swarm throughput. Be concise (under 500 words)."}
+]
