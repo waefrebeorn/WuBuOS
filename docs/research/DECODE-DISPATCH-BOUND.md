@@ -1269,3 +1269,28 @@ in this file has been trying to do.
 Next concrete step: a k-token verify + accept loop in the q4_runner (prefill() already exists as the batched
 forward; the accept/rollback logic and the draft source are the new work), then the CPU expert fallback for
 non-resident experts. Both mirror Strata's own design rather than inventing anything.
+## Why prefill() cannot be the speculative verify path - measured, with the cost split
+
+Same probe, with and without expert staging:
+
+```
+default (staging on):   M=1  3279.6 / 3423.3 ms     M=8  3053.9 / 3728.7 ms  (381.7 ms/token)
+Q4SKIPSTAGE=1        :  M=1   815.6 /  814.8 ms     M=8   820.1 /  812.2 ms  (101.5 ms/token)
+```
+
+So of the ~3.1 s per prefill() call: **~2.3 s is expert staging and ~0.8 s is fixed setup**, and the marginal
+cost of seven extra rows is inside the noise in both configurations.
+
+That is the whole verdict on "use prefill() as the --spec verify":
+- a verify of M=2..4 would cost ~800-3000 ms against a 28 ms decode step, i.e. 30-100x worse, and
+- the cost does not fall with M until the fixed 0.8 s is amortised over ~32+ rows, at which point the batching
+  is no longer speculative decoding but a prefill.
+
+It also explains the earlier leg224/225 result ("prefill verify rejected") in one line: prefill carries an
+auxiliary arena, its own expert staging and a fixed setup, none of which the decode path pays.
+
+The viable shape is therefore **a decode-shaped multi-row verify**: run the normal decode tape with M rows per
+layer (the GEMV ops become M-row GEMMs against the SAME resident expert pool, same staging path, same tape), and
+accept what the draft got right. That is what Strata's --spec 2 does on this box (854/113), and it is the only
+version whose fixed cost is zero by construction because it reuses the decode tape rather than standing up a
+second execution path.
