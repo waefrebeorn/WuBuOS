@@ -1187,3 +1187,29 @@ Two consequences:
   kernels. That is where to look for the structural difference (workgroup geometry and how many ROWS one
   workgroup owns), not at more micro-tuning of our own bodies - today's three negative micro-optimisations say the
   same thing.
+
+## THE STRUCTURAL DIFFERENCE, read out of ggml-vulkan's pipeline creation
+
+llama.cpp's quantized GEMV/MUL_MAT_ID geometry, `ggml/src/ggml-vulkan/ggml-vulkan.cpp`:
+
+- `rm_id = 4` rows per workgroup on NVIDIA post-Turing (line ~3378-3384) - i.e. our card gets 4.
+- `wg_size = subgroup_size16 * 4` = 128 threads for 4 rows => **32 threads per row, 4 rows per workgroup**.
+- per-thread: `K_PER_ITER = 16` elements, and the row loop is `[[unroll]] for (uint n = 0; n < num_rows; ++n)`
+  inside the SAME iteration body (`mul_mat_vec.comp:45-75`), with `temp[NUM_COLS][NUM_ROWS]` accumulators.
+
+So llama.cpp does NOT give a row more threads than we do - it gives a warp **FOUR ROWS AT ONCE**, so that:
+
+1. the x-vector element a lane loads is **reused across 4 rows** (one x load feeds 4 weight loads), and
+2. each iteration issues **4 independent weight load streams**, which is free latency hiding - no extra
+   accumulators-as-ILP-hack, the independence is inherent in doing 4 rows.
+
+Our kernels are warp-per-row with 16 rows per workgroup: every row reloads x, and each lane walks its blocks
+through one dependent chain. That is precisely the latency exposure measured elsewhere in this file (50 us alone
+vs 20.8 us pipelined), and it explains why the block-axis ILP attempts (q8_0 two-block, q5k two-block) were
+neutral-to-negative: **we were adding ILP on the wrong axis.** The reference adds it across ROWS, where it also
+pays by amortising the x load.
+
+Next kernel change, concretely: give q4k_mv / iq2xs_mv / iq2s_mv N=2..4 rows per warp with
+`float acc[N]`, hoisting the x load out of the row loop and keeping the per-row weight loads independent. This is
+the same shape as ggml's rm_id=4, not a new invention, and it is gated by `seq:` exactly as every other kernel
+change was.
