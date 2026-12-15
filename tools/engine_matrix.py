@@ -4,7 +4,7 @@ Reads docs/bench-results/harness.jsonl and (if present) agentic-session.jsonl,
 keeps the latest usable row per engine_tag, prints one markdown row per engine
 (fresh prompt/tok-s, branch cached, accuracy hits, agentic turns). Rows whose
 tests all errored are skipped. Stdlib only, no network.
-Usage: python3 tools/engine_matrix.py [--csv] [bench-results-dir]
+Usage: python3 tools/engine_matrix.py [--csv] [--json] [bench-results-dir]
 """
 import csv
 import json
@@ -87,7 +87,8 @@ def agentic_metrics(row):
 def main():
     args = sys.argv[1:]
     csv_out = "--csv" in args
-    args = [a for a in args if a != "--csv"]
+    json_out = "--json" in args
+    args = [a for a in args if a not in ("--csv", "--json")]
     bench = Path(args[0]) if args else BENCH
     latest = {}  # engine_tag -> (ts, merged metrics)
     for fname in ("harness.jsonl", "agentic-session.jsonl"):
@@ -116,6 +117,13 @@ def main():
                  fmt_tok(m.get("fresh_prompt")), fmt_tok(m.get("branch_cached")),
                  m.get("acc", DASH), m.get("turns", DASH), ts[:10] or DASH]
         rows.append(cells)
+    if json_out:
+        out = []
+        for cells in rows:
+            out.append({"engine_tag": cells[0], "fresh_tok_s": cells[1], "fresh_prompt": cells[2],
+                        "branch_cached": cells[3], "acc": cells[4], "agentic": cells[5], "ts": cells[6]})
+        print(json.dumps({"engines": out}))
+        return
     if csv_out:
         w = csv.writer(sys.stdout)
         w.writerow(["engine_tag", "fresh tok/s", "fresh prompt", "branch cached", "acc", "agentic", "ts"])

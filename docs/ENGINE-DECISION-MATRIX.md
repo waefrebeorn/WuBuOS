@@ -117,3 +117,10 @@ and agent-turn limits. Our paired runs match that profile: Inkling is ~1.4–1.6
 faster on concrete scoped tasks (waves 12–13) but we keep Qwen4 for wide/ambiguous
 work and treat Inkling output as needing review. Use it for scoped, reversible
 edits behind a verify; never for irreversible actions without confirmation.
+## Paired wave 14 (wide 3-file: matrix --json + shell --terse + docs)
+
+Qwen4 252.4 s vs Inkling 169.9 s (1.49×), both verify 0, diffs +28/−10 vs
++27/−10. Inkling is faster even on this wide edit, consistent with waves 12–13
+(1.36–1.57×); the one wide 4-file `--terse` task was comparable/slower for
+Inkling (133.7 vs 107.4 s). Overall: Inkling is the default worker for concrete
+tasks, with review per the vendor caveats.

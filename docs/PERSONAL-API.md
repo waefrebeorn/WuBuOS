@@ -43,6 +43,9 @@ Operational notes:
 - Terse mode: `--terse` on `tools/engine_ctx_test.py`, `tools/engine_session_test.py`
   and `tools/engine_harness.py` suppresses the pretty-printed output while keeping
   `--json` intact (alias of `--quiet` where one exists). Default behavior unchanged.
+- `tools/engine_matrix.py --json` prints a single-line JSON summary (`{"engines": [...]}`)
+  instead of the markdown table (`--csv` unchanged); `tools/engine_longctx_bench.sh --terse`
+  suppresses progress output (tee/echo) while keeping `--json` intact. Default behavior unchanged.
 - Agentic loop: `tools/engine_agentic_session_test.py` (long turn → history →
   compaction summary → post-summary answer); logs append to
   `docs/bench-results/agentic-session.jsonl`.
