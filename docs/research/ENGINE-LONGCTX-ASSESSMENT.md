@@ -442,3 +442,14 @@ code) — fixed with per-label notes; smoke 4/4 after.
 * A carried a 65,536-token warm prefix from a first attempt killed mid-turn; the
   loop numbers that matter (B 50.0 % → C 99.99 % → D 1.38 s) are unaffected.
   Peak ~499k, under the 512k cap; compaction costs only the 670-token summary (13.0 s).
+## Other engines ruled out on 8 GB (research, 2026-12-15)
+
+- **vLLM**: Qwen4-35B-A3B day-0 (vLLM blog 2026-12-04; recipes.vllm.ai defaults
+  8×B300 FP8). 1M context on one GPU by keeping the 20B N-gram embeddings off-GPU and
+  KV only in the 10 QSA layers (~8 GiB per 1M tokens NVFP4). But weights are 44 GiB
+  NVFP4 / 72.7 GB BF16 + PLE — far over 8 GB VRAM; CPU offload makes decode
+  PCIe-bound. Not a serving path here; the 1M claim assumes B300-class memory.
+- **SGLang**: day-0 Qwen4 recipe (PR #55182 / `lmsysorg/sglang:qwen4` image), paged
+  experts for small GPUs — same weight-size wall; not measured.
+- **Basalt 0.7.3** (2026-12-10) is the latest release; paged KV pool / ring attention
+  are PRs (#999–#1016), not shipped — the 261,708-cell cap is upstream, not config.
