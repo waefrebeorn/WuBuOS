@@ -1,3 +1,6 @@
 {"ts": "2026-12-15T14:09:05Z", "name": "t2b-512k-plan", "elapsed_s": 51.4, "chars": 7612, "out": "/home/wubu/swarm-out/t2b-512k-plan.md"}
 {"ts": "2026-12-15T14:17:02Z", "name": "t3b-doc-audit", "elapsed_s": 528.4, "chars": 72103, "out": "/home/wubu/swarm-out/t3b-doc-audit.md"}
 {"ts": "2026-12-15T14:11:46Z", "name": "t4b-mega-code-plan", "elapsed_s": 161.5, "chars": 3502, "out": "/home/wubu/swarm-out/t4b-mega-code-plan.md"}
+{"ts": "2026-12-15T17:49:48Z", "name": "t5-api-doc", "elapsed_s": 43.7, "chars": 4572, "out": "/home/wubu/swarm-out/t5-api-doc.md"}
+{"ts": "2026-12-15T17:50:43Z", "name": "t6-matrix", "elapsed_s": 99.0, "chars": 6693, "out": "/home/wubu/swarm-out/t6-matrix.md"}
+{"ts": "2026-12-15T17:57:21Z", "name": "t7-ledger-audit", "elapsed_s": 452.9, "chars": 48237, "out": "/home/wubu/swarm-out/t7-ledger-audit.md"}
