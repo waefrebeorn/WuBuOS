@@ -11,7 +11,8 @@ import engine_harness as H
 
 args = sys.argv[1:]
 json_out = "--json" in args
-args = [a for a in args if a != "--json"]
+quiet = "--quiet" in args
+args = [a for a in args if a not in ("--json", "--quiet")]
 base, tag, target = args[0], args[1], int(args[2])
 gen = int(args[3]) if len(args) > 3 else 16
 base = base.rstrip("/")  # (a) avoid a doubled slash when base ends with '/'
@@ -63,6 +64,7 @@ row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "engine_tag": t
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "bench-results", "harness.jsonl")
 os.makedirs(os.path.dirname(out), exist_ok=True)  # (e) ensure the output dir exists
 with open(out, "a") as f: f.write(json.dumps(row) + "\n")
-print(json.dumps(row, indent=1))
+if not quiet:
+    print(json.dumps(row, indent=1))
 if json_out:
     print(json.dumps(row))

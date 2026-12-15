@@ -146,6 +146,8 @@ def main():
                     help="also measure cold TTFT/decode for the short prompt via streaming")
     ap.add_argument("--json", action="store_true",
                     help="also print the full summary as a single-line JSON object to stdout")
+    ap.add_argument("--quiet", action="store_true",
+                    help="suppress progress output (the pretty-printed summary); --json still prints the single-line JSON")
     a = ap.parse_args()
     DEFAULT_TIMEOUT = a.timeout or DEFAULT_TIMEOUT
     base, model = a.base_url, a.model
@@ -222,7 +224,8 @@ def main():
         os.makedirs(out_dir, exist_ok=True)
     with open(a.out, "a") as fh:
         fh.write(json.dumps(out) + "\n")
-    print(json.dumps(out, indent=1)[:4000])
+    if not a.quiet:
+        print(json.dumps(out, indent=1)[:4000])
     if a.json:
         print(json.dumps(out))
 
