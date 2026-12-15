@@ -179,3 +179,18 @@ serial decode (168 vs 28 ms/token). The verifier has to be decode-shaped, and it
 Note: measurements taken while `Q4SKIPSTAGE=1` was still exported in the terminal shell produced a phantom
 "0.7 tok/s + all-279 seq" regression and a false M=16 argmax=198. Unsetting it restores 35.9 tok/s and the exact
 golden seq with the same binary. Never export Q4*/STRATA* across calls.
+
+## Prefill per-row cost never beats decode per-token (so the verifier cannot be prefill-shaped)
+
+vstd sweep, clean env (Q4HOTLOAD/hot 64, pool 3501), rep=1, two independent blocks:
+    block 1:  M=4 667 ms (166.8/tok)   M=16 826 ms (51.6)   M=64 3471 ms (54.2)   M=128 4248 ms (33.2)
+    block 2:  M=4 2979 ms (744.8/tok)  M=16 3995 ms (249.7) M=64 4407 ms (68.9)   M=128 4514 ms (35.3)
+
+Order effects between blocks are large (pool/arena warming), but the trend inside each block holds: the best
+per-token prefill cost is ~33 ms/token at M=128, i.e. never cheaper than one serial decode step (28 ms/token,
+which runs off the 98.8%-hit resident pool). `PF_GEMV=1` (forcing the mv path at M=4) is 3.4x slower
+(2270 vs 673 ms), so the small-M GEMM path is already the right prefill shape — it just cannot substitute for a
+verifier. K=4 row verification belongs on the decode tape.
+
+Remaining work: give the seven decode-tape kernels a K-row dimension (x row stride, four accumulators, y row
+stride) and run `step_impl` for K rows per token; then accept/rollback; then the CPU expert share.
