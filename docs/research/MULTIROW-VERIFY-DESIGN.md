@@ -354,3 +354,15 @@ Diagnostic to run before the next attempt (one block, fixed bytes):
    aux8 out of range.
 3. only then re-measure GB/s (the scalar quantise loop alone will cap throughput - quantise x once per layer
    in the real share, and vectorise it or the 24.5 GB/s exact path stays faster).
+
+## leg280: int8 diagnostic - the maths is RIGHT; the slow part was the scalar quantise loop
+
+/tmp/diag_i8.c (includes cpu_iq2.c, clean block d=1.0, aux8={0,1,2,3}, x=(i%7)-3) reproduces the int8 path per
+group against the exact scalar:
+    exact l0..l3: -3.000  -10.750  -3.125   4.375
+    int8  l0..l3: -3.000  -10.792  -3.100   4.341
+So the grid packing (set_m128i / unpacklo_epi64), sign_epi8, maddubs+madd and the dbv*s scaling are all correct.
+The earlier rel err 0.45 was catastrophic cancellation on random near-zero dots (|dot| << sum|terms|), not a bug;
+use a scale-relative error (|a-b| / sum|terms|) for the accuracy gate. The 1.5 GB/s was the scalar lrintf
+quantise loop running per block per row - quantise x once per layer (or vectorise with cvtps_epi32 + packs) and
+the int8 kernel should beat the 24.5 GB/s exact path.
