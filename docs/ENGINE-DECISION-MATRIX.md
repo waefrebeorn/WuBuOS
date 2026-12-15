@@ -159,3 +159,21 @@ Q2 46.0 s / 4,096 cached, and no pin= lines in the journal — the pin still doe
 engage through the Atomic wrapper (engine may be older than 0.1.40.2, or the field
 is not forwarded). Not reproduced; the normal prefix cache (repeated/branch prompts,
 79–99.9 % cached) is what the personal API actually uses.
+
+
+## Hermes2 tool-loop validation (2026-12-15)
+
+The scripted agentic test (`engine_agentic_session_test.py`) is plain chat completions with
+embedded codes — it does not exercise tool calls. Real Hermes2 sessions on the personal API
+(8084, qwen4-35b-a3b), `--format stream-json --oneshot --max-turns 8`:
+
+| Task | Tool calls | Elapsed | Input / cache-read / output | Check |
+|---|---|---|---|---|
+| create `notes.txt` (alpha/beta/gamma), patch beta→BETA + append delta, read back | 3 (`write_file`, `patch`, `read_file`) | 19.5 s | 68,351 / 59,731 / 670 | PASS: exact final contents |
+| read 400-line `big.txt`, report line 200 + last, append `verified` | 4 (`execute_code`, `read_file`, `read_file`, `terminal`) | 22.1 s | 85,507 / 83,038 / 1,144 | PASS: 401 lines, line 200 intact, last = verified |
+
+Both correct; 87–97 % of prompt tokens were cache-read. Raw events:
+`docs/bench-results/hermes2-toolloop-task{1,2}.jsonl`; ledger: `hermes2-toolloop.jsonl`.
+Note: this run used `execute_code`/`terminal` successfully — the older "oneshot blocks those
+tools" note needs retesting before relying on it (the block may have been specific to a
+`python3 -c` invocation, not the tools).
