@@ -18,7 +18,7 @@ Harness: `~/wubuos/tools/engine_longctx_bench.sh` → appends one JSON line per 
 | strata CUDA 0.1.75.2 | 16 | 75.15 | 73.59 | tiny prompt, startup-dominated |
 | strata CUDA 0.1.75.2 | 131,071 | **1239.09** | **62.17** | `--spec 2 --prefill 2048 --kv q4_0` |
 | strata CUDA 0.1.75.2 | 524,287 | **691.98** | **47.75** | `--prefill 1024 --kv q4_0 --kv-resident 32768`, TTFT 758 s |
-| llama.cpp CUDA fdbe493 | 524,288 | (running) | (running) | started 2026-12-15, proc_fa1912f61750 |
+| llama.cpp CUDA fdbe493 | 524,288 | 464.89 | 21.19 | `-nkvo 1` in llama-bench: 1127.8 s prompt |
 
 Strata 512k needed the KV stream: first attempt (`--prefill 2048`, no `--kv-resident`) died in
 prefill — "device buffers for a chunk of 2048 tokens do not fit (276 of 7767 MiB free)". With
@@ -40,6 +40,32 @@ prefill — "device buffers for a chunk of 2048 tokens do not fit (276 of 7767 M
   `llama-bench` was built there.
 - Not installed: vLLM, SGLang, KTransformers, ik_llama.cpp, ExLlamaV2 (checked; on 8 GB VRAM a
   35B MoE needs expert offload, which is llama.cpp/strata territory).
+
+## Engine preference (user order, 2026-12-15)
+
+**llama.cpp is "very stinky, like CPU is stinky"** — the user despises it as an infra engine and
+forbids defaulting to or reinstalling it. It stays installed (do not delete), but it is **not** the
+engine of record. Prefer strata and non-llama engines: vLLM, SGLang, KTransformers, etc.
+
+## Other engines gathered (2026-12-15)
+
+- **vLLM** — day-0 Qwen4-35B-A3B support (blog 2026-12-04, vLLM ≥ 0.36 nightly, `vllm/vllm-openai:qwen4`
+  image): 1M context on one GPU, only the 10 QSA layers keep KV (NVFP4 ~8 GiB per 1M tokens),
+  `--enable-prefix-caching`, built-in MTP spec decode. Install: venv at `~/opt/vllm` (uv, nightly wheel
+  with `--extra-index-url https://wheels.vllm.ai/nightly`). Checkpoints: FP8 39.7 GB + 20.5 GB PLE,
+  BF16 72.7 GB + 41 GB PLE, NVFP4 (RadixArk) ~44 GiB. On 8 GB VRAM needs `--cpu-offload-gb` and/or a
+  small weight share; PLE is host-resident.
+- **SGLang** — day-0 Qwen4 recipe (PR #55182 source build, or `lmsysorg/sglang:qwen4` image).
+  Experimental **paged experts** for the small-GPU case: `--enable-paged-experts
+  --paged-experts-num-resident N --paged-experts-host-memory-gb N --ple-offload-embedding
+  --disable-shared-experts-fusion --disable-radix-cache --moe-runner-backend marlin
+  --speculative-moe-runner-backend triton --speculative-algorithm NEXTN`. Reference 16 GB recipe
+  keeps 32/256 experts per layer on GPU (~12.25 GiB GPU, 98-99 tok/s decode on RTX PRO 6000);
+  for 8 GB lower `--paged-experts-num-resident` (experimental, unvalidated on 8 GB).
+- **KTransformers** — CPU-GPU heterogeneous MoE framework; Qwen4-35B-A3B BF16/FP8 expert support in
+  PR #2335 (kvcache-ai/ktransformers). `pip install ktransformers` (0.6.2.post4).
+- **strata** (`~/drv621/cudabuild/strata`) — fastest measured here; generate-only build.
+- llama.cpp — deprecated by user preference (keep installed, do not default to it).
 
 ## Hermes configuration (512k API / 50% compaction)
 
