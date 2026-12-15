@@ -239,3 +239,20 @@ Atomic 8.57 s / 16384 cached > Basalt 4.79 s / 0 cached (fast recompute) > seppi
 Swarm wall: Basalt 1.84 s < Atomic 7.61 s < seppia 9.13 s.
 Caveat (Plato's key): the Basalt Qwen4 row bundles its NVFP4 pack + kernel stack with the wrapper,
 so it is not a same-DNA engine-only delta; the earlier IQ4_XS control isolated wrapper ~20 %.
+
+## 128k context (130,808-token prompts) — Basalt Qwen4 NVFP4 pack vs Atomic IQ4_XS — 2026-12-15
+
+`engine_ctx_test.py` (fresh / refire / branch, 16-token gen). Basalt on 8082 (q4_0 KV, ctx 131072,
+1 slot) vs Atomic IQ4_XS on 8083 (ctx 131072):
+
+| | Basalt (NVFP4 pack) | Atomic (IQ4_XS) |
+|---|---|---|
+| fresh prefill | 41.22 s → **3173.4 tok/s** | 109.03 s → 1199.7 tok/s |
+| refire | 0.16 s (130,804 cached) | 0.44 s (130,807 cached) |
+| branch (shared prefix + tail) | 41.34 s, **0 cached** (full recompute) | **23.48 s, 106,496 cached** (89 % prefix reuse) → 1035.7 tok/s on the new 24k |
+
+Read: Basalt is 2.6× faster on a cold 128k prompt; Atomic pays 109 s cold but its partial-prefix
+cache turns a branch into a 23.5 s recompute of only the new tail (106k cached). For agentic
+swarming (shared conversation prefixes, new tails) that caching is the difference; Basalt needs
+better prefix reuse (or more slots) to compete there. Note Atomic CLI on IQ2_XXS measured 1239.09
+tok/s at 128k earlier — consistent with the HTTP IQ4_XS 1199.7.
