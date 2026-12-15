@@ -51,4 +51,6 @@ for k in ("fresh", "refire", "branch"):
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "bench-results", "harness.jsonl")
 os.makedirs(os.path.dirname(out), exist_ok=True)
 with open(out, "a") as f: f.write(json.dumps(row) + "\n")
-print(json.dumps(row) if a.json else json.dumps(row, indent=1))
+print(json.dumps(row, indent=1))
+if a.json:
+    print(json.dumps(row))
