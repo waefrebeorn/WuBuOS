@@ -13,7 +13,8 @@ on the same box; unsourced cells are marked "not measured". Source:
 
 Pack note: with `kv-pool true` the Qwen4 128k pack still shows 0 % branch reuse
 (fresh 3195.9 tok/s, branch 31.65 s/0), while the Inkling Mini pack at 96k reuses
-the prefix (97,703/97,710 cached) — reuse is pack-specific, not a kv-pool setting.
+the prefix (97,703/97,710 cached) — reuse is pack-specific, not a kv-pool setting
+(the Inkling config also sets mmap/resident-experts; no reuse toggle found in 0.7.3).
 
 Guidance:
 1. Cold prefill: Basalt NVFP4 wins everywhere measured (4483 @32k, 3198 @128k, ~2.7× Atomic);
