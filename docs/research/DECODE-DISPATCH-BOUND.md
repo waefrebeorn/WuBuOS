@@ -1294,3 +1294,25 @@ layer (the GEMV ops become M-row GEMMs against the SAME resident expert pool, sa
 accept what the draft got right. That is what Strata's --spec 2 does on this box (854/113), and it is the only
 version whose fixed cost is zero by construction because it reuses the decode tape rather than standing up a
 second execution path.
+
+## The verify cost curve across M, and where our prefill actually sits against 854
+
+Same probe, staging on, one call each:
+
+```
+M=1     3279.6 ms   (3279.6 ms/token)
+M=8     3053.9 ms   ( 381.7 ms/token)
+M=64    1018.4 / 1009.2 ms  (  15.9 / 15.8 ms/token)  ->  63 tok/s
+M=256   1434.9 / 1429.1 ms  (   5.6 /  5.6 ms/token)  -> 179 tok/s
+```
+
+Two readings that matter:
+
+1. **Speculative decode through prefill() is dead at every M a draft can propose.** Spec needs M=2..4, which is
+   the 3 s regime; the curve only becomes competitive at M=64 (15.8 ms/token, cheaper than a 28 ms decode step)
+   and by then the "draft" is a chunk of prompt, not a verification. So the verify must be a decode-shaped
+   multi-row tape, exactly as concluded above - now with the whole curve on file.
+2. **Our prefill is 179 tok/s at M=256 against Strata's 854 on the same box** - a 4.8x gap, alongside the 3.1x
+   decode gap. Both bars come from the same engine on the same hardware, and both are wider than any single
+   kernel rewrite has moved in this session, which is the strongest argument yet that the difference is
+   structural (execution model), not per-kernel efficiency.
