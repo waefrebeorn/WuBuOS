@@ -36,7 +36,10 @@ def run(t):
             + "Do not edit /home/wubu/wubuos directly; your changes live in this worktree.\n\n" + t["prompt"])
     if t.get("owned"):
         prompt += f"\n\nYou may only edit these paths: {', '.join(t['owned'])}. Do not touch anything else."
-    cmd = agent_cmd or (f"hermes2 chat -q {json.dumps(prompt)} --oneshot --base-url {base} --format text")
+    if agent_cmd:
+        cmd = agent_cmd.format(prompt=json.dumps(prompt), base=base)
+    else:
+        cmd = f"hermes2 chat -q {json.dumps(prompt)} --oneshot --base-url {base} --format text"
     t0 = time.time()
     ag = sh(cmd, cwd=wt)
     dt = time.time() - t0
