@@ -129,3 +129,23 @@ With the toolchain fixed, the change (one `uvec4` load per superblock instead of
 Neutral to slightly negative. So `q4k_mv` is NOT load-instruction-bound in the way `q5k_logits` was: the driver
 already fuses those four adjacent 4-byte loads, or the kernel is bound elsewhere (barrier/occupancy). The
 "2x per call" precedent did not transfer, and that is now measured rather than assumed.
+
+## The corrected arithmetic: the gap is host-side submit+fence, not kernel bandwidth
+
+Recomputing bytes-per-pipeline properly overturns the "23% of roofline is kernel inefficiency" reading:
+
+- `q4k_mv`: 110 dispatches/token at 39.3 us, and the dense Q4_K tensors are ~9.4 MB each (attn_q [2048,8192]) -
+  that is ~1.0 GB of traffic in 4.32 ms = **231 GB/s = 60% of peak**. Not broken.
+- Total per-token traffic 2.41 GB at 60% of peak would be **10.5 ms** of kernel time, not 27.8 ms.
+
+So ~17 ms of every token is NOT kernel execution. And it is not GPU idle waiting for the *next* kernel either,
+because the host records the whole tape in 2.1 ms/token (leg227 `rec_host`). What is left is the submit path
+itself: **51 submits/token, measured earlier at ~264 us per submit+fence = ~13.5 ms/token**, with the GPU starved
+behind each one. That is the single largest term in the token and it has never been measured in isolation.
+
+Next measurement (cheap, decisive, not yet done): a null-tape benchmark - submit an empty command buffer and
+fence-wait, 1,000 times, and report the mean. If it is ~264 us, the fix is to collapse submits (which requires
+GPU-side expert routing so a layer does not need a host readback); if it is 10-20 us, this whole line is wrong and
+the 17 ms lives somewhere else.
+
+Do that BEFORE building anything else. It decides between two completely different architectures.
