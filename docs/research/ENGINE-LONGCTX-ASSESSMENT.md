@@ -222,3 +222,20 @@ Inkling 2 Small (Thinking Machines, 594B total / 17B active, 1M ctx): GGUF IQ1_S
 - DSpark drafter (pack ships `dspark.gguf`): 512-token generation with default spec 8 = 8.2 s
   vs `--spec 1` = 9.1 s → **~10 % decode win** (62 vs 56 tok/s). Docs also note copy-prompt
   drafting (2,405-token copy prompt) is 13 % faster. So the "draft idea" is real on Inkling Mini.
+
+## Basalt v0.7.3 Qwen4-35B-A3B NVFP4 pack — 2026-12-15
+
+Pack `~/models/qwen4-basalt/Qwen4-35B-A3B-NVFP4.basalt` (33 GiB). Config: engine vram-reserve-mib
+700, kv int8, ctx 32768, 1 slot. Loaded 19.6 GiB (5.6 GPU + 14.0 RAM).
+
+Harness tag `basalt-qwen4-pack` (same prompts/harness as the IQ4_XS rows):
+- accuracy 5/5; short 491 pt: 0.43 s (1140.4 prefill tok/s); long 21,314 pt: 4.75 s → **4483.2 prefill tok/s**;
+- refire 0.15 s (21,310 cached); branch: 4.79 s, **0 cached** (full recompute, but 4446.6 tok/s);
+- swarm 4 × 6629 pt: wall **1.84 s** (first 1.49 s uncached, followers 6625/6628 cached).
+
+Qwen4 leaderboard (32k ctx, same harness): prefill 4483 (Basalt NVFP4 pack) > 1766 (Inkling Mini,
+different model) > 1097 (Atomic IQ4_XXS) > 918 (seppia IQ4_XXS). Branch partial-prefix reuse:
+Atomic 8.57 s / 16384 cached > Basalt 4.79 s / 0 cached (fast recompute) > seppia 23.38 s / 0.
+Swarm wall: Basalt 1.84 s < Atomic 7.61 s < seppia 9.13 s.
+Caveat (Plato's key): the Basalt Qwen4 row bundles its NVFP4 pack + kernel stack with the wrapper,
+so it is not a same-DNA engine-only delta; the earlier IQ4_XS control isolated wrapper ~20 %.
