@@ -11,6 +11,10 @@ Measured (2026-12-15, `tools/engine_ctx_test.py`):
   208,896 cached (80 %).
 - Compaction point: 50 % of 524,288 = 262,144 tokens (Hermes2
   `compression.threshold = 0.5`).
+- Agentic loop (2026-12-15, tools/engine_agentic_session_test.py): 199,655 →
+  349,400 prompt (57.1 % cached, 192.43 s) → compaction summary (349,399 cached,
+  693 tok, 12.41 s) → post-compaction answer 532 tok / 1.32 s, both codes correct.
+  Peak ~350k, under the 512k cap.
 
 Engine choice:
 - Atomic: the only engine with server-side prefix reuse (89 % @128k, 80 % @256k/512k)
@@ -23,7 +27,9 @@ Engine choice:
 - Inkling 2 Mini: Basalt NVFP4-MX8 1701.7 tok/s @32k, 5/5; 96k (97,704 prompt)
   1185.2 tok/s fresh, refire 0.25 s/97,703 cached, branch 0.37 s/97,703 cached (prefix
   reuse); 128k needs 631 MiB more than the 8 GB card (spill plan; 98,304 fits);
-  Atomic 128k 1010.1 tok/s, 4/5 (reverse-'straw' miss), 93 % branch.
+  Atomic 128k (130,582 prompt) 727.7 tok/s fresh, branch 0.59 s/130,581 (99.99 %),
+  5/5 accuracy at a 512-token budget (the 4/5 was a 128-token truncation, fixed in
+  engine_harness.py c2991d7e); 256k blocked between 131k and 259k (VRAM attention growth).
 
 Operational notes:
 - The 512k server holds 7.48 GiB VRAM; stop it before loading Basalt/Inkling
@@ -32,8 +38,11 @@ Operational notes:
   --unit=...`); `systemctl start` fails on them after they exit.
 - Harness: `tools/engine_harness.py` (--ttft, --timeout, --session, --json on the
   ctx test); logs append to `docs/bench-results/harness.jsonl`.
-- Nightly (02:30, cron): harness row + 524k ctx test on 8084, commit/push
-  (`tools/nightly_basalt.sh`).
+- Agentic loop: `tools/engine_agentic_session_test.py` (long turn → history →
+  compaction summary → post-summary answer); logs append to
+  `docs/bench-results/agentic-session.jsonl`.
+- Nightly (02:30, cron): harness row + 524k ctx test + agentic smoke on 8084,
+  commit/push (`tools/nightly_basalt.sh`).
 - Swarm: Hermes2 one-shot agents edit git worktrees (`tools/swarm_worktrees.py`);
   the coordinator runs the deterministic verify and applies patches; 6/6 impl tasks
   verified in round 2.

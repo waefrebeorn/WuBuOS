@@ -411,3 +411,22 @@ harness (5/5, 1005.9 tok/s, swarm 5.41 s) but rejects a ~259k prompt with HTTP 4
 "not enough VRAM to grow the attention cache" — the practical ceiling sits between
 131k and 259k for this model/config; a `--kv q8_0 --kv-resident 32768` retry did not
 bring the server up (not a measured result).
+## Agentic session + 50% compaction loop — 8084 (personal API) — 2026-12-15
+
+`tools/engine_agentic_session_test.py` (new): turn A = 199,655-token spec with code1; turn B
+re-sends the history plus a 150k spec with code2; turn C asks for a <600-word summary keeping
+both codes; turn D answers from the summary alone.
+
+| turn | prompt | cached | completion | elapsed | codes |
+|---|---|---|---|---|---|
+| A long | 199,655 | 0 | 27 | 199.49 s | 1/0 |
+| B long+history | 349,400 | 199,654 (57.1 %) | 47 | 192.43 s | 2/2 |
+| C compaction summary | 349,446 | 349,399 (99.99 %) | 693 | 12.41 s | 2/2 (summary) |
+| D post-compaction | 532 | 0 | 36 | 1.32 s | 2/2 (from summary) |
+
+Read: the 512k-capable server carries a ~350k agentic loop; turn B re-prefills only the new
+~150k (57.1 % prefix reuse); the compaction summary shares B's whole prefix, so compaction
+costs only the 693-token summary (12.41 s); the post-compaction answer is 1.32 s and correct
+from the summary alone. Peak ~350k, under the 512k cap. Smoke runs caught a test bug (both
+specs were labeled "reservation code", so the model truthfully said there was no shipping
+code) — fixed with per-label notes; smoke 4/4 after.
