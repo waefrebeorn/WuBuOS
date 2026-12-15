@@ -1,0 +1,58 @@
+# Engine long-context assessment (512k config, 128k focus)
+
+Box: RTX 5050 Laptop 8 GB (sm_120), 93 GB RAM, 24 threads. Model: `Qwen4-35B-A3B-UD-IQ2_XXS`
+(2 shards, 21.8 GB). GGUF metadata: `context_length = 1,048,576` (1M native), 41 blocks,
+2 KV heads, key/value length 256 → **1,056 B/token/layer int8, ~528 B/cell q4_0** →
+q4_0 KV ≈ 11 GB at 512k, fp16 ≈ 43 GB at 512k. RAM is 93 GB, VRAM 8 GB: long-context KV must
+live in host RAM (llama.cpp `-nkvo 1`, strata `--kv-resident`).
+
+Harness: `~/wubuos/tools/engine_longctx_bench.sh` → appends one JSON line per run to
+`~/wubuos/docs/bench-results/longctx-runs.jsonl`.
+
+## Results (2026-12-15)
+
+| engine | prompt ctx | prefill tok/s | decode tok/s | notes |
+|---|---|---|---|---|
+| llama.cpp CUDA fdbe493 | 512 | 638.33 | 20.79 | `-ngl 99 -ncmoe 40 -t 20 -fa on -ctk q4_0 -ctv q4_0 -nkvo 1` |
+| llama.cpp CUDA fdbe493 | 131,072 | 630.97 | 21.85 | same flags; KV in RAM |
+| strata CUDA 0.1.75.2 | 16 | 75.15 | 73.59 | tiny prompt, startup-dominated |
+| strata CUDA 0.1.75.2 | 131,071 | **1239.09** | **62.17** | `--spec 2 --prefill 2048 --kv q4_0` |
+| strata CUDA 0.1.75.2 | 524,287 | **691.98** | **47.75** | `--prefill 1024 --kv q4_0 --kv-resident 32768`, TTFT 758 s |
+| llama.cpp CUDA fdbe493 | 524,288 | (running) | (running) | started 2026-12-15, proc_fa1912f61750 |
+
+Strata 512k needed the KV stream: first attempt (`--prefill 2048`, no `--kv-resident`) died in
+prefill — "device buffers for a chunk of 2048 tokens do not fit (276 of 7767 MiB free)". With
+`--kv-resident 32768` + `--prefill 1024` it completed.
+
+## Engine inventory on this box
+
+- **strata** `~/drv621/cudabuild/strata` (CUDA, engine 0.1.75.2): fastest at 128k (1239/62 vs
+  llama.cpp 631/22). Requires pack + `--native qwen4-trunk40.gguf --native-dense-gguf
+  qwen4-trunk40 --expert-profile ~/drv621/strata-profile2.strp --expert-cache 0 --spec 2`.
+  **This build is generate-only**: `serve` is rejected as an unknown argument (strings mention
+  "strata serve" and the help documents `--serve`/conversation-cache flags, but the subcommand
+  does not dispatch) → cannot be the personal API server without another build.
+- **llama.cpp CUDA** `~/opt/llama.cpp/build-cuda` (updated to `fdbe493`, v1.1.1+): loads Qwen4
+  natively without the pre-tokenizer patch; has `llama-server` with `--cache-reuse`,
+  `-ncmoe`, `-ctk/-ctv`, `-fa`, `-nkvo`, `--spec-type draft-mtp` → the only OpenAI-API-capable
+  engine on the box today.
+- **llama.cpp Vulkan** `~/opt/llama.cpp/build-vk` (rebuilt? not yet after update): only
+  `llama-bench` was built there.
+- Not installed: vLLM, SGLang, KTransformers, ik_llama.cpp, ExLlamaV2 (checked; on 8 GB VRAM a
+  35B MoE needs expert offload, which is llama.cpp/strata territory).
+
+## Hermes configuration (512k API / 50% compaction)
+
+- `model_overrides.custom:local-qwen4.qwen4-35b-a3b.context_window = 524288` (set, verified).
+- `compression.threshold = 0.5`, `threshold_tokens = null` → compaction point = 0.5 × 524288 =
+  **262,144 tokens (256k)**.
+- Personal API plan: `llama-server -m M1 -ngl 99 -ncmoe 40 -c 524288 -ctk q4_0 -ctv q4_0 -fa on
+  -nkvo 1 --cache-reuse 256 --host 127.0.0.1 --port 8080 -t 20 --alias qwen4-35b-a3b` as
+  custom provider `local-qwen4`.
+
+## Open / next
+
+- llama.cpp 512k numbers (in flight).
+- Cache refire test: same ~128k prefix twice against llama-server `--cache-reuse` (expect TTFT
+  collapse on second call); strata has no serve mode here so it cannot be tested for refire.
+- Optionally rebuild `build-vk` at fdbe493 for Vulkan comparison.
