@@ -3,7 +3,7 @@
 Reads /home/wubu/opt/engines/MANIFEST.tsv (repo, commit, MB, path) and prints
 a pretty table by default; --json prints a single-line JSON array.
 Stdlib only, no network.
-Usage: python3 tools/engines_list.py [--json]
+Usage: python3 tools/engines_list.py [--json] [--version]
 """
 import argparse
 import json
@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 MANIFEST = Path("/home/wubu/opt/engines/MANIFEST.tsv")
+VERSION = "1.0"
 
 def load_manifest(path):
     rows = []
@@ -45,11 +46,16 @@ def pretty(rows):
 def main():
     ap = argparse.ArgumentParser(description="Print the engine build manifest as a table.")
     ap.add_argument("--json", action="store_true", help="print a single-line JSON array")
+    ap.add_argument("--version", action="store_true",
+                    help="print tool name, version and manifest entry count")
     args = ap.parse_args()
     if not MANIFEST.exists():
         print(f"error: manifest not found: {MANIFEST}", file=sys.stderr)
         sys.exit(1)
     rows = load_manifest(MANIFEST)
+    if args.version:
+        print(f"engines_list {VERSION} ({len(rows)} manifest entries)")
+        return
     if args.json:
         print(json.dumps(rows, separators=(",", ":")))
     else:
