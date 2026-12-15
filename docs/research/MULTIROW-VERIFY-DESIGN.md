@@ -285,3 +285,7 @@ Design for the share (next session):
 ## leg259: CPU Q4_K decode matches the GPU kernel
 
 tests/q4k_cpu_parity.cpp decodes Q4_K blocks on the host (d/dmin fp16, 6-bit scale_min unpack, 32-element sub-blocks from qs[g*32+r] low/high nibbles) and compares against q4k_mv_ilp on the same random blocks: MATCH, max rel 4.7e-6, 0/64 rows over 1e-4. The CPU-side block format is now verified independently of the shader, which is the prerequisite for the host expert share.
+
+## leg260: real-layout CPU Q4_K at 53-56 GB/s (AVX2), parity 3.3e-7
+
+tools/bench_real_cpu.c uses the REAL block layout (qs[g*32+r] low/high nibble = sub-blocks 2g/2g+1, 6-bit scale_min, fp16 d/dmin) and vectorizes: AVX2 53-56 GB/s vs scalar 12-13 GB/s, avx2-vs-scalar max rel 3.3e-7. So the CPU expert share can run at ~70% of the 75 GB/s host bandwidth ceiling on real Q4_K blocks - the arithmetic side is done, only routing/plumbing remains.
