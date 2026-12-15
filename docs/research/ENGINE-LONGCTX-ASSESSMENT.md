@@ -352,10 +352,11 @@ cached while a shared prefix with a new tail does not.
 same cap; 262144 reports 257,583), so the 261,620-token prompt + generation is rejected:
 "request exceeds the context window ... elastic KV: 261708 cells". Per-model `kv-pool` accepts
 only true/false; `--kv-pool 300000` / `300k` are rejected by the CLI ("unexpected '300000'").
-Boundary probe: a 257,000 target produced a 256,472-token prompt, rejected against a
-256,560-cell pool — the pool at max-context 262,144 is 256,560 cells, so the usable
-ceiling is ≈256.4k prompt tokens, ~5.2k short of the 262,144 compaction point. 256k is
-Atomic-only here.
+Boundary probes: at max-context 262,144 the pool is 256,560 cells (a 256,472-token prompt
+is rejected); at 300,000 with kv-pool true the pool caps at 261,708 cells, and the
+261,620-token compaction prompt is rejected even with max_tokens 1 (fixed ~90-token
+overhead: 261,620+1+90 > 261,708). Usable ceiling ≈261.5k prompt tokens, ~0.6k short of
+the compaction point. 256k is Atomic-only here.
 
 Matrix (Qwen4, same harness):
 - 128k cold: Basalt 3198.2 tok/s (40.9 s) vs Atomic 1199.7 (109.0 s) → Basalt 2.7×
