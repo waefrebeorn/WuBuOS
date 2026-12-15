@@ -149,3 +149,29 @@ GPU-side expert routing so a layer does not need a host readback); if it is 10-2
 the 17 ms lives somewhere else.
 
 Do that BEFORE building anything else. It decides between two completely different architectures.
+
+## MEASURED: dispatch overhead is 1.84 us, so the 17 ms is per-dispatch memory-latency exposure
+
+`tests/launch_floor_test` (run from the shader root, shaders are resolved relative to cwd):
+
+```
+tape 2000 dispatches: 3.684 ms -> 1.84 us/dispatch (exec+gap)
+```
+
+So the launch path is CHEAP: 1,608 dispatches/token cost ~3 ms of gap+launch, not 17 ms. That kills the
+"submit+fence is 13.5 ms" hypothesis I wrote one note earlier - and it also kills the plain dispatch-count story.
+
+The number that actually explains it is already in this ledger: the same 4.46 MB `q8_0_mv` dispatch costs
+**50 us alone (89 GB/s) but 20.8 us each when eight back up in one tape (214 GB/s)**. A single dispatch pays the
+full memory-latency ramp - the SMs go idle waiting for the first lines while nothing else is in flight. With
+1,608 small dispatches in a chain, that ramp is paid 1,608 times: ~10-25 us of exposed latency each, which is the
+~17 ms.
+
+Which means the only cure that fits the measurements is **fewer, larger dispatches**, i.e. fusion - not barrier
+elision (measured +2.9%), not launch reduction (1.84 us), not wide loads (neutral). Fusion gives each dispatch
+enough work to keep the memory system saturated across its own ramp.
+
+Fusion order, by measured time and COUNT:
+1. dense GEMV groups that share an input (q/k/v at 110-272 dispatches/token across q4k/q8_0/q6k/iq2*),
+2. the expert FFN RAW chain silu -> gemv -> wacc (a single fused kernel also removes 2 of its 3 dispatches),
+3. GDN prep chain (prep_conv + prep_shift + prep_l2 -> one kernel, 30 layers x 2 dispatches saved).
