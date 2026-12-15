@@ -80,6 +80,36 @@ Operational notes:
   an empty patch has not done the work and must not be counted as verified;
   the runner records it as `verify_exit 1 EMPTY_PATCH` (wave 11: Inkling rows
   had empty patches because the tasks were already satisfied on main).
+
+## Swarm dev workflow
+- Task queue: a JSON array file (e.g. `tools/swarm-tasks-impl.json`); each entry is
+  `{"name": "...", "prompt": "...", "owned": ["path/glob"], "verify": "cmd"}`.
+  `owned` restricts the agent to those paths (the runner appends the restriction to the
+  prompt); `verify` is the deterministic gate command run inside the worktree. Read-only
+  audit/design tasks omit both.
+- Runner invocation: `python3 tools/swarm_worktrees.py <tasks.json> [concurrency]
+  [base_url] [agent_cmd]`. Each task gets a worktree at `../wubuos-wt/<name>` on branch
+  `swarm/<name>` cut from main; the agent runs with cwd in the worktree; the patch is
+  saved to `~/swarm-out/<name>.patch` and the row appended to
+  `docs/bench-results/swarm-worktrees.jsonl`. Concurrency defaults to 2; use 4 (the
+  measured plateau). `agent_cmd` defaults to
+  `hermes2 chat -q <prompt> --oneshot --base-url <base> --format text`.
+- pre-flight guard: before the agent runs, the runner executes the task's `verify`
+  command on the pristine worktree; if it passes, the task is already satisfied on main
+  and is skipped (logged as `verify_exit 1`, no agent run, no patch). An empty patch
+  after the agent is likewise not a success (`EMPTY_PATCH`).
+- Coordinator loop (verify-then-apply/commit): `python3 tools/swarm_coordinate.py
+  --names a,b` or `--since <ISO ts>` reads the ledger and applies only rows with
+  `verify_exit 0` and a non-empty patch: `git apply --check`, then `git apply`, then
+  syntax-checks the touched files (`python3 -m py_compile` for .py, `bash -n` for .sh,
+  reverting the patch on failure), then commits as `swarm coordinate: <name>`.
+  Void/failed rows are skipped with reasons and never counted as done; `--dry-run`
+  reports what would be applied. The runner never auto-merges — merges are left to the
+  coordinator.
+- Engine choice: Inkling Mini (8085 unit) is the default for concrete, scoped tasks;
+  Qwen4-35B-A3B (Atomic, 512k, 8084) for wide/ambiguous tasks where the larger context
+  is needed (see Swarm operations above for the measured per-task numbers).
+
 ## Reproduction
 
 Swarm wave (one wave = one tasks file, one runner invocation):
