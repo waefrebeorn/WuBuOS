@@ -109,3 +109,27 @@ serves OpenAI `/v1/chat/completions` + Anthropic `/v1/messages` for model `qwen4
 - Hermes2 (local-only, `model.provider: custom`, `base_url http://127.0.0.1:8080/v1`,
   `default qwen4-35b-a3b`) completed `hermes2 chat -q "Reply with exactly: HERMES2 LOCAL OK"`
   through this server (23 s) — the local token-maxing loop is live.
+
+## Standardized harness (engine_harness.py) — first engine: Atomic Engine strata-poly HTTP (2026-12-15)
+
+`~/wubuos/tools/engine_harness.py --base-url http://127.0.0.1:8080/v1 --model qwen4-35b-a3b --tag <engine>`
+covers: 5 greedy accuracy prompts, short 512-tok prompt, long ~21k prompt, same-prompt refire,
+shared-prefix branch, 4-way concurrent swarm with shared prefix. Results append to
+`docs/bench-results/harness.jsonl`.
+
+Atomic Engine (strata-poly HTTP, ctx 33792), tag `atomic-engine-strata-poly`:
+- accuracy 5/5 exact (`HARNESS OK`, `42`, `Paris`, `warts`, `5`) — note "Warts" capitalised on reverse test;
+  comparison is case-insensitive.
+- short (491 pt): 2.03 s, 13 ct → 241.8 prefill tok/s (includes cold graph).
+- long (21,314 pt): **17.65 s** → **1207.6 prefill tok/s**, 13 ct.
+- refire: **0.46 s**, cached_tokens 21,313 → ~46,578 total tok/s effective.
+- branch (21,316 pt, 16,384 cached): 6.47 s → 761.8 prefill tok/s on the new tail.
+- swarm (4 concurrent 6,629-pt prompts, shared prefix): wall **5.28 s**; first request 4,096 cached,
+  three followers 6,628 cached (0.2 tok/s new prefill), ~1,258–1,502 total tok/s each.
+
+Research leads for the agentic serving design (to test next against the harness):
+- prefix-cache eviction beyond LRU for agents — RR-Evict (arXiv 2609.32278v1)
+- conversation-level disaggregated scheduling for agentic serving (arXiv 2606.01839v1)
+- PrefillShare shared prefill module for KV reuse in multi-LLM disaggregated serving (arXiv 2602.12029)
+- AgentSpec speculative decoding for batch inference of LLM agents (arXiv 2608.24004)
+- When Does Disaggregation Pay? simulation study (arXiv 2608.03741)
