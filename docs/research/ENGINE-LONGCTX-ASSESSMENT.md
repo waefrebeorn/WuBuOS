@@ -213,3 +213,12 @@ batching is (vLLM/SGLang), which this disk-constrained box can't host (FP8 check
 
 Inkling 2 Small (Thinking Machines, 594B total / 17B active, 1M ctx): GGUF IQ1_S 129.7 GB, Q4_K_M
 369 GB — infeasible here (83 GB free); the local sibling **Inkling 2 Mini** is the test bed.
+
+## Basalt batching + DSpark draft on Inkling 2 Mini — 2026-12-15
+
+- `--max-running 4` and `8` give `slots 4/8 × up to 32768 ctx` but the harness swarm wall gets
+  **worse** (25.3 s / 25.4 s vs 7.35 s single slot) and branch stays 0 cached; the batch path
+  adds formation cost with no prefill gain here. Keep **1 slot** for this box.
+- DSpark drafter (pack ships `dspark.gguf`): 512-token generation with default spec 8 = 8.2 s
+  vs `--spec 1` = 9.1 s → **~10 % decode win** (62 vs 56 tok/s). Docs also note copy-prompt
+  drafting (2,405-token copy prompt) is 13 % faster. So the "draft idea" is real on Inkling Mini.
