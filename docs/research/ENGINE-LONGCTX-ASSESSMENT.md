@@ -340,7 +340,10 @@ Configs `basalt_qwen4_128k.json` / `basalt_qwen4_256k.json` (NVFP4 pack, kv int8
 8084 was stopped first — it holds 7.48 GiB VRAM and Basalt needs the card.
 
 128k (130,808 tok): fresh 40.9 s → **3198.2 tok/s**; refire 0.14 s (130,804 cached);
-branch 31.56 s, **0 cached**, 4144.9 tok/s on the full re-prefill.
+branch 31.56 s, **0 cached**, 4144.9 tok/s on the full re-prefill. With kv-pool true
+the same pack: fresh 40.93 s → 3195.9 tok/s, refire 0.14 s/130,804, branch still
+31.65 s/**0** — kv-pool does not enable prefix reuse for this pack (reuse is
+pack-specific; the Inkling pack reuses, this one does not).
 
 Research (Basalt changelog, read online 2026-12-15): 0.7.0 (2026-12-05) states
 "vLLM-style prefix caching by block hash is not in yet"; 0.7.3 (2026-12-10) adds the
@@ -353,11 +356,13 @@ same cap; 262144 reports 257,583), so the 261,620-token prompt + generation is r
 "request exceeds the context window ... elastic KV: 261708 cells". Every pool-size path is rejected as non-boolean: per-model `kv-pool`, `engine.kv-pool`, and
 `--kv-pool 300000`/`300k`/`full` on the CLI ("unexpected '300000'"). The 262,144-context
 class therefore ships with a 261,708-cell pool.
-Boundary probes: at max-context 262,144 the pool is 256,560 cells (a 256,472-token prompt
-is rejected); at 300,000 with kv-pool true the pool caps at 261,708 cells, and the
-261,620-token compaction prompt is rejected even with max_tokens 1 (fixed ~90-token
-overhead: 261,620+1+90 > 261,708). Usable ceiling ≈261.5k prompt tokens, ~0.6k short of
-the compaction point. 256k is Atomic-only here.
+Boundary probes (re-measured 2026-12-15 across max-context 258k–300k): the pool scales
+with max-context but caps at 261,708 cells — 262,144 → 257,583 (a 257,495-token prompt
+is rejected), 270,000/300,000 → 261,708 — and every kv-pool size path is rejected as
+non-boolean. The 261,620-token compaction prompt is rejected even with max_tokens 1 at
+300,000/kv-pool true (fixed ~90-token overhead: 261,620+1+90 > 261,708; 88 cells spare).
+Usable ceiling ≈261.5k prompt tokens, ~0.6k short of the compaction point. 256k is
+Atomic-only here.
 
 Matrix (Qwen4, same harness):
 - 128k cold: Basalt 3198.2 tok/s (40.9 s) vs Atomic 1199.7 (109.0 s) → Basalt 2.7×
@@ -365,3 +370,19 @@ Matrix (Qwen4, same harness):
 - 256k cold: Atomic 952.7 (274.6 s); Basalt blocked by the pool ceiling above
 Read: Basalt wins cold prefill ~2.7× at 128k; Atomic wins branch wall time via the prefix tree.
 For agentic multi-turn/compacted contexts, Atomic; for single long prompts, Basalt.
+
+## Basalt Inkling Mini: 128k blocked, 96k measured — 8081 — 2026-12-15
+
+Config `basalt_inkling_96k.json` (NVFP4-MX8, max-context 98,304). 128k (131,072) refuses to
+load: "inkling2: spill plan: even with every expert in RAM the card is 631 MiB short
+(--max-context 131072); --max-context 98304 fits".
+
+96k measured with a 97,704-token prompt (target 95,000 → 97,704 tokens; the ctx test's
+98,304 target becomes 101,104 and is rejected by the 98,304 cap):
+
+- fresh 82.44 s → **1185.2 tok/s**; refire 0.25 s/97,703 cached; branch 0.37 s/97,703
+  cached (prefix reuse measured for this pack — the Qwen4 128k pack stays 0 even with
+  kv-pool true: 3195.9 tok/s, branch 31.65 s/0).
+
+Read: Inkling Mini on Basalt is the fastest cold prefill of the small model at 96k, but
+reuse is pack-specific and 128k is out of VRAM; Atomic stays the multi-turn engine.
