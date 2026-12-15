@@ -1160,3 +1160,30 @@ q5k unroll -2%) against one positive (q4k_mv_ilp +4.6%). The pattern is consiste
 **these kernels are already at the efficiency this access pattern allows.** The remaining 2.9x is not reachable by
 tuning the existing dispatch structure - it needs fewer, larger dispatches (fusion) or a persistent-kernel
 execution model, which is a different class of work than everything measured today.
+
+## REFERENCE ENGINE MEASURED: llama.cpp Vulkan on this box, same model, same GPU
+
+Built llama.cpp HEAD (ba16f3f, 2026-12-01) with `-DGGML_VULKAN=ON` and ran `llama-bench` on the same GGUF. Two
+blockers, both informative:
+
+1. **It cannot load our file as shipped**: `unknown pre-tokenizer type: 'qwen4'`. The arch `qwen4exp` IS known at
+   this commit; the pre-tokenizer string is not. Patching the GGUF's `tokenizer.ggml.pre` value (8-byte length
+   prefix + `qwen4` -> `qwen2`, a 5-byte in-place edit) makes it load.
+2. **Full GPU offload is impossible**: `-ngl 99` dies with `vk::Device::allocateMemory: ErrorOutOfDeviceMemory`
+   at 7.7 GB VRAM.
+
+The loaded model is **21.78 GiB, 56.38 B params, 2.0625 bpw** - i.e. this file is far larger than the "35B-A3B"
+name suggests (MTP/nextn heads included). Our engine fits it only because it streams experts from the mmap with a
+3.5 GiB resident pool.
+
+    llama-bench, Vulkan, -ngl 22, -p 0 -n 32:   tg32 = 20.22 tok/s
+
+**Our engine does ~36 tok/s on the same card, i.e. ~1.8x llama.cpp's Vulkan backend at this offload level.**
+
+Two consequences:
+- The engine is not the problem; the target is reachable in principle only with everything the active set needs
+  resident and the memory pipe saturated - which is exactly the streaming design we already have.
+- `ggml-vulkan`'s IQ2_XXS / IQ2_S / Q4_K GEMV shaders are the mature reference for our iq2*_mv and q4k_mv
+  kernels. That is where to look for the structural difference (workgroup geometry and how many ROWS one
+  workgroup owns), not at more micro-tuning of our own bodies - today's three negative micro-optimisations say the
+  same thing.
