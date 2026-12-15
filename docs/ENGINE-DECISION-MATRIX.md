@@ -137,3 +137,10 @@ Concurrency-3 wall: q15 ~5.3 min, i15 ~4.3 min (Inkling ~1.23× faster).
 
 Read: Inkling ~1.25× on these; cross-task tests need their sibling applied before
 the verify passes, and test/tool flag mismatches are caught by re-verifying on main.
+## Paired-wave discipline (lesson, 2026-12-15)
+
+For a q/i pair, run both engines BEFORE merging either. Merging q16 (9c5faf60)
+before launching i16 made the Inkling task already satisfied on main, so i16
+returned EMPTY_PATCH (guard correctly rejected it, verify_exit 1). The q16 result
+(98.7 s, ALL CHECKS PASSED, +94) stands; its i16 twin is not recoverable without
+reverting main. Rule: q-wave -> i-wave -> compare -> merge winners.
