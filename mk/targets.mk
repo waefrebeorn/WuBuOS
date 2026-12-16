@@ -185,6 +185,7 @@ build/primary-selection-private.o: $(HOSTED)/primary-selection-private.code
 # Small glue sources the hosted shell reaches that the shared object lists omit.
 HOSTED_GLUE = src/kernel/vbe.c src/kernel/vbe_font.c $(KERNEL)/wubu_kvfs.c $(KERNEL)/wubu_thermal_read.c \
               $(GUI)/wubu_runline.c $(KERNEL)/wubu_world.c $(KERNEL)/input.c \
+              $(HOSTED)/hosted_world.c \
               $(HOSTED)/wubu_hosted_hw.c $(RT)/wubu_ct_isolate_cgroup.c \
               $(BRIDGE)/bridge.c $(RT)/wubu_ns_kv.c $(RT)/wubu_onboarding.c \
               $(HOSTED)/hosted_agent_channel.c

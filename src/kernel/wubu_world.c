@@ -41,6 +41,10 @@ static wubu_world_t g_world;
 /* The display a session published (0 = none). Survives re-sampling, see wubu_world_set_display(). */
 static uint16_t g_published_w, g_published_h;
 static int      g_published_conn;
+/* A session has PUBLISHED its display (wubu_world_set_display ran). Once it has,
+ * the publication is the truth for what the session presents and re-sampling must
+ * not clobber it with a hardware probe -- see wubu_world_sample(). */
+static int      g_display_published;
 static int g_initialized;
 
 /* W1: init. */
@@ -76,16 +80,22 @@ void wubu_world_sample(void)
      * and the PCI probe fills in from real hardware. On WSL2, it
      * primes the GPU state from /dev/dxg and returns nonzero. */
     g_world.has_gpu = wubu_gpu_present_wsl() || wubu_gpu_present();
-    g_world.gpu_connector = wubu_gpu_connector();
-    /* A session that PUBLISHED its display (wubu_world_set_display) outranks a probe that reports nothing:
-     * re-sampling used to zero the hosted surface back to 0x0 and the Display page then read "not reported"
-     * on a machine whose compositor was presenting 1400x880. The probe only wins when it has an answer. */
-    uint16_t pw = (uint16_t)wubu_gpu_width(), ph = (uint16_t)wubu_gpu_height();
-    if (pw && ph) { g_published_w = pw; g_published_h = ph; g_published_conn = g_world.gpu_connector; }
+    /* A session that PUBLISHED its display (wubu_world_set_display) is the truth
+     * for what the session presents. Re-sampling must NOT clobber it with a
+     * hardware probe that reports the PANEL's mode and the host's VRAM -- not the
+     * session's surface. The old rule ("the probe only wins when it has an answer")
+     * let the DRM panel mode overwrite a hosted session's surface on every AGI
+     * re-sample, so a 1400x880 window read back as the panel's mode. The probe now
+     * fills the display only when NO session has published one (bare metal). */
+    if (!g_display_published) {
+        g_world.gpu_connector = wubu_gpu_connector();
+        uint16_t pw = (uint16_t)wubu_gpu_width(), ph = (uint16_t)wubu_gpu_height();
+        if (pw && ph) { g_published_w = pw; g_published_h = ph; g_published_conn = g_world.gpu_connector; }
+        g_world.vram_mb = (uint32_t)wubu_gpu_vram_mb();
+    }
     g_world.screen_w = g_published_w;
     g_world.screen_h = g_published_h;
     if (g_published_conn) g_world.gpu_connector = g_published_conn;
-    g_world.vram_mb = (uint32_t)wubu_gpu_vram_mb();
 
     /* the power */
     g_world.has_battery = wubu_battery_present();
@@ -108,6 +118,9 @@ const wubu_world_t *wubu_world_snapshot(void)
 /* W3b: the display this session presents (see the header). */
 void wubu_world_set_display(uint16_t w, uint16_t h, int connector, uint32_t vram_mb)
 {
+    /* The session has now spoken for its own display: re-sampling must keep this
+     * publication instead of letting a hardware probe overwrite it. */
+    g_display_published = 1;
     if (w) g_published_w = g_world.screen_w = w;
     if (h) g_published_h = g_world.screen_h = h;
     g_published_conn = g_world.gpu_connector = connector;

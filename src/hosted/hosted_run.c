@@ -11,6 +11,7 @@
  */
 
 #include "hosted_internal.h"
+#include "hosted_world.h"   /* the hosted world provider: re-publish the surface after a resize */
 #include "hosted_buddy_layer.h"
 #include "hosted_fs_persist.h"
 #include "hosted_probe.h"    /* WUBU_MOVE_PROBE / WUBU_DUMP_RECTS: debug probes, inert unless asked */
@@ -512,7 +513,9 @@ struct timespec last_input;
                 state->height = nh;
                 state->fb_pitch = nw * 4;
                 vbe_init(nw, nh);
-                wubu_world_set_display((uint16_t)nw, (uint16_t)nh, 0, 0);
+                /* Re-publish through the provider: it re-reads the surface the session now draws into
+                 * (vbe_draw_surface), so the snapshot follows the real geometry instead of a stale size. */
+                hosted_world_refresh();
                 if (hosted_x11_resize_surface(nw, nh) != 0)
                     fprintf(stderr, "[hosted] could not resize the surface to %dx%d\n", nw, nh);
                 else
