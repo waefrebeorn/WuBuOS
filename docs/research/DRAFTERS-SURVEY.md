@@ -76,3 +76,15 @@ tool call. So Basalt + DFlash2 is the fast drafting path for the main model at
 128k/256k/512k; a fair same-quant/context A/B vs Strata AR is the remaining
 check before switching the personal-API/swarm endpoint (8084 stays the 512k AR
 fallback / Strata path).
+
+### Fair 128k A/B (same prompt, 256 max tokens, temp 0)
+
+Strata 128k IQ4_XS AR (8087): 191 tok/3 s = 69.6 t/s and 167 tok/3 s = 65.0 t/s
+(two runs, expert cache ~78%).
+Basalt 128k NVFP4 + RadixArk DFlash2 (8086): 200 tok/~2.3 s = ~87 t/s, acc 63%,
+dl 1.9, hit 87.1% (earlier 192 tok/2.12 s = ~98 t/s).
+So Basalt + DFlash2 is ~1.3-1.5x Strata AR at 128k with drafting, despite the
+NVFP4-vs-IQ4_XS quant difference and single slot. Recommendation: use Basalt
+Qwen4 + DFlash2 as the fast endpoint (128k ~87-98, 256k ~91-108, 512k ~88-105
+t/s; 61-67% acc) and keep 8084 Strata 512k AR as the fallback; a same-quant
+A/B would isolate quant from engine+drafter but the practical win is clear.
