@@ -136,7 +136,10 @@ Verdict: a real engine feature (LoRA + new drafter mode), not a 210 s task.
 Inkling already drafts with DFlash 2, so a SoloSpec 171M LoRA would replace/augment
 that drafter; confirmed, 8084's Qwen4-35B-A3B config has no draft keys and there
 are no Qwen4 MTP/DFlash2 sidecar weights (only TensorFold harness code), so 8084
-runs pure AR. The
+runs pure AR. TensorFold does ship a Qwen3.6-35B-A3B MLX 4-bit MTP sidecar
+(`TensorFold/Qwen3.6-35B-A3B-MLX-4bit-MTP`, 0.5 GB, HF) but that is a different
+checkpoint, and the Qwen4 DFlash2 harness expects a draft head that is not
+present — so no Qwen4 drafting weights to export from what is here. The
 adapters for our exact models are coming soon (Inkling-2-Mini 171M,
 Qwen3.6-35B-A3B 260M); Qwen4-35B-A3B itself is not listed. Track the adapters;
 port only if we want self-draft on 8084/8085 as a dedicated engine project.
