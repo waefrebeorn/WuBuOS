@@ -8,6 +8,8 @@ runs the agent with cwd in the worktree, runs verify, saves the patch to ~/swarm
 and logs to docs/bench-results/swarm-worktrees.jsonl. Merges are left to the coordinator.
 """
 import concurrent.futures as cf, json, os, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from swarm_prompt import model_usage_note
 
 repo = os.path.expanduser("/home/wubu/wubuos")
 wt_root = os.path.expanduser("/home/wubu/wubuos-wt")
@@ -50,6 +52,7 @@ def run(t):
             + "Do not edit /home/wubu/wubuos directly; your changes live in this worktree.\n\n" + t["prompt"])
     if t.get("owned"):
         prompt += f"\n\nYou may only edit these paths: {', '.join(t['owned'])}. Do not touch anything else."
+    prompt = model_usage_note(agent_cmd) + "\n\n" + prompt
     if agent_cmd:
         cmd = agent_cmd.format(prompt=json.dumps(prompt), base=base)
     else:

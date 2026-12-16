@@ -1,0 +1,83 @@
+# Model usage — Qwen4-35B-A3B and Inkling-2-Mini (2026-12-16)
+
+Research-backed "how to use them" for the two models in the swarm/serving loop,
+the chat templates, and the Strata serve parameters. Sources: the Hugging Face
+cards/discussions for `Qwen/Qwen4-35B-A3B` and `thinkingmachines/Inkling-2-Mini`,
+the Qwen4/SGLang·vLLM recipes, the Inkling chat template and NVIDIA NIM page, and
+this box's local tokenizer/config and the Strata serve server/config.
+
+## Qwen4-35B-A3B (the workhorse)
+
+- **What:** 35B total / 3B active MoE, image-text-to-text, Apache-2.0, served as
+  `qwen4-35b-a3b` with official built-in tools. Local config:
+  `Qwen4MoeForCausalLM`, `model_type qwen4_moe_text`,
+  `max_position_embeddings 1,048,576`. This box's paths:
+  - `models/qwen4-35b-iq4xs/UD-IQ4_XS/…-0000{1,2}-of-00002.gguf` (~30 G) —
+    Atomic 512k default (`opt/engines/atomic-engine/strata-iq4xs-512k.json`,
+    `strata-poly`, cuda, 17 threads, `--max-context 524288`).
+  - `models/qwen4-basalt` (NVFP4 `.basalt`, ~33 G) — Basalt cold prefill / long
+    prompts (Basalt 256k impossible, closed; use ≤ ~257k).
+  - `models/qwen4-35b/…-UD-IQ2_XXS.colibri` (~23 G) — context/session tests only
+    (the weakest quant; long thinking/loops and CJK bleed are worse here).
+- **Thinking:** ON by default. For tool-only / low-latency requests, disable with
+  `chat_template_kwargs: {enable_thinking: false}`. Keep it on for defect analysis
+  and multi-step coding; cap it with the server's thinking budget/effort when a
+  run loops (a known failure mode: "for long thinking or loops, try better quality
+  quants").
+- **Sampling (Qwen3.5 recipe; same family):** deterministic tool work
+  `temperature 0.7, top_p 0.8`; creative `1.0, top_p 0.95`; `presence_penalty 1.5`,
+  `top_k 20`; `max_tokens` 32768 (normal) / 81920 (long). The Strata server maps
+  these (temperature/top_p/top_k/min_p/penalties/seed; greedy default; `0` = greedy
+  and is not forwarded).
+- **Tool calling:** built-in tools; the server picks the parser for the template
+  (`parser_for_template`) and has tool-call recovery/undeclared-tool settings.
+  vLLM/SGLang recipes use `--tool-call-parser qwen3_coder` + `--enable-auto-tool-choice`
+  (our Strata server handles this in-process).
+- **Caveats:** CJK bleed (English/Chinese words mixed into Japanese/Chinese answers)
+  — reproduced across GPUs/engines/quants; the community `kataguru/
+  Qwen4-35B-A3B-No-CJK-Bleed` variant (Apache-2.0) is the fix for BF16/GGUF/FP8/
+  AWQ; better quants also reduce it. Long thinking/loops — better quants (IQ4_XS/
+  NVFP4) or effort caps. 1M context needs KV q4_0 (~44.5 GiB on a 48 GB card) or
+  q8_0 with spill; our 512k uses q4_0 KV in RAM (the prior 512k runs).
+- **Template:** the local `tokenizer_config.json` carries a Qwen4 Jinja template
+  (compatibility renderer; for exact token ids use the tokenizer's
+  `apply_chat_template(tokenize=True)`). It supports the thinking/tool conventions
+  above.
+
+## Inkling-2-Mini (the worker)
+
+- **What:** 26B total / 5B active VLM, 1M context, Apache-2.0 (Thinking Machines
+  Lab). Local packs: `models/basalt/Inkling-2-Mini-NVFP4-MX8.basalt`,
+  `models/strata/Inkling-2-Mini-SQ-15.strata`, `models/inkling-2-mini` (~8.8 G,
+  the 8085 worker/quant).
+- **Reasoning:** set by `reasoning_effort` (`low`/`high`) in
+  `chat_template_kwargs`. **`enable_thinking` has no effect on this model** (NIM
+  docs) — don't rely on it. Use `low` for scoped edits/speed, `high` for defect
+  analysis. The template emits a "Thinking effort level" token and tool calls in
+  `invoke_tool_json` format.
+- **Template:** `chat_template.jinja` (role tokens `<|message_user|>` etc.,
+  thinking-effort macro, tool invokes). Serve via SGLang/NIM; the Strata server
+  exposes reasoning effort/effort position and the template parser.
+- **Use:** worker/scoped edits (low effort) and defect analysis (high effort); not
+  the default serving model (Atomic IQ4_XS is).
+
+## Engine usage (Strata serve on 8084/8085)
+
+- 8084: Atomic IQ4_XS 512k (`strata-iq4xs-512k.json`) — default for the personal
+  API and swarm workers (long context, agentic). 8085: Inkling (start on demand).
+- OpenAI-compatible chat completions; per-request sampling (temperature/top_p/
+  top_k/min_p/penalties/seed), thinking budget/effort (`effort_position end`
+  needs engine ≥ 0.1.39), tool-call recovery, `chat_template_kwargs`
+  (`enable_thinking`/`reasoning_effort` depending on the model), and
+  `cache_prompt`/prompt reuse (the pinned-prefix question remains open for
+  Strata; the known-good config has no `--prompt-cache`).
+- Concurrency 2–3 (one slot; prefill serializes). Never default to llama.cpp.
+  Basalt NVFP4 for cold-prefill/long-prompt throughput; seppia last.
+
+## Swarm template
+
+`tools/swarm_worktrees.py` now prepends a **MODEL USAGE** block per model from
+`tools/swarm_prompt.py` (Qwen4: thinking on/off, sampling, caveats; Inkling:
+reasoning_effort, no enable_thinking, tool format), gated by
+`tools/test_swarm_prompt.py` (`SWARM_PROMPT_OK`). Task prompts stay model-agnostic;
+the runner supplies the usage. See `docs/PERSONAL-API.md` → Swarm dev workflow.
