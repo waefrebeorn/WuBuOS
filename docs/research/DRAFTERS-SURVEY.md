@@ -57,3 +57,22 @@ Inkling DFlash2 path is verified but needs the GPU exclusive to 8084. 8084 was
 restarted and is back to 200. The transient unit name (not a unit file) is why
 `systemctl restart atomic-512k-restore51` initially said "not found" — it is
 recreated with `systemd-run --user --unit=...`.
+
+## Verified: Basalt Qwen4-35B-A3B NVFP4 + RadixArk DFlash2 (2026-12-16)
+
+Basalt 0.7.3 supports Qwen4-35B-A3B with the RadixArk DFlash 2 block drafter
+(`docs/models/qwen4-35b-a3b.md`; `convert.py --drafter Qwen4-35B-A3B-Dflash2`
+joins the 0.8 GB safetensors into a pack). Tight-window runs with 8084 stopped,
+8084 restored after each:
+- 128k (`basalt_qwen4_128k_8086.json`, `--drafter dflash2`): 192 tok in 2.12 s
+  (~98 t/s), acc 67%, dl 2.1, hit 86.1%, ttft 0.2 s.
+- 256k (`..._256k_8087`, ctx 262144, 1 slot): 192 tok in 2.27 s (~91 t/s; live
+  peak ~108 t/s), acc 67%, hit 85.5%.
+- 512k (`..._512k_8088`, ctx 524288, elastic KV, 1 slot): 198 tok in 2.40 s
+  (~88.5 t/s; live peak ~105 t/s), acc 61%, hit 86.5%.
+Weights 19.6 GiB (5.6 GiB VRAM / 14 GiB RAM) on the 5050; single slot, others queue.
+For reference, Strata 8084 (IQ4_XS, AR) ran ~60-64 t/s on a comparable long-prompt
+tool call. So Basalt + DFlash2 is the fast drafting path for the main model at
+128k/256k/512k; a fair same-quant/context A/B vs Strata AR is the remaining
+check before switching the personal-API/swarm endpoint (8084 stays the 512k AR
+fallback / Strata path).
