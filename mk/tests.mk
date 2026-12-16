@@ -3982,7 +3982,7 @@ test_proton2:
 		$(RT)/wubu_secmon.c $(KERNEL)/wubu_kvfs.c $(RT)/wubu_wine_env.c $(RT)/wubu_hw_fallback.c \
 		$(RT)/wubu_guest_root.c \
 		$(RT)/wubu_proton2_test.c \
-		-o $(RT)/wubu_proton2_test
+		src/kernel/wubu_drm_probe.c -o $(RT)/wubu_proton2_test
 
 test_pressure_vessel:
 	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -I$(RT) -include wubu_gnu_compat.h  -Iinclude  $(RT_ALWAYS) \
