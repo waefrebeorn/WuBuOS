@@ -100,3 +100,11 @@ per-request drafting makes the 4-way batch ~22% faster in aggregate and ~2.8 s
 shorter. Recommendation: Basalt Qwen4 + DFlash2 512k as the primary endpoint
 (per-request 88-108 t/s, 4-parallel aggregate ~72 t/s), 8084 Strata 512k AR as
 fallback — only one runs at a time on the 8 GB 5050 (co-residency OOMs the head).
+
+### 8-way concurrency A/B (8 parallel 256-token requests)
+
+Strata 8084 (512k AR): 24.87 s batch, 1525 tok, **61.3 t/s aggregate**.
+Basalt 8088 (512k + DFlash2): 20.03 s batch, 1511 tok, **75.4 t/s aggregate**.
+Same pattern as 4-way: both serialize (single slot), Basalt ~1.23x aggregate and
+~4.8 s shorter batch. So Basalt is the better endpoint even at 8-way concurrency;
+the switch recommendation holds (Basalt 512k primary, 8084 fallback, one at a time).
