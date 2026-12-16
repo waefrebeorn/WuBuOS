@@ -16,6 +16,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include "wubu_gui_metrics.h"
 #include "daemon_panel.h"
 #include "wm.h"
 #include "shell/shell_session.h"
@@ -282,9 +283,9 @@ int daemon_panel_init(void) {
     g_panel.holyd.fd = -1;
 
     /* Add system tray icons */
-    g_panel.archd_tray_id = systray_add("archd", 0x00AA00,
+    g_panel.archd_tray_id = systray_add("archd", WUBU_COLOR_TRAY_ARCHD,
                                                  archd_tray_click, NULL);
-    g_panel.holyd_tray_id = systray_add("holyd", 0x0000AA,
+    g_panel.holyd_tray_id = systray_add("holyd", WUBU_COLOR_TRAY_HOLYD,
                                                  holyd_tray_click, NULL);
 
     /* Try to connect to daemons (non-blocking) */

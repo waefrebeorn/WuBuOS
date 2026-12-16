@@ -6,6 +6,7 @@
  * Minimal includes.
  */
 
+#include "wubu_gui_metrics.h"
 #include "explorer.h"
 #include <stdio.h>
 #include <string.h>
@@ -27,14 +28,14 @@ const char *explorer_view_mode_name(ExViewMode mode) {
 
 uint32_t explorer_type_color(ExEntryType type) {
     static const uint32_t colors[] = {
-        0x808080,  /* Unknown - gray */
-        0xFFFFFF,  /* File - white */
-        0xFFD700,  /* Folder - gold */
-        0x00FFFF,  /* Link - cyan */
-        0x00FF00,  /* Drive - green */
-        0xFF8000,  /* Zip - orange */
-        0x8000FF,  /* Mount - purple */
-        0xFF00FF   /* Special - magenta */
+        WUBU_COLOR_UNKNOWN_GRAY,    /* Unknown - gray */
+        WUBU_COLOR_FILE_WHITE,      /* File - white */
+        WUBU_COLOR_FOLDER_GOLD,     /* Folder - gold */
+        WUBU_COLOR_LINK_CYAN,       /* Link - cyan */
+        WUBU_COLOR_DRIVE_GREEN,     /* Drive - green */
+        WUBU_COLOR_ZIP_ORANGE,      /* Zip - orange */
+        WUBU_COLOR_MOUNT_PURPLE,    /* Mount - purple */
+        WUBU_COLOR_SPECIAL_MAGENTA  /* Special - magenta */
     };
     if (type >= 0 && type < 8) return colors[type];
     return 0x808080;

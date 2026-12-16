@@ -46,6 +46,22 @@
 
 #define WUBU_METRIC_CONTROL_H   32
 
+/* Surface / entry-type / tray palette (single owner; GUI call sites use these,
+ * not raw 0xRRGGBB literals — enforced by tools/gate_gui_fluent.py). */
+#define WUBU_COLOR_UNKNOWN_GRAY    0x808080
+#define WUBU_COLOR_FILE_WHITE      0xFFFFFF
+#define WUBU_COLOR_FOLDER_GOLD     0xFFD700
+#define WUBU_COLOR_LINK_CYAN       0x00FFFF
+#define WUBU_COLOR_DRIVE_GREEN     0x00FF00
+#define WUBU_COLOR_ZIP_ORANGE      0xFF8000
+#define WUBU_COLOR_MOUNT_PURPLE    0x8000FF
+#define WUBU_COLOR_SPECIAL_MAGENTA 0xFF00FF
+#define WUBU_COLOR_BONZI_EDGE      0xFF8A7B4D
+#define WUBU_COLOR_BONZI_TEXT      0xFF222222
+#define WUBU_COLOR_BONZI_SHADOW    0x000000
+#define WUBU_COLOR_TRAY_ARCHD      0x00AA00
+#define WUBU_COLOR_TRAY_HOLYD      0x0000AA
+
 /* Modal dialog: the Print dialog's size. Owned here like every other surface number, so the
  * dialog's layout and the WM's idea of it cannot disagree. */
 #define WUBU_METRIC_DIALOG_W    460

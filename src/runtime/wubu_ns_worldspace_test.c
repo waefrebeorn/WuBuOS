@@ -6,6 +6,7 @@
 #include "../egojar.h"
 #include "wubu_ns_bridge_internal.h"
 #include "../kernel/wubu_world.h"
+#include "wubu_ns_worldspace.h"
 
 #include <stdio.h>
 #include <string.h>

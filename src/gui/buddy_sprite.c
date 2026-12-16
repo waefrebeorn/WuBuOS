@@ -26,6 +26,7 @@
  * C11, opaque API (buddy_sprite.h), no god headers. Self-contained drawing.
  */
 
+#include "wubu_gui_metrics.h"
 #include "buddy_sprite.h"
 #include "wubu_tokens.h"      /* spacing comes from the one scale */
 #include "wubu_mascot.h"
@@ -61,9 +62,9 @@
 #define BONZI_BLUSH       0xFFE8A0B8  /* cute cheeks */
 #define BONZI_MOUTH       0xFF3B1E54
 #define BONZI_BUBBLE      0xFFFFFDE7  /* speech bubble cream */
-#define BONZI_BUBBLE_EDGE 0xFF8A7B4D
-#define BONZI_TEXT        0xFF222222
-#define BONZI_SHADOW      0x000000
+#define BONZI_BUBBLE_EDGE WUBU_COLOR_BONZI_EDGE
+#define BONZI_TEXT        WUBU_COLOR_BONZI_TEXT
+#define BONZI_SHADOW      WUBU_COLOR_BONZI_SHADOW
 
 /* -- Geometry --------------------------------------------------------- */
 #define BONZI_W     WUBU_BUDDY_SPRITE_SIZE
