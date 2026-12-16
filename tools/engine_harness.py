@@ -150,9 +150,33 @@ def main():
                     help="suppress progress output (the pretty-printed summary); --json still prints the single-line JSON")
     ap.add_argument("--terse", action="store_true",
                     help="alias for --quiet: suppress the pretty-printed summary; --json still prints the single-line JSON")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="print the checks/tests this harness would run against the engine and exit 0 without contacting the model")
     a = ap.parse_args()
     DEFAULT_TIMEOUT = a.timeout or DEFAULT_TIMEOUT
     base, model = a.base_url, a.model
+
+    if a.dry_run:
+        def est(n):  # estimated tokens for n UNIT repetitions (engine count supersedes)
+            return round(n * TOK_PER_UNIT_EST)
+        units_long = a.long_chars // len(UNIT)
+        print("engine_harness dry-run: no requests are made; the following checks would run")
+        print(f"  engine      : {model} @ {base}")
+        print(f"  tag         : {a.tag}")
+        print(f"  timeout     : {DEFAULT_TIMEOUT}s per request")
+        print(f"  session     : {a.session if a.session is not None else '(none)'}")
+        print(f"  summary out : {a.out} (not written during dry-run)")
+        print(f"  1. accuracy  : {len(ACC)} fixed greedy prompts, max_tokens={ACC_MAX_TOKENS}, exact-match check (reasoning tail accepted)")
+        for p, e in ACC:
+            print(f"       - prompt {p!r} -> expect {e!r}")
+        print(f"  2. short     : prompt ~{est(14)} tok (14 units) + one-word reply, decode 64 tok -> ttft, prefill/decode tok/s"
+              + ("; plus cold TTFT streaming probe on a distinct same-length prompt (--ttft)" if a.ttft else ""))
+        print(f"  3. long      : prompt ~{est(units_long)} tok ({a.long_chars} chars), decode 32 tok -> prefill tok/s")
+        print(f"  4. refire    : same long prompt sent a second time -> cached_tokens + repeat cost")
+        print(f"  5. branch    : shared ~{est(units_long)} tok prefix + new tail, decode 32 tok -> prefix reuse + tail cost")
+        print(f"  6. swarm     : 4 concurrent prompts ~{est(200)} tok sharing a prefix -> wall time, per-request ttft, tok/s")
+        sys.exit(0)
+
     out = {"ts": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
            "engine_tag": a.tag, "base_url": base, "model": model, "tests": {}}
     if a.session is not None:
