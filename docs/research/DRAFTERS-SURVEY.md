@@ -88,3 +88,15 @@ NVFP4-vs-IQ4_XS quant difference and single slot. Recommendation: use Basalt
 Qwen4 + DFlash2 as the fast endpoint (128k ~87-98, 256k ~91-108, 512k ~88-105
 t/s; 61-67% acc) and keep 8084 Strata 512k AR as the fallback; a same-quant
 A/B would isolate quant from engine+drafter but the practical win is clear.
+
+### Concurrency A/B (4 parallel 256-token requests)
+
+Strata 8084 (512k AR): wall 12.44 s, 752 tokens, **60.4 t/s aggregate**; slowest
+request ~= whole batch (serialized).
+Basalt 8088 (512k + DFlash2): wall 9.69 s, 695 tokens, **71.7 t/s aggregate**;
+slowest ~= whole batch (serialized, single slot).
+Both engines serialize this workload (single slot / queue), but Basalt's faster
+per-request drafting makes the 4-way batch ~22% faster in aggregate and ~2.8 s
+shorter. Recommendation: Basalt Qwen4 + DFlash2 512k as the primary endpoint
+(per-request 88-108 t/s, 4-parallel aggregate ~72 t/s), 8084 Strata 512k AR as
+fallback — only one runs at a time on the 8 GB 5050 (co-residency OOMs the head).
