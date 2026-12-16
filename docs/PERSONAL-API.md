@@ -136,13 +136,11 @@ Swarm wave (one wave = one tasks file, one runner invocation):
 Engine port swap (primary Basalt 512k on 8088, fallback Atomic 512k AR on 8084;
 optional Inkling 8085). Only one runs at a time on the 8 GB 5050.
 
-To the 8084 fallback (Atomic AR):
+To the 8084 fallback (Atomic AR), a persistent service `atomic-512k-strata`:
 
     systemctl --user stop basalt-qwen4-512k
     fuser -k 8088/tcp
-    systemd-run --user --unit=atomic-512k-restore51 --collect --working-dir=/home/wubu/opt/engines/atomic-engine \
-      /home/wubu/opt/engines/atomic-engine/terminal/.venv/bin/python terminal/serve/server.py \
-      --engine strata --config strata-iq4xs-512k.json --port 8084 --no-api-key
+    systemctl --user start atomic-512k-strata
     # point ~/.hermes2 base_url and the swarm base_url back to http://127.0.0.1:8084/v1
 
 Back to the 8088 primary (Basalt + DFlash2):
