@@ -94,6 +94,9 @@ Operational notes:
   `docs/bench-results/swarm-worktrees.jsonl`. Concurrency defaults to 2; use 4 (the
   measured plateau). `agent_cmd` defaults to
   `hermes2 chat -q <prompt> --oneshot --base-url <base> --format text`.
+- Per-model usage: the runner prepends a MODEL USAGE block to every worker prompt
+  (`tools/swarm_prompt.py`, gated by `tools/test_swarm_prompt.py`); see
+  `docs/MODEL-USAGE.md` for the cards, sampling/effort, caveats, and engine params.
 - pre-flight guard: before the agent runs, the runner executes the task's `verify`
   command on the pristine worktree; if it passes, the task is already satisfied on main
   and is skipped (logged as `verify_exit 1`, no agent run, no patch). An empty patch
