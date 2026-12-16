@@ -26,7 +26,11 @@ agent_cmd = sys.argv[4] if len(sys.argv) > 4 else None
 log = os.path.join(repo, "docs/bench-results/swarm-worktrees.jsonl")
 main = subprocess.run(["git", "-C", repo, "rev-parse", "main"], capture_output=True, text=True).stdout.strip()
 
-def sh(cmd, cwd=None, timeout=3600):
+AGENT_TIMEOUT = int(os.environ.get("SWARM_AGENT_TIMEOUT", "210"))      # 3.5 min per agent
+VERIFY_TIMEOUT = int(os.environ.get("SWARM_VERIFY_TIMEOUT", "300"))    # 5 min per verify
+
+
+def sh(cmd, cwd=None, timeout=210):
     return subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout)
 
 def run(t):
@@ -56,11 +60,11 @@ def run(t):
     if agent_cmd:
         cmd = agent_cmd.format(prompt=json.dumps(prompt), base=base)
     else:
-        cmd = f"hermes2 chat -q {json.dumps(prompt)} --oneshot --base-url {base} --format text"
+        cmd = f"hermes2 chat -q {json.dumps(prompt)} --oneshot --base-url {base} --format text --run-budget 180"
     t0 = time.time()
-    ag = sh(cmd, cwd=wt)
+    ag = sh(cmd, cwd=wt, timeout=AGENT_TIMEOUT)
     dt = time.time() - t0
-    ver = sh(t.get("verify", "true"), cwd=wt) if t.get("verify") else None
+    ver = sh(t.get("verify", "true"), cwd=wt, timeout=VERIFY_TIMEOUT) if t.get("verify") else None
     sh(f"git -C {wt} add -A", cwd=wt)
     patch = sh(f"git -C {wt} diff --cached --binary > {outdir}/{name}.patch; git -C {wt} diff --cached --stat", cwd=wt)
     patch_path = f"{outdir}/{name}.patch"
