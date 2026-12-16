@@ -16,7 +16,7 @@ compositor, serving engines, swarm, Hermes agent).
 
 ## Headline
 
-- **wubuos** main: clean, `d233b6d6` (defect 1 fixed), 3.2 G. 89 non-main branches:
+- **wubuos** main: clean, `93a16602` (defect 1 fixed d233b6d6; defect 2 closed-by-code 2026-12-16; taskmaster register 93a16602), 3.2 G. 89 non-main branches:
   proof/wip work (`leg/*`), mostly 2026-11-20/21, a few 12-15; 37 carry
   `wip: preserve …` commits from the checkout cleanup.
 - **Engines:** 43 dirs, 8.8 G total. 3 serving (`atomic-engine`, `basalt-bin`,
@@ -36,9 +36,11 @@ compositor, serving engines, swarm, Hermes agent).
   `/tmp/swarm-task-archive/20261216/`; live queues are `/tmp/swarm-tasks*.json`.
 - **Evidence:** 10 ledgers, 194 rows; void rows marked; tool-loop and defect-1 gates
   pass. Gap check is the living unverified list.
-- **Services:** 8084 up (Atomic IQ4_XS, 512k); 8085 down (Inkling stopped — start
-  when needed); Hermes gateway + wubu_mcp; cron nightly 02:30.
-  Swarm endpoint: Basalt 512k DFlash2 on 8088 (verified 2026-12-16).
+- **Services:** 8088 up (Basalt Qwen4-35B-A3B NVFP4 + RadixArk DFlash2, 512k,
+  persistent `basalt-qwen4-512k`); 8084 down (Atomic IQ4_XS fallback, service
+  `atomic-512k-strata`, start on demand); 8085 down (Inkling, on demand);
+  Hermes gateway + wubu_mcp; cron nightly 02:30. Only one engine runs at a
+  time on the 8 GB 5050 (co-residency OOMs).
 - **Hermes:** `micro_compact: true`, `protect_last_n: 50`, `threshold: 0.5`,
   aux `deepseek-v4.1-flash-1214` (1 M window, same as main — no clamp).
   `/context [all]` verified to exist (official slash-commands reference; read-only,
@@ -48,7 +50,7 @@ compositor, serving engines, swarm, Hermes agent).
 
 | Repo | Role | Health/usage | Action |
 |---|---|---|---|
-| wubuos | OS body: hosted/kernel/gui/runtime, swarm tools, docs | ACTIVE, clean, d233b6d6 | KEEP (main) |
+| wubuos | OS body: hosted/kernel/gui/runtime, swarm tools, docs | ACTIVE, clean, 93a16602 | KEEP (main) |
 | wubunos | compiler (wubu-integration branch) | ACTIVE (2026-12-08) | KEEP |
 | wubuwizard | brain — lives in wubuos/src/brain (remote waefrebeorn/wubuwizard); ~/wubuwizard is an empty stale build dir | REFERENCED | KEEP (use src/brain; ignore ~/wubuwizard) |
 | wubulens | GPU lens / task manager | ACTIVE-ish (2026-11-11) | KEEP |
@@ -124,8 +126,9 @@ prefill) / seppia (last); Inkling is a worker, not a serving default.
   nightly cron observation.
 - `docs/PERSONAL-API.md`, `docs/research/ENGINE-LONGCTX-ASSESSMENT.md`,
   `DECODE-DISPATCH-BOUND.md`, `open-defects-display.md` (defect 1 fixed d233b6d6;
-  defect 2 open).
-- Ledgers (`docs/bench-results/*.jsonl`, 194 rows): harness 27, swarm-worktrees 60,
+  defect 2 closed-by-code 2026-12-16, guard PASS); `WUBUOS-TASKMASTER.md`
+  (reconciled gap/taskmaster view).
+- Ledgers (`docs/bench-results/*.jsonl`): harness 29, swarm-worktrees 73,
   hermes2-toolloop task1 14 / task2 45, concurrency 8, swarm-sweep 21,
   longctx-runs 9, hermes2-swarm 6, agentic-session 2, hermes2-toolloop 2. Void rows
   are marked; never counted as evidence.
@@ -160,8 +163,10 @@ prefill) / seppia (last); Inkling is a worker, not a serving default.
 
 ## Action list / next
 
-- Defect 2 (`test_metal_display` pmemsave ack under load) — next swarm task; pin
-  the harness path first.
+- Defect 2 — CLOSED-BY-CODE (verify_metal_dump_ack.sh PASS, 2026-12-16).
+  Next: L10 `pkg list` CLI (swarm-friendly; first attempt failed at the runner,
+  no patch — retry with a cleaner scope or do it manually), then L7/L12/L15/
+  L17/L19 (coordinator-long). Devil's-advocation review in DEVILS-ADVOCACY.md.
 - Archive `tools/swarm-tasks{2,3,impl,impl2}.json` (stale clutter).
 - Merge the wip/proof branches whose gates pass; keep the rest.
 - If space is needed again: archive research engine clones (keep the 3 serving +
