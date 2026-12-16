@@ -1,7 +1,8 @@
 # Open defects: display, measured on 2026-11-25
 
-Two defects are recorded here because both were found by looking at a live frame rather than by a gate,
-and neither is fixed.
+Two defects were recorded here because both were found by looking at a live frame rather than
+by a gate. **Defect 1 is fixed** (`d233b6d6`, gate `tools/verify_hosted_world.sh` 17/17);
+**defect 2 remains open.**
 
 ## 1. A hosted session populates no world snapshot
 
