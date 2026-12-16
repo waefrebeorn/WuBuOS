@@ -82,6 +82,30 @@ this box's local tokenizer/config and the Strata serve server/config.
 - Concurrency 2–3 (one slot; prefill serializes). Never default to llama.cpp.
   Basalt NVFP4 for cold-prefill/long-prompt throughput; seppia last.
 
+## Packs and engines (formats/versions)
+
+- Strata 0.2.26+: reads `.strata` packs plus a `.gguf` lookup table (Compact/
+  Balanced/Ultra, 23–39.6 GB); serve via `serve/server.py --engine strata
+  --config <model>.json`. Our 8084 uses the IQ4_XS GGUF shards with the Strata
+  engine (`strata-iq4xs-512k.json`); `models/strata/Inkling-2-Mini-SQ-15.strata`
+  is a `.strata` pack.
+- Basalt 0.7.x (a Strata fork for Blackwell sm_120/CUDA 13): `.basalt` only — one
+  self-contained file (weights, tokenizer, MTP drafter, expert profile, vision
+  projector); NVFP4 34.4 GB or MXFP8 61.9 GB; format v2, and a v2 engine refuses
+  v1 packs ("basalt version 1, this build reads version 2") — pin the engine to
+  the pack format. Serve: `basalt serve --config basalt_config.json` (port 8080),
+  config blocks `models` (pack, GPUs, KV format, context), `engine` (resident
+  experts, worker pool, speculative window, reserves), `server`.
+- Inkling packs: `jesdga/Inkling-2-Mini-Basalt` (.basalt) and
+  `strata-engine/Inkling-2-Mini-Strata` (SQ-20, .strata); export the chat template
+  (`strata-inkling --export-tokenizer`) and build the serve tokenizer dir with
+  `tools/inkling_tokenizer.py --hf-json tokenizer.json --template
+  chat_template.jinja --out <dir>`.
+- Local: `models/qwen4-basalt` NVFP4 `.basalt` (Basalt 0.7.3),
+  `models/strata` SQ-15 `.strata` (Strata), the IQ4_XS GGUF shards for the Strata
+  512k config. The 8084 config points at the GGUF shards + the Strata engine, not
+  a `.strata` pack — that is the supported GGUF+lookup path.
+
 ## Swarm template
 
 `tools/swarm_worktrees.py` now prepends a **MODEL USAGE** block per model from
