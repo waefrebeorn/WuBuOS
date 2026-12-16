@@ -22,6 +22,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 __attribute__((weak)) int wubu_guest_import_count(void);
 __attribute__((weak)) int wubu_guest_import_entry(int idx, char *name,

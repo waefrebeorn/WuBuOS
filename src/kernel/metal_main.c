@@ -695,11 +695,11 @@ void kernel_main(void *boot_info) {
     /* 7b. The /theme graphic-set namespace (self-modifying UI) +
      *     the unified input layer (GameInput-style, one event model) +
      *     the vmm (page allocator + demand-zero regions). */
-    extern void wubu_theme_init(void);
+    extern void wubu_ktheme_init(void);
     extern void wubu_hid_init(void);
     extern void wubu_vmm_init(void);
     extern uint64_t wubu_vmm_register_demand(uint64_t, uint32_t);
-    wubu_theme_init();
+    wubu_ktheme_init();
     wubu_hid_init();
     wubu_vmm_init();
     /* L4: NOW map + attach the GOP framebuffer (see the deferral note at

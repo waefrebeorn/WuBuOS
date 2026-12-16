@@ -23,7 +23,7 @@
  */
 #include "wubu_bonzi.h"
 #include "wubu_agi_kernel.h"
-#include "wubu_theme.h"
+#include "wubu_ktheme.h"
 #include "wubu_attest.h"
 #include "vbe.h"
 #include "input.h"
@@ -306,7 +306,7 @@ static void bn_draw(wubu_bonzi_t *b)
 
     /* Speech bubble (last reply) */
     {
-        const WubuKTheme *t = wubu_theme_get();
+        const WubuKTheme *t = wubu_ktheme_get();
         int bx = 240, by = h - 410;
         int bw = (w - 260 > 640) ? 640 : w - 260;
         int bh = 64;

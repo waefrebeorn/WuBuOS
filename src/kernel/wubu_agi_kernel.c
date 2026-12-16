@@ -299,17 +299,17 @@ static uint32_t lerp_rgb(uint32_t a, uint32_t b, int t)
 
 static void agi_theme_step(wubu_agi_kernel_t *k)
 {
-    extern int  wubu_theme_node_set(const char *, uint32_t);
-    extern void wubu_theme_apply(void);
+    extern int  wubu_ktheme_node_set(const char *, uint32_t);
+    extern void wubu_ktheme_apply(void);
     if (!k) return;
 
     /* title: attestation is the root of trust */
     uint32_t title = k->attest_valid ? 0x00006040u : 0x00A00000u;
     uint32_t cur = 0;
-    extern int wubu_theme_node_get(const char *, uint32_t *);
-    if (wubu_theme_node_get("/theme/win/title_active", &cur) != 0 ||
+    extern int wubu_ktheme_node_get(const char *, uint32_t *);
+    if (wubu_ktheme_node_get("/theme/win/title_active", &cur) != 0 ||
         cur != title) {
-        wubu_theme_node_set("/theme/win/title_active", title);
+        wubu_ktheme_node_set("/theme/win/title_active", title);
     }
 
     /* mood -> gorilla fur: green (calm) -> gold (growing) */
@@ -317,9 +317,9 @@ static void agi_theme_step(wubu_agi_kernel_t *k)
     if (mood > 20) mood = 20;                 /* cap the growth ramp */
     if (!k->attest_valid) mood = 0;           /* no trust, no warmth */
     uint32_t fur = lerp_rgb(0x00806040u, 0x00E0A000u, mood * 5);
-    if (wubu_theme_node_get("/theme/gorilla/fur", &cur) != 0 ||
+    if (wubu_ktheme_node_get("/theme/gorilla/fur", &cur) != 0 ||
         cur != fur) {
-        wubu_theme_node_set("/theme/gorilla/fur", fur);
+        wubu_ktheme_node_set("/theme/gorilla/fur", fur);
     }
 
     /* frozen -> muted desktop; MEMORY PRESSURE (gap B10/G9) -> the
@@ -334,11 +334,11 @@ static void agi_theme_step(wubu_agi_kernel_t *k)
         bg = 0x00404040u;
     else
         bg = 0x00003020u;
-    if (wubu_theme_node_get("/theme/desktop/bg", &cur) != 0 || cur != bg) {
-        wubu_theme_node_set("/theme/desktop/bg", bg);
+    if (wubu_ktheme_node_get("/theme/desktop/bg", &cur) != 0 || cur != bg) {
+        wubu_ktheme_node_set("/theme/desktop/bg", bg);
     }
 
-    wubu_theme_apply();
+    wubu_ktheme_apply();
 }
 
 void wubu_agi_kernel_freeze(wubu_agi_kernel_t *k, bool frozen)

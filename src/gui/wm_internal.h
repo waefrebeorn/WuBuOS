@@ -133,6 +133,7 @@ extern DosGuiWM g_dwm;
 void raise_win(int i);
 void close_win(int i);
 int  hit_test(int x, int y);
+void wm_tick(void);
 const WubuThemeColors *tc(void);
 const WubuTheme *theme(void);
 char *taskbar_get_clock_str(void);

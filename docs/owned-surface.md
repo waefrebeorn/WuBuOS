@@ -6,9 +6,9 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4723
+- product source modules: 4724
 - OWNED (appear in a test target recipe): 982
-- VENDORED / unproven (no test-target recipe reference): 3741
+- VENDORED / unproven (no test-target recipe reference): 3742
 
 ## OWNED modules (tested)
 
@@ -496,7 +496,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_dram_hedge.c`  -- tests: test_dram_hedge;test_ns_dram
 - `wubu_driver_contract.c`  -- tests: test_wemu_busybox;test_wemu_busybox;test_kernel_bar_v2;test_kernel_bar_v2
 - `wubu_drm.c`  -- tests: test_hw_drm
-- `wubu_drm_probe.c`  -- tests: test_proton2;test_hw_accel;test_hw_adreno600;test_hw_adreno700
+- `wubu_drm_probe.c`  -- tests: test_hosted_hw;test_era_apps;test_proton2;test_hw_accel
 - `wubu_drmx.c`  -- tests: test_hw_drmx
 - `wubu_drv.c`  -- tests: test_wemu_busybox;test_wemu_busybox;test_drv;test_drv_pci_bus
 - `wubu_drv_ahci.c`  -- tests: test_wemu_busybox;test_drv;test_machines;test_world
@@ -4269,6 +4269,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_kernel_budget.c`
 - `wubu_kernel_spec.c`
 - `wubu_keyed_sample.c`
+- `wubu_ktheme.c`
 - `wubu_kv2026.c`
 - `wubu_kv2026b.c`
 - `wubu_kv2026c.c`

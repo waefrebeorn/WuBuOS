@@ -2397,7 +2397,7 @@ wubu_spell: $(RT)/wubu_spell_cli.c $(RT)/wubu_spellbook.c src/runtime/wubu_spell
 test_hosted_hw: $(HOSTED)/wubu_hosted_hw.c $(HOSTED)/wubu_hosted_hw_test.c $(KERNEL)/wubu_world.c
 	@mkdir -p $(TEST_BIN)
 	$(CC) -O0 -g -std=c11 -DWUBU_HOSTED -D_POSIX_C_SOURCE=200809L -I$(HOSTED) -I$(KERNEL) -I$(RT)  -Iinclude  $(RT_ALWAYS) \
-		$(HOSTED)/wubu_hosted_hw_test.c $(HOSTED)/wubu_hosted_hw.c $(KERNEL)/wubu_world.c $(KERNEL)/wubu_thermal_read.c \
+		$(HOSTED)/wubu_hosted_hw_test.c $(HOSTED)/wubu_hosted_hw.c $(KERNEL)/wubu_world.c $(KERNEL)/wubu_thermal_read.c $(KERNEL)/wubu_drm_probe.c \
 		-o $(TEST_BIN)/test_hosted_hw
 	$(TEST_BIN)/test_hosted_hw
 
@@ -2807,7 +2807,7 @@ test_era_apps: $(EDR_RT_OBJS) $(GUI)/era_apps.o $(GUI)/wubu_theme.o $(COMP_OBJS)
 		$(KERNEL)/wubu_sha256.c \
 		$(RT)/oci/oci_blob_store.o $(RT)/oci/oci_cleanup.o $(RT)/oci/oci_convert.o $(RT)/oci/oci_descriptor.o $(RT)/oci/oci_hooks.o $(RT)/oci/oci_http_client.o $(RT)/oci/oci_image_config.o $(RT)/oci/oci_image_index.o $(RT)/oci/oci_image_manifest.o $(RT)/oci/oci_media_types.o $(RT)/oci/oci_registry.o $(RT)/oci/oci_runtime_spec.o \
 		$(RT)/wubu_ct_isolate_cgroup.o \
-		$(KERNEL)/wubu_kvfs.o $(KERNEL)/input.o $(COMP)/jit/wubu_isa_wasm.o $(COMP)/wubu_tgemm_avx512.o $(RT)/wubu_hw_sensors_fallback.o $(RT)/wubu_wine_env.o $(RT)/wubu_hw_fallback.o $(KERNEL)/wubu_math.o $(COMP)/holyd_semantic.o \
+		$(KERNEL)/wubu_kvfs.o $(KERNEL)/input.o $(COMP)/jit/wubu_isa_wasm.o $(COMP)/wubu_tgemm_avx512.o $(RT)/wubu_hw_sensors_fallback.o $(RT)/wubu_wine_env.o $(RT)/wubu_hw_fallback.o $(KERNEL)/wubu_math.o $(COMP)/holyd_semantic.o $(KERNEL)/wubu_drm_probe.c \
 		-no-pie \
 		-ljson-c -lsqlite3 -lzstd -lz -ldl -lvulkan -lm -lpthread -fopenmp $(HOSTED_TLS_LIBS) -o $(GUI)/era_apps_test
 	# Build the era-app demo artifacts from their committed sources

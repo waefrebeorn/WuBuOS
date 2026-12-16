@@ -7,7 +7,7 @@
  * node and the next frame re-renders with it -- no recompile, no rebuild.
  *
  * Every node write bumps the EDR write counter (the audit trail the
- * capability model logs); presets fill the table; wubu_theme_apply()
+ * capability model logs); presets fill the table; wubu_ktheme_apply()
  * re-derives the draw struct from the nodes.
  *
  * Freestanding: fixed tables, no malloc.
@@ -70,37 +70,37 @@ typedef struct {
 
 /* Write a node: "/theme/win/title_active" = 0xff0000.
  * Bumps the EDR write counter. Returns 0 on success, -1 unknown path. */
-int  wubu_theme_node_set(const char *path, uint32_t value);
+int  wubu_ktheme_node_set(const char *path, uint32_t value);
 
 /* Register a write-through observer: invoked with (path, value) on every
  * successful node_set(). This is the "/theme" Styx/9P node write-through --
  * the AGF density planner (wubu_density_plan) registers here so a kernel
  * theme change triggers the planner's absorb/keep/prune cycle. NULL clears. */
-typedef void (*wubu_theme_write_observer_fn)(const char *path, uint32_t value);
-void wubu_theme_set_write_observer(wubu_theme_write_observer_fn fn);
+typedef void (*wubu_ktheme_write_observer_fn)(const char *path, uint32_t value);
+void wubu_ktheme_set_write_observer(wubu_ktheme_write_observer_fn fn);
 
 /* Read a node. Returns 0 on success, -1 unknown. */
-int  wubu_theme_node_get(const char *path, uint32_t *out);
+int  wubu_ktheme_node_get(const char *path, uint32_t *out);
 
 /* List all nodes into a caller buffer (name = value\n lines).
  * Returns the number of nodes written. */
-int  wubu_theme_node_list(char *buf, int bufsz);
+int  wubu_ktheme_node_list(char *buf, int bufsz);
 
 /* Number of node writes since boot (the EDR audit counter). */
-uint32_t wubu_theme_write_count(void);
+uint32_t wubu_ktheme_write_count(void);
 
 /* Re-derive the applied theme from the nodes. Call after set(). */
-void wubu_theme_apply(void);
+void wubu_ktheme_apply(void);
 
 /* The applied theme (renderers read this). */
-const WubuKTheme *wubu_theme_get(void);
+const WubuKTheme *wubu_ktheme_get(void);
 
 /* Load a preset into the nodes + apply. */
-int  wubu_theme_preset(WubuKThemeId id);
-void wubu_theme_cycle(void);
-const char *wubu_theme_name(WubuKThemeId id);
+int  wubu_ktheme_preset(WubuKThemeId id);
+void wubu_ktheme_cycle(void);
+const char *wubu_ktheme_name(WubuKThemeId id);
 
 /* Init: load WIN98 preset. */
-void wubu_theme_init(void);
+void wubu_ktheme_init(void);
 
 #endif /* WUBU_THEME_H */

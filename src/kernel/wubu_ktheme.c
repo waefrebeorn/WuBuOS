@@ -9,7 +9,7 @@
  * Freestanding: fixed tables, no malloc, no hosted APIs.
  */
 
-#include "wubu_theme.h"
+#include "wubu_ktheme.h"
 
 #include <stddef.h>
 #include <stdio.h>   /* snprintf (kernel libc) */
@@ -30,9 +30,9 @@ static WubuKTheme    g_theme;
  * density planner (wubu_density_plan) registers here so a kernel theme change
  * triggers the planner's absorb/keep/prune cycle. NULL-checked on every
  * write so the engine stays freestanding without the planner linked. */
-static wubu_theme_write_observer_fn g_theme_write_observer;
+static wubu_ktheme_write_observer_fn g_theme_write_observer;
 
-void wubu_theme_set_write_observer(wubu_theme_write_observer_fn fn)
+void wubu_ktheme_set_write_observer(wubu_ktheme_write_observer_fn fn)
 {
     g_theme_write_observer = fn;
 }
@@ -68,7 +68,7 @@ static void node_set(const char *path, uint32_t value)
     }
 }
 
-int wubu_theme_node_set(const char *path, uint32_t value)
+int wubu_ktheme_node_set(const char *path, uint32_t value)
 {
     if (!path || node_find(path) < 0) return -1;
     node_set(path, value);
@@ -81,7 +81,7 @@ int wubu_theme_node_set(const char *path, uint32_t value)
     return 0;
 }
 
-int wubu_theme_node_get(const char *path, uint32_t *out)
+int wubu_ktheme_node_get(const char *path, uint32_t *out)
 {
     int i = node_find(path);
     if (i < 0) return -1;
@@ -89,7 +89,7 @@ int wubu_theme_node_get(const char *path, uint32_t *out)
     return 0;
 }
 
-int wubu_theme_node_list(char *buf, int bufsz)
+int wubu_ktheme_node_list(char *buf, int bufsz)
 {
     int off = 0;
     for (int i = 0; i < g_node_count && off < bufsz - 1; i++) {
@@ -102,7 +102,7 @@ int wubu_theme_node_list(char *buf, int bufsz)
     return g_node_count;
 }
 
-uint32_t wubu_theme_write_count(void) { return g_writes; }
+uint32_t wubu_ktheme_write_count(void) { return g_writes; }
 
 /* -- Presets -------------------------------------------------------- */
 
@@ -164,12 +164,12 @@ static void preset_orange(void)
     node_set("/theme/chrome/rounded",      0x00000001u);
 }
 
-void wubu_theme_apply(void)
+void wubu_ktheme_apply(void)
 {
     uint32_t v;
     WubuKTheme *t = &g_theme;
 #define N(path, field) \
-    if (wubu_theme_node_get(path, &v) == 0) t->field = v;
+    if (wubu_ktheme_node_get(path, &v) == 0) t->field = v;
     N("/theme/desktop/bg", desktop_bg);
     N("/theme/win/face", win_face);
     N("/theme/win/title_active", win_title_active);
@@ -194,9 +194,9 @@ void wubu_theme_apply(void)
     t->luna_start_button = t->luna_start_button != 0;
 }
 
-const WubuKTheme *wubu_theme_get(void) { return &g_theme; }
+const WubuKTheme *wubu_ktheme_get(void) { return &g_theme; }
 
-int wubu_theme_preset(WubuKThemeId id)
+int wubu_ktheme_preset(WubuKThemeId id)
 {
     switch (id) {
     case KTHEME_WIN98:  preset_win98();  break;
@@ -205,11 +205,11 @@ int wubu_theme_preset(WubuKThemeId id)
     case KTHEME_ORANGE: preset_orange(); break;
     default: return -1;
     }
-    wubu_theme_apply();
+    wubu_ktheme_apply();
     return 0;
 }
 
-const char *wubu_theme_name(WubuKThemeId id)
+const char *wubu_ktheme_name(WubuKThemeId id)
 {
     switch (id) {
     case KTHEME_WIN98:  return "WIN98";
@@ -220,16 +220,16 @@ const char *wubu_theme_name(WubuKThemeId id)
     }
 }
 
-void wubu_theme_cycle(void)
+void wubu_ktheme_cycle(void)
 {
     static WubuKThemeId cur = KTHEME_WIN98;
     cur = (WubuKThemeId)((cur + 1) % KTHEME_COUNT);
-    wubu_theme_preset(cur);
+    wubu_ktheme_preset(cur);
 }
 
-void wubu_theme_init(void)
+void wubu_ktheme_init(void)
 {
     g_node_count = 0;
     g_writes = 0;
-    wubu_theme_preset(KTHEME_WIN98);
+    wubu_ktheme_preset(KTHEME_WIN98);
 }

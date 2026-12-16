@@ -13,6 +13,7 @@
 #include "wubu_tokens.h"
 #include "wubu_keys.h"
 #include "../apps/guest_file.h"
+#include "../kernel/vbe.h"
 
 #include <errno.h>
 #include <stdio.h>

@@ -13,7 +13,7 @@
 #include "wubu_pci.h"
 #include "wubu_agi_kernel.h"
 #include "wubu_rtc.h"
-#include "wubu_theme.h"
+#include "wubu_ktheme.h"
 #include "wubu_vmm.h"
 #include "vbe.h"        /* deskshot/fbmap: the surface and the scanout seam */
 #include <stdlib.h>     /* fbmap's client buffer */
@@ -442,25 +442,25 @@ int cmd_pci(void)
  * `theme cycle`.  Writing a node re-skins the next Bonzi frame live. */
 int cmd_theme(int argc, char **argv)
 {
-    extern int  wubu_theme_node_set(const char *, uint32_t);
-    extern int  wubu_theme_node_list(char *, int);
-    extern uint32_t wubu_theme_write_count(void);
-    extern void wubu_theme_apply(void);
-    extern void wubu_theme_cycle(void);
+    extern int  wubu_ktheme_node_set(const char *, uint32_t);
+    extern int  wubu_ktheme_node_list(char *, int);
+    extern uint32_t wubu_ktheme_write_count(void);
+    extern void wubu_ktheme_apply(void);
+    extern void wubu_ktheme_cycle(void);
     if (argc >= 2 && strcmp(argv[1], "set") == 0 && argc >= 4) {
         char *end = NULL;
         uint32_t v = (uint32_t)strtoul(argv[3], &end, 16);
-        if (!end || *end != '\0' || wubu_theme_node_set(argv[2], v) != 0) {
+        if (!end || *end != '\0' || wubu_ktheme_node_set(argv[2], v) != 0) {
             klog_printf("theme: unknown path or bad value\n");
             return 0;
         }
-        wubu_theme_apply();
+        wubu_ktheme_apply();
         klog_printf("theme: %s = %x (writes=%u)\n", argv[2],
-                    (unsigned)v, (unsigned)wubu_theme_write_count());
+                    (unsigned)v, (unsigned)wubu_ktheme_write_count());
         return 0;
     }
     if (argc >= 2 && strcmp(argv[1], "cycle") == 0) {
-        wubu_theme_cycle();
+        wubu_ktheme_cycle();
         klog_printf("theme: cycled\n");
         return 0;
     }
@@ -470,7 +470,7 @@ int cmd_theme(int argc, char **argv)
         extern fat32_volume *fat32_boot_volume(void);
         fat32_volume *vol = fat32_boot_volume();
         char buf[2048];
-        int n = wubu_theme_node_list(buf, (int)sizeof(buf));
+        int n = wubu_ktheme_node_list(buf, (int)sizeof(buf));
         if (n <= 0) { klog_printf("theme: nothing to save\n"); return 0; }
         buf[sizeof(buf) - 1] = '\0';
         extern int fat32_create(fat32_volume *, uint32_t, const char *,
@@ -530,21 +530,21 @@ int cmd_theme(int argc, char **argv)
                 *eq = '\0';
                 char *end = NULL;
                 uint32_t v = (uint32_t)strtoul(eq + 1, &end, 16);
-                if (end && *end == '\0' && wubu_theme_node_set(line, v) == 0)
+                if (end && *end == '\0' && wubu_ktheme_node_set(line, v) == 0)
                     loaded++;
             }
             if (!save) break;
             line = nl + 1;
         }
-        if (loaded > 0) wubu_theme_apply();
+        if (loaded > 0) wubu_ktheme_apply();
         klog_printf("theme: loaded %d nodes from THEME.FX\n", loaded);
         return 0;
     }
     char buf[2048];
-    int n = wubu_theme_node_list(buf, (int)sizeof(buf));
+    int n = wubu_ktheme_node_list(buf, (int)sizeof(buf));
     if (n > 0 && (int)sizeof(buf) > 0) buf[sizeof(buf) - 1] = '\0';
     klog_printf("-- /theme (%d nodes, %u writes) --\n%s", n,
-                (unsigned)wubu_theme_write_count(), n > 0 ? buf : "");
+                (unsigned)wubu_ktheme_write_count(), n > 0 ? buf : "");
     return 0;
 }
 

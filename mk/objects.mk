@@ -45,7 +45,7 @@ KERNEL_OBJS = $(KERNEL)/WuBuKernel/src/wubu_driver_contract.o \
               $(KERNEL)/wubu_drv_virtio.o $(KERNEL)/wubu_drv_arm.o \
               $(KERNEL)/wubu_drv_intel.o \
               $(KERNEL)/wubu_console_colonel.o $(KERNEL)/wubu_console_recovery.o \
-              $(KERNEL)/wubu_theme.o $(KERNEL)/wubu_hid.o \
+              $(KERNEL)/wubu_ktheme.o $(KERNEL)/wubu_hid.o \
               $(KERNEL)/wubu_verifier.o $(KERNEL)/wubu_tss.o \
               $(KERNEL)/wubu_sync.o $(KERNEL)/wubu_vmm.o \
               $(KERNEL)/wubu_memmap.o $(KERNEL)/wubu_serial.o \

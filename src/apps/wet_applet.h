@@ -30,6 +30,7 @@ void wet_applet_mouse(DosGuiWindow *win, int x, int y, int btn, int kind);
 
 /* Inspection, for tests: is an applet loaded, and which one. */
 int     wet_applet_ok(void);
+const char *wet_applet_error(void);
 struct WetApp;
 struct WetApp *wet_applet_app(void);
 

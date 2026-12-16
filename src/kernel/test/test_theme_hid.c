@@ -14,8 +14,8 @@ uint64_t task_tick_count(void) { return fake_tick; }
 int snprintf(char *s, size_t n, const char *fmt, ...);
 
 #define WUBU_THEME_STANDALONE
-#include "wubu_theme.h"
-#include "wubu_theme.c"
+#include "wubu_ktheme.h"
+#include "wubu_ktheme.c"
 
 #include "wubu_hid.h"
 #include "wubu_hid.c"
@@ -28,32 +28,32 @@ static int failures = 0;
 int main(void)
 {
     /* ---- /theme namespace ---- */
-    wubu_theme_init();
-    CHECK(wubu_theme_write_count() >= 18);          /* preset seeded nodes */
+    wubu_ktheme_init();
+    CHECK(wubu_ktheme_write_count() >= 18);          /* preset seeded nodes */
 
-    const WubuKTheme *t = wubu_theme_get();
+    const WubuKTheme *t = wubu_ktheme_get();
     CHECK(t->desktop_bg == 0x00808080u);            /* WIN98 preset */
     CHECK(t->rounded_buttons == false);
 
     /* write a node + apply -> the draw struct changes (self-modifying) */
-    CHECK(wubu_theme_node_set("/theme/win/title_active", 0x123456u) == 0);
-    CHECK(wubu_theme_node_set("/theme/nope", 1) == -1);   /* unknown path */
+    CHECK(wubu_ktheme_node_set("/theme/win/title_active", 0x123456u) == 0);
+    CHECK(wubu_ktheme_node_set("/theme/nope", 1) == -1);   /* unknown path */
     uint32_t v = 0;
-    CHECK(wubu_theme_node_get("/theme/win/title_active", &v) == 0 && v == 0x123456u);
-    wubu_theme_apply();
-    t = wubu_theme_get();
+    CHECK(wubu_ktheme_node_get("/theme/win/title_active", &v) == 0 && v == 0x123456u);
+    wubu_ktheme_apply();
+    t = wubu_ktheme_get();
     CHECK(t->win_title_active == 0x123456u);
 
     /* preset switching re-seeds */
-    CHECK(wubu_theme_preset(1) == 0);               /* LUNA */
-    t = wubu_theme_get();
+    CHECK(wubu_ktheme_preset(1) == 0);               /* LUNA */
+    t = wubu_ktheme_get();
     CHECK(t->desktop_bg == 0x003A6EA5u);
     CHECK(t->rounded_buttons == true);
     CHECK(t->gradient_title == true);
 
     /* node list renders + terminates */
     char buf[1024];
-    int n = wubu_theme_node_list(buf, (int)sizeof(buf));
+    int n = wubu_ktheme_node_list(buf, (int)sizeof(buf));
     CHECK(n >= 18);
     CHECK(strstr(buf, "/theme/win/title_active") != NULL);
 
