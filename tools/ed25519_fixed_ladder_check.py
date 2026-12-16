@@ -69,6 +69,15 @@ def check_source(path):
         die("cannot read %s: %s" % (path, exc))
         return 1
     print("[fixed_ladder] source: %s (text-only, no toolchain needed)" % path)
+    # combine with the sibling header/source so either the .c or the .h satisfies all checks
+    _stem = path[:-2] if path.endswith((".c", ".h")) else path
+    _sib = _stem + (".h" if path.endswith(".c") else ".c")
+    try:
+        _sib_src = open(_sib).read()
+        if _sib_src not in src:
+            src = src + "\n" + _sib_src
+    except OSError:
+        pass
     bare = strip_comments(src)
     banned = re.findall(r"\bmbedtls_\w+|\bmbedtls_mpi\b|\bcrypto_bignum\w*", bare)
     if banned:

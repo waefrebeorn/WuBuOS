@@ -1881,7 +1881,7 @@ gui_shot: wubu_gui_shot.c $(HOSTED)/hosted.c src/kernel/vbe.c src/kernel/vbe_fon
 	-c $(HOSTED)/hosted.c -o build/hosted_test.o
 	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -I$(RT) -include wubu_gnu_compat.h -DWUBU_EDR_AGENT -DVBE_HOSTED -DWUBU_NO_LIBM -DWUBU_HOSTED_TEST -DWUBU_SCREENSHOT_WITH_WM  -Iinclude \
 	-I$(GUI) -I$(RT) -I$(KERNEL) -I$(HOSTED) $(HOSTED_INC) -I$(BRIDGE) -I$(COMP) -I$(JIT) -I$(APPS) -I$(APPS)/calc -I$(APPS)/control -I$(APPS)/notepad -I$(TOOLS) \
-	$(sort wubu_gui_shot.c build/hosted_test.o $(HOSTED_SUBSYS) $(HOSTED_EXTRA) $(HOSTED_GLUE) \
+	$(sort wubu_gui_shot.c build/hosted_test.o src/kernel/wubu_drm_probe.c $(HOSTED_SUBSYS) $(HOSTED_EXTRA) $(HOSTED_GLUE) \
 	$(HOSTED_PRIVATE_OBJS) $(HOSTED_LINK_ONLY) src/kernel/vbe.c src/kernel/vbe_font.c \
 	$(HOSTED_OBJS_LIST) $(RT_OBJS) $(EDR_SRC) $(APPS)/edr_dash.o \
 	$(RT)/wubu_onboarding.c $(GUI)/shell/wubu_shell_greeter.o \
