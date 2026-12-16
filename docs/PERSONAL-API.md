@@ -82,7 +82,7 @@ Operational notes:
   had empty patches because the tasks were already satisfied on main).
 
 ## Swarm dev workflow
-- Task queue: a JSON array file (e.g. `tools/swarm-tasks-impl.json`); each entry is
+- Task queue: a JSON array file (e.g. `/tmp/swarm-tasks-<name>.json`); each entry is
   `{"name": "...", "prompt": "...", "owned": ["path/glob"], "verify": "cmd"}`.
   `owned` restricts the agent to those paths (the runner appends the restriction to the
   prompt); `verify` is the deterministic gate command run inside the worktree. Read-only

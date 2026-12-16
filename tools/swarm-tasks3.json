@@ -1,8 +1,0 @@
-[
-  {"name": "t5-api-doc",
-   "prompt": "Answer directly, no tools: do not read files, do not run commands, do not use code execution. Draft a concise 'Personal API deployment' note for the WuBu box (RTX 5050 8 GB, 93 GB RAM) covering: the live endpoint (Atomic IQ4_XS at http://127.0.0.1:8084/v1, max_model_len 524288), the measured 512k/256k behavior (fresh/refire/branch from the assessment — use only numbers you are given: 524k fresh 656.2 s/788 tok/s, refire 0.42 s/523,210 cached, branch 175.9 s/413,696 cached; 256k fresh 274.62 s/952.7, branch 66.33 s/208,896), the 50% (262,144) compaction point, when to prefer Basalt (cold prefill <=256k; Inkling Mini), and Hermes2 swarm usage on the same endpoint. Under 600 words, concrete ports/paths, no invented numbers."},
-  {"name": "t6-matrix",
-   "prompt": "Use your file-read tool only if needed; do not run shell commands or code execution (blocked). Build a decision matrix for the WuBu box: rows = engines (Atomic IQ4_XS, Basalt NVFP4, seppia IQ4_XS), columns = context 32k/128k/256k/512k, cells = cold prefill tok/s, branch wall/cached, swarm wall. Use only measured numbers from /home/wubu/wubuos/docs/research/ENGINE-LONGCTX-ASSESSMENT.md (read it with the file-read tool if needed); mark unsourced cells 'not measured'. Be concise (table + 3 lines of guidance)."},
-  {"name": "t7-ledger-audit",
-   "prompt": "Read-only audit using your file-read tool only: do not run shell commands or code execution (blocked). Check /home/wubu/wubuos/docs/bench-results/harness.jsonl for duplicate tags, rows with errors/connection refused, or numbers inconsistent with the assessment; list findings with line/ts or say it is consistent. Be concise."}
-]

@@ -32,8 +32,8 @@ compositor, serving engines, swarm, Hermes agent).
   big-mac, chimera-vocal-synth, mindpalace, c11-reference-porting, wubu-f16-bits,
   wubu-register-stacking.
 - **Tools:** swarm loop (`swarm_worktrees.py`, `swarm_coordinate.py`,
-  `hermes2_swarm.py`), engine tests/list/search/count/health, sweeps. Stale clutter:
-  `swarm-tasks2/3/impl/impl2.json` (archive).
+  `hermes2_swarm.py`), engine tests/list/search/count/health, sweeps. Stale clutter: `tools/swarm-tasks*.json` (5 repo copies) — archived to
+  `/tmp/swarm-task-archive/20261216/`; live queues are `/tmp/swarm-tasks*.json`.
 - **Evidence:** 10 ledgers, 194 rows; void rows marked; tool-loop and defect-1 gates
   pass. Gap check is the living unverified list.
 - **Services:** 8084 up (Atomic IQ4_XS, 512k); 8085 down (Inkling stopped — start
@@ -97,8 +97,8 @@ prefill) / seppia (last); Inkling is a worker, not a serving default.
   count/health`, their `test_*.py`.
 - **Real tool-loop validation:** `hermes2-toolloop-task{1,2}.jsonl` + ledger
   (2/2 correct, 3–4 calls, 19–22 s, 87–97 % cache read).
-- **Stale clutter:** `tools/swarm-tasks{2,3,impl,impl2}.json` — ARCHIVE (the live
-  queues are `/tmp/swarm-tasks*.json`).
+- **Stale clutter:** `tools/swarm-tasks*.json` (5 repo copies) — ARCHIVED to
+  `/tmp/swarm-task-archive/20261216/`; the live queues are `/tmp/swarm-tasks*.json`.
 - **Hermes tools (ACTIVE):** facts.json pins chromium-1254, cua-driver-0.52.0,
   node 26.12.1, npm 12.2.2, pnpm 12.15.0, python 3.14.9. Old versions removed.
 
