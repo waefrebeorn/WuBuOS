@@ -13,7 +13,11 @@ repo = os.path.expanduser("/home/wubu/wubuos")
 wt_root = os.path.expanduser("/home/wubu/wubuos-wt")
 outdir = os.path.expanduser("~/swarm-out")
 os.makedirs(outdir, exist_ok=True)
-tasks = json.load(open(sys.argv[1]))
+_raw = json.load(open(sys.argv[1]))
+# Accept either a bare task list or {"tasks": [...]}; fail clearly on anything else.
+tasks = _raw["tasks"] if isinstance(_raw, dict) and "tasks" in _raw else _raw
+if not isinstance(tasks, list) or not all(isinstance(t, dict) and "name" in t for t in tasks):
+    sys.exit("tasks.json must be a list of {name,prompt,owned,verify} objects (or {'tasks': [...]})")
 conc = int(sys.argv[2]) if len(sys.argv) > 2 else 2
 base = sys.argv[3] if len(sys.argv) > 3 else "http://127.0.0.1:8084/v1"
 agent_cmd = sys.argv[4] if len(sys.argv) > 4 else None
