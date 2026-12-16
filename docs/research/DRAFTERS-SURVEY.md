@@ -46,3 +46,14 @@ unless noted.
    need a small head we don't have (the MLX/oQ repos are full models).
 3. Track the NVIDIA SoloSpec Inkling-2-Mini 171M and Qwen3.6-35B-A3B 260M
    adapters (still coming soon) and any NVIDIA Qwen4-35B-A3B release.
+
+## Verification run (2026-12-16, bounded window with 8084 stopped)
+
+Basalt 0.7.3 Inkling-2-Mini 96k with `STRATA_INK_DFLASH2=/home/wubu/models/inkling-2-mini/drafter/dflash2.safetensors`
+(551 MB) loaded in 16 s and the drafter ran: log `acc=36%` then `acc=68%`,
+`tg=189 52.6t/s` for a 256-token generation (prefill included), `hit=74.8%`.
+With 8084 up, the same config OOMs `loading the head` (32k/400MiB too), so the
+Inkling DFlash2 path is verified but needs the GPU exclusive to 8084. 8084 was
+restarted and is back to 200. The transient unit name (not a unit file) is why
+`systemctl restart atomic-512k-restore51` initially said "not found" — it is
+recreated with `systemd-run --user --unit=...`.
