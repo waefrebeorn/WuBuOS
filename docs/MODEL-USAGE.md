@@ -134,7 +134,9 @@ Inspected the serving engine (`src/brain/strata-vk/terminal/serve`):
   grammars; Qwen two-pass wants min_p=0, top_k 1-64).
 Verdict: a real engine feature (LoRA + new drafter mode), not a 210 s task.
 Inkling already drafts with DFlash 2, so a SoloSpec 171M LoRA would replace/augment
-that drafter; Qwen4-35B-A3B may not even have the MTP sidecar configured. The
+that drafter; confirmed, 8084's Qwen4-35B-A3B config has no draft keys and there
+are no Qwen4 MTP/DFlash2 sidecar weights (only TensorFold harness code), so 8084
+runs pure AR. The
 adapters for our exact models are coming soon (Inkling-2-Mini 171M,
 Qwen3.6-35B-A3B 260M); Qwen4-35B-A3B itself is not listed. Track the adapters;
 port only if we want self-draft on 8084/8085 as a dedicated engine project.
