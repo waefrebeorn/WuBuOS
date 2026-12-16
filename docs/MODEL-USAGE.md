@@ -65,12 +65,20 @@ this box's local tokenizer/config and the Strata serve server/config.
 
 - 8084: Atomic IQ4_XS 512k (`strata-iq4xs-512k.json`) — default for the personal
   API and swarm workers (long context, agentic). 8085: Inkling (start on demand).
-- OpenAI-compatible chat completions; per-request sampling (temperature/top_p/
-  top_k/min_p/penalties/seed), thinking budget/effort (`effort_position end`
-  needs engine ≥ 0.1.39), tool-call recovery, `chat_template_kwargs`
-  (`enable_thinking`/`reasoning_effort` depending on the model), and
-  `cache_prompt`/prompt reuse (the pinned-prefix question remains open for
-  Strata; the known-good config has no `--prompt-cache`).
+- OpenAI-compatible chat completions. Exact keys: top-level `reasoning_effort`
+  (Qwen4: `off|low|high|xhigh`; Inkling: `low|high`) and/or
+  `chat_template_kwargs.reasoning_effort` / `enable_thinking`; the server falls
+  back to the config's `reasoning_effort` for requests that name none (Qwen4: the
+  launcher effort via `qwen4_kind.effort_default`; Inkling: its own default).
+  `effort_position` is `start` (default) or `end` (needs engine ≥ 0.1.39 /
+  `--tail-role-token`; puts a non-default level right before the answer). Tool
+  calls: `parser_for_template` + `tool_call_recovery` (default on) and
+  `declared_only`. Sampling: temperature/top_p/top_k/min_p/penalties/seed (greedy
+  default; `0` = greedy, not forwarded). `HOLD_KEY` is server-internal — never
+  send it. `cache_prompt`/prompt reuse (the pinned-prefix question is still open
+  for Strata; the known-good config has no `--prompt-cache`). The 512k config does
+  not set `reasoning_effort`, so the launcher default applies — set it in the
+  config or per request to pick the default thinking level.
 - Concurrency 2–3 (one slot; prefill serializes). Never default to llama.cpp.
   Basalt NVFP4 for cold-prefill/long-prompt throughput; seppia last.
 
