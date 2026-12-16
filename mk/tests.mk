@@ -4052,7 +4052,7 @@ test_steaminput:
 		-o $(RT)/wubu_steaminput_test
 	timeout 300 $(RT)/wubu_steaminput_test
 
-test_ec_control:
+test_ec_control: test_proton2
 	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -I$(RT) -include wubu_gnu_compat.h  -Iinclude  $(RT_ALWAYS) \
 		-I$(RT) -I$(KERNEL) \
 		$(RT)/wubu_ec_control.c \

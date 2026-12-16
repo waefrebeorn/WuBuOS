@@ -91,9 +91,9 @@ ifeq ($(HOSTED_TLS),1)
   HOSTED_TLS_LIBS := -L$(WUBU_MBEDTLS_ROOT)/usr/lib/x86_64-linux-gnu -lmbedtls -lmbedx509 -lmbedcrypto -Wl,-rpath,$(WUBU_MBEDTLS_ROOT)/usr/lib/x86_64-linux-gnu
 endif
 ifeq ($(HOSTED_TLS),0)
-  ifeq ($(WUBU_SYS_MBEDTLS),1)
-    HOSTED_TLS_LIBS := -lmbedtls -lmbedx509 -lmbedcrypto
-  endif
+  # fail-closed (HTTP-only): do NOT link mbedTLS.  OCI_TLS_CFLAGS is empty in
+  # 0-mode so no object needs mbedTLS symbols; linking it here would defeat
+  # the gate and the source fallback (HOSTED_TLS_STATE forces recompile).
 endif
 
 # OCI objects are compiled with OCI_TLS_CFLAGS, which depends on HOSTED_TLS
