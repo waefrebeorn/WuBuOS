@@ -2,7 +2,7 @@
 
 Two defects were recorded here because both were found by looking at a live frame rather than
 by a gate. **Defect 1 is fixed** (`d233b6d6`, gate `tools/verify_hosted_world.sh` 17/17);
-**defect 2 remains open.**
+**defect 2 is fixed by code** (closed-by-code 2026-12-16; guarded by `tools/verify_metal_dump_ack.sh` PASS).
 
 ## 1. A hosted session populates no world snapshot
 
@@ -44,3 +44,14 @@ wrong" will keep costing a 480-second suite run per false alarm.
 Both defects were invisible to every gate in the tree: the first because the gate injects a fake snapshot
 (so the page is tested against data that a real session never produces), the second because the gate passes
 when run alone. A gate is only as good as the conditions it holds constant.
+
+---
+
+## 2026-12-16 status
+
+Defect 2 is **fixed by code** and guarded: `tools/metal_display_gate.sh` `wait_for_dump()`
+waits for the `(qemu)` monitor acknowledgement (`ack_budget`) before polling the file and
+distinguishes `monitor_ack_missing` from `dump_late_incomplete`; a `--selftest` drives the
+same logic against fake monitors. `tools/verify_metal_dump_ack.sh` (pre-flight guard) PASSES
+-- both distinct reasons produced with markers, ambiguous "no dump" cause absent (exit 0,
+executed 2026-12-16). Defect 1 remains fixed (`d233b6d6`, `verify_hosted_world.sh` 17/17).
