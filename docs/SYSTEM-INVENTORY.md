@@ -38,6 +38,7 @@ compositor, serving engines, swarm, Hermes agent).
   pass. Gap check is the living unverified list.
 - **Services:** 8084 up (Atomic IQ4_XS, 512k); 8085 down (Inkling stopped — start
   when needed); Hermes gateway + wubu_mcp; cron nightly 02:30.
+  Swarm endpoint: Basalt 512k DFlash2 on 8088 (verified 2026-12-16).
 - **Hermes:** `micro_compact: true`, `protect_last_n: 50`, `threshold: 0.5`,
   aux `deepseek-v4.1-flash-1214` (1 M window, same as main — no clamp).
   `/context [all]` verified to exist (official slash-commands reference; read-only,
