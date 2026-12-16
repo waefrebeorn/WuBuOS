@@ -40,6 +40,8 @@ compositor, serving engines, swarm, Hermes agent).
   when needed); Hermes gateway + wubu_mcp; cron nightly 02:30.
 - **Hermes:** `micro_compact: true`, `protect_last_n: 50`, `threshold: 0.5`,
   aux `deepseek-v4.1-flash-1214` (1 M window, same as main — no clamp).
+  `/context [all]` verified to exist (official slash-commands reference; read-only,
+  local, no LLM call / prompt-cache impact).
 
 ## Core repos
 
@@ -145,8 +147,12 @@ prefill) / seppia (last); Inkling is a worker, not a serving default.
    a system-wide reference grep; the tables above are the action list. Engine
    clones are research — archive if space is needed, keep serving/bench.
 5. **Hermes:** compression as set (micro_compact, protect_last_n 50, threshold
-   0.5, aux flash 1M). `/context` before a deep run, `/compress here N` between
-   phases (bypasses the latch), `/restart` if micro-compaction isn't live.
+   0.5, aux flash 1M). `/context [all]` (alias `/ctx`) is a real slash command —
+   read-only, computed locally, no LLM call, no prompt-cache impact (official
+   slash-commands reference). `/compress here [N]` summarizes everything except
+   the most recent N exchanges (default 2), kept verbatim; a focus topic narrows
+   what the summary preserves. Gateway/messaging surfaces have their own limited
+   command sets — check `/help` there. `/restart` if micro-compaction isn't live.
 6. **Evidence discipline:** every claim has a ledger row or doc citation; void rows
    marked; verify must fail on main; no unrun artifacts committed; the gap check is
    the living list of what's unverified.
