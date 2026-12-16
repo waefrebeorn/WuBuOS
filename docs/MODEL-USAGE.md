@@ -82,6 +82,26 @@ this box's local tokenizer/config and the Strata serve server/config.
 - Concurrency 2–3 (one slot; prefill serializes). Never default to llama.cpp.
   Basalt NVFP4 for cold-prefill/long-prompt throughput; seppia last.
 
+## SoloSpec self-drafting (NVIDIA, 2026-12-15) — relevance/gap
+
+NVIDIA's SoloSpec makes a frozen AR model draft a block with a small LoRA on
+(bidirectional, one forward pass) and verify it with the LoRA off (causal),
+sharing one KV cache; lossless. LoRA 92M-402M; up to 3.7x AR / 1.5x DFlash at
+batch 1, 1.3-2.3x tokens accepted vs the fastest drafters, up to 19x fewer
+drafter params. Released adapters: Qwen3.8-27B, DiffusionGemma 26B-A4B, Nemotron
+3.5 Lightning 30B-A3B; Qwen3.6-35B-A3B, Qwen3.5-9B, Qwen3-8B, Gemma-4, Nemotron
+3.5 Super VL, and Inkling-2-Mini (171M two-pass) are "coming soon". Inference:
+SGLang, vLLM (Nemotron), a PyTorch reference decoder, and NVIDIA ModelOpt
+(PR #3712).
+
+Our gap: our serving engine is the custom Strata/Atomic stack, which has no
+released SoloSpec path (SGLang/vLLM are ruled out on the 8GB 5050 per prior
+work); our Qwen4-35B-A3B is not in the released adapter list (Qwen3.6-35B-A3B
+is the close cousin, coming soon), and Inkling-2-Mini's adapter is coming soon.
+So this is a future engine-integration + adapter item (the MTP/draft path is the
+precedent), not a drop-in for 8084/8085 today. Watch for the Inkling-2-Mini
+adapter (our worker) and the Qwen3.6-35B-A3B adapter.
+
 ## Packs and engines (formats/versions)
 
 - Strata 0.2.26+: reads `.strata` packs plus a `.gguf` lookup table (Compact/
