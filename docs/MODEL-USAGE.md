@@ -94,13 +94,27 @@ drafter params. Released adapters: Qwen3.8-27B, DiffusionGemma 26B-A4B, Nemotron
 SGLang, vLLM (Nemotron), a PyTorch reference decoder, and NVIDIA ModelOpt
 (PR #3712).
 
+Model zoo (LoRA params / status): Qwen3.8-27B two-pass 92M released, one-pass
+402M code-only; Qwen3.6-35B-A3B 260M evaluated (coming soon); Qwen3-8B 123M,
+Qwen3.5-9B 33.6M, Gemma-4-31B/26B-A4B, Nemotron-3.5-Super-VL-120B-A12B 818M
+evaluated (coming soon); DiffusionGemma-26B-A4B 368M and Nemotron-3.5-Lightning-
+30B-A3B 293M released; Inkling-2-Mini 171M evaluated (coming soon; looped MoE).
+Serving: SGLang (Qwen3.8 two-pass/one-pass, DiffusionGemma), vLLM (Nemotron
+Lightning), PyTorch reference (Qwen3.8/Qwen3-8B training), and the 12-part
+ModelOpt recipe series (mode config, draft pass, objective, trainer, Qwen3/
+Qwen3.5/Qwen3.5-MoE/Gemma-4 support, tree decoding, re-scorer). NVIDIA's
+"agent handoff" docs (BEST_PRACTICES, SGLANG, VLLM) are the integration contract
+for adding it to an engine.
+
 Our gap: our serving engine is the custom Strata/Atomic stack, which has no
-released SoloSpec path (SGLang/vLLM are ruled out on the 8GB 5050 per prior
-work); our Qwen4-35B-A3B is not in the released adapter list (Qwen3.6-35B-A3B
-is the close cousin, coming soon), and Inkling-2-Mini's adapter is coming soon.
-So this is a future engine-integration + adapter item (the MTP/draft path is the
-precedent), not a drop-in for 8084/8085 today. Watch for the Inkling-2-Mini
-adapter (our worker) and the Qwen3.6-35B-A3B adapter.
+released SoloSpec path — the released serving engines are SGLang/vLLM (ruled out
+on the 8GB 5050 per prior work), and the ModelOpt work is training/eval (PyTorch
+reference), not our engine. A Strata port (LoRA toggle/draft-verify/shared KV/
+LiteTree acceptance) is a large engine task, not a 210 s one. Our Qwen4-35B-A3B
+is not in the adapter list (Qwen3.6-35B-A3B is the close cousin, coming soon),
+and Inkling-2-Mini's 171M adapter is evaluated/coming soon — our worker's model.
+So: track the Inkling-2-Mini and Qwen3.6-35B-A3B adapters; only pursue a Strata
+port if we want self-draft on 8084/8085, and treat it as its own engine task.
 
 ## Packs and engines (formats/versions)
 
