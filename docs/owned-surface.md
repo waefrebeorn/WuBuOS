@@ -496,7 +496,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_dram_hedge.c`  -- tests: test_dram_hedge;test_ns_dram
 - `wubu_driver_contract.c`  -- tests: test_wemu_busybox;test_wemu_busybox;test_kernel_bar_v2;test_kernel_bar_v2
 - `wubu_drm.c`  -- tests: test_hw_drm
-- `wubu_drm_probe.c`  -- tests: test_hw_accel;test_hw_adreno600;test_hw_adreno700;test_hw_aec
+- `wubu_drm_probe.c`  -- tests: test_proton2;test_hw_accel;test_hw_adreno600;test_hw_adreno700
 - `wubu_drmx.c`  -- tests: test_hw_drmx
 - `wubu_drv.c`  -- tests: test_wemu_busybox;test_wemu_busybox;test_drv;test_drv_pci_bus
 - `wubu_drv_ahci.c`  -- tests: test_wemu_busybox;test_drv;test_machines;test_world
