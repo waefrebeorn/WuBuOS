@@ -116,6 +116,29 @@ and Inkling-2-Mini's 171M adapter is evaluated/coming soon — our worker's mode
 So: track the Inkling-2-Mini and Qwen3.6-35B-A3B adapters; only pursue a Strata
 port if we want self-draft on 8084/8085, and treat it as its own engine task.
 
+### Strata feasibility spike (2026-12-16)
+
+Inspected the serving engine (`src/brain/strata-vk/terminal/serve`):
+- It already runs speculative decoding with an external drafter: an MTP sidecar
+  (`qwen4_mtp` / `--mtp <MTP.strata> --spec N`) for Qwen4-35B-A3B and Ling-3.2-Air,
+  and a DFlash 2 drafter (`dflash2.safetensors`, engine INFO "dspark") for
+  Inkling-2-Mini. The verify/accept, slot-prefix and batching machinery exist
+  (`test_drafting_retry`, `test_inkling_draft_veto_line`, `test_web_speculation`).
+- It has **no LoRA support** (no "lora" in the engine) and **no bidirectional
+  mask-token draft** — SoloSpec's new pieces are: load/toggle a LoRA per step,
+  and a draft pass that runs the block bidirectionally with mask tokens.
+- The verify/accept core is reusable; the new work is LoRA inference/toggle plus
+  a mask-token bidirectional drafter (or wiring the SoloSpec PyTorch/SGLang
+  drafter as a sidecar), plus the request-control restrictions SoloSpec imposes
+  (rejects logit_bias / min_new_tokens / nonzero penalties / repetition_penalty /
+  grammars; Qwen two-pass wants min_p=0, top_k 1-64).
+Verdict: a real engine feature (LoRA + new drafter mode), not a 210 s task.
+Inkling already drafts with DFlash 2, so a SoloSpec 171M LoRA would replace/augment
+that drafter; Qwen4-35B-A3B may not even have the MTP sidecar configured. The
+adapters for our exact models are coming soon (Inkling-2-Mini 171M,
+Qwen3.6-35B-A3B 260M); Qwen4-35B-A3B itself is not listed. Track the adapters;
+port only if we want self-draft on 8084/8085 as a dedicated engine project.
+
 ## Packs and engines (formats/versions)
 
 - Strata 0.2.26+: reads `.strata` packs plus a `.gguf` lookup table (Compact/
