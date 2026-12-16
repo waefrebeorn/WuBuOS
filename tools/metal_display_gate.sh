@@ -16,6 +16,11 @@
 # against the SAME boot and the same frame.
 set -uo pipefail
 
+# --selftest: exercise the dump-wait logic against fake monitors (in-process UNIX
+# socket pairs, no QEMU boot). No lock, no build, no ESP. Used by
+# tools/verify_metal_dump_ack.sh, which is the pre-flight guard for defect 2.
+MODE=${1:-gate}
+
 # ONE QEMU BOOT AT A TIME.
 #
 # The suite runs this gate alongside test_deskshot and the wemu kernel gates, so
@@ -28,11 +33,13 @@ set -uo pipefail
 # Same pattern the container gates use (CT_GATE_LOCK): take a shared lock, and if
 # it cannot be taken within the bound, FAIL with that reason instead of booting
 # into a flaky result.
-WUBU_QEMU_LOCK=${WUBU_QEMU_LOCK:-/tmp/wubu-qemu-gates.lock}
-exec 9>"$WUBU_QEMU_LOCK"
-if ! flock -w 900 9; then
-    echo "metal gate: could not take the QEMU lock ($WUBU_QEMU_LOCK) within 900 s"
-    exit 1
+if [ "$MODE" != "--selftest" ]; then
+    WUBU_QEMU_LOCK=${WUBU_QEMU_LOCK:-/tmp/wubu-qemu-gates.lock}
+    exec 9>"$WUBU_QEMU_LOCK"
+    if ! flock -w 900 9; then
+        echo "metal gate: could not take the QEMU lock ($WUBU_QEMU_LOCK) within 900 s"
+        exit 1
+    fi
 fi
 
 FW=$(cd "$(dirname "$0")/../src/firmware" && pwd)
@@ -51,27 +58,30 @@ STAMP=$ESP.stamp
 # source had since changed (it still printed map=%s while the tree printed map=%u), so every
 # result this gate reported was about a kernel nothing had rebuilt. Build it here when a
 # source is newer; the stamp check below then decides whether the ESP needs remaking.
-NEWER_SRC=$(
-    for f in $(find "$FW/../../src/kernel" "$FW/../../include" -name '*.c' -o -name '*.h' 2>/dev/null); do
-        [ "$f" -nt "$KELF" ] && echo "$f"
-    done | head -3
-)
-if [ -n "$NEWER_SRC" ]; then
-    echo "=== kernel.elf is stale, rebuilding (e.g. $(echo "$NEWER_SRC" | head -1)) ==="
-    make -s -C "$FW/../.." kernel > /tmp/metal-kernel-build.log 2>&1 \
-        || { tail -20 /tmp/metal-kernel-build.log; echo "kernel build FAILED"; exit 1; }
-fi
-WANT="$(stat -c '%s-%Y' "$KELF" 2>/dev/null)-$(stat -c '%s-%Y' "$FWF" 2>/dev/null)"
-if [ -f "$ESP" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$WANT" ]; then
-    echo "=== ESP up to date (kernel + firmware unchanged) ==="
-else
-    # A nested `make kernel` inside an already-parallel suite is the reason this
-    # gate cost 985 s: oversubscribed builds and a serial nested make. The suite
-    # builds the kernel first (the target depends on it); only the image is ours.
-    echo "=== building firmware + ESP ==="
-    SKIP_KERNEL_MAKE=1 bash "$FW/build-esp.sh" "$ESP" > /tmp/metal-build.log 2>&1 \
-        || { tail -20 /tmp/metal-build.log; exit 1; }
-    printf '%s' "$WANT" > "$STAMP"
+# (--selftest boots nothing, so it skips the rebuild and the ESP entirely.)
+if [ "$MODE" != "--selftest" ]; then
+    NEWER_SRC=$(
+        for f in $(find "$FW/../../src/kernel" "$FW/../../include" -name '*.c' -o -name '*.h' 2>/dev/null); do
+            [ "$f" -nt "$KELF" ] && echo "$f"
+        done | head -3
+    )
+    if [ -n "$NEWER_SRC" ]; then
+        echo "=== kernel.elf is stale, rebuilding (e.g. $(echo "$NEWER_SRC" | head -1)) ==="
+        make -s -C "$FW/../.." kernel > /tmp/metal-kernel-build.log 2>&1 \
+            || { tail -20 /tmp/metal-kernel-build.log; echo "kernel build FAILED"; exit 1; }
+    fi
+    WANT="$(stat -c '%s-%Y' "$KELF" 2>/dev/null)-$(stat -c '%s-%Y' "$FWF" 2>/dev/null)"
+    if [ -f "$ESP" ] && [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$WANT" ]; then
+        echo "=== ESP up to date (kernel + firmware unchanged) ==="
+    else
+        # A nested `make kernel` inside an already-parallel suite is the reason this
+        # gate cost 985 s: oversubscribed builds and a serial nested make. The suite
+        # builds the kernel first (the target depends on it); only the image is ours.
+        echo "=== building firmware + ESP ==="
+        SKIP_KERNEL_MAKE=1 bash "$FW/build-esp.sh" "$ESP" > /tmp/metal-build.log 2>&1 \
+            || { tail -20 /tmp/metal-build.log; exit 1; }
+        printf '%s' "$WANT" > "$STAMP"
+    fi
 fi
 
 # QEMU takes an exclusive lock on its drive image. A gate that is killed (a
@@ -79,14 +89,271 @@ fi
 # $ESP, and every later run then dies at startup with
 #   "Is another process using the image [...]?" -- which the gate reported as a
 # failed SCANOUT check. Each run boots its own copy.
-ESP_RUN=/tmp/metal-esp-$$-$(date +%N).img
-cp -f "$ESP" "$ESP_RUN" 2>/dev/null || cp -f "$ESP" "$ESP_RUN"
-trap 'rm -f "$ESP_RUN"' EXIT INT TERM
+if [ "$MODE" != "--selftest" ]; then
+    ESP_RUN=/tmp/metal-esp-$$-$(date +%N).img
+    cp -f "$ESP" "$ESP_RUN" 2>/dev/null || cp -f "$ESP" "$ESP_RUN"
+    trap 'rm -f "$ESP_RUN"' EXIT INT TERM
+else
+    ESP_RUN=""
+fi
 
-python3 - "$FW" "$ESP_RUN" <<'PY'
+python3 - "$MODE" "$FW" "$ESP_RUN" <<'PY'
 import os, re, select, socket, subprocess, sys, time
 
-fw, esp = sys.argv[1], sys.argv[2]
+mode = sys.argv[1]
+fw = sys.argv[2] if len(sys.argv) > 2 else ''
+esp = sys.argv[3] if len(sys.argv) > 3 else ''
+
+# The monitor connection and its path are module-level so that wait_for_dump, the
+# --selftest fake-monitor harness, and the real gate all drive the SAME socket.
+# The real gate points them at the QEMU monitor after boot; the selftest points
+# them at a fake monitor. last_dump records the outcome of the most recent dump
+# attempt so the SCANOUT failure can report WHICH reason fired.
+s = None
+mon = None
+last_dump = {'reason': None, 'reply': b'', 'path': None}
+
+
+def drain(tmo=25.0, until=b'(qemu)'):
+    out = b''
+    end = time.time() + tmo
+    while time.time() < end:
+        r, _, _ = select.select([s], [], [], 0.3)
+        if not r:
+            continue
+        c = s.recv(8192)
+        if not c:
+            break
+        out += c
+        if until in out:
+            break
+    return out
+
+
+def reconnect_monitor():
+    """A monitor socket can wedge (a half-read reply, a dropped prompt) while
+    the guest stays perfectly healthy. Reopening it costs a connect() and is
+    the difference between 'no dump' and a frame."""
+    global s
+    try:
+        s.close()
+    except OSError:
+        pass
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(60)
+    s.connect(mon)
+    drain()
+
+
+def wait_for_dump(off, n, path, log, ack_budget=25.0, file_budget=60.0, poll=0.5):
+    """Pause the guest, pmemsave n bytes at off into path, and wait for the dump.
+
+    pmemsave is synchronous in QEMU: the human-monitor prompt that follows the
+    command IS the completion acknowledgement (errors were not reliably returned
+    before 1.1), so the '(qemu)' ack is the primary signal -- not the file.
+
+    Returns (data|None, reason), reason one of:
+      'ok'                   a complete file landed
+      'short'                ack'ed, but the file is shorter than n
+      'monitor_ack_missing'  the monitor never answered the pmemsave
+      'dump_late_incomplete' ack'ed, but no complete file within the budget
+
+    Appends each monitor reply to log. Always resumes the guest (cont) in a
+    finally, so a stopped guest never leaks into the next read.
+    """
+    try:
+        for attempt in range(2):          # initial attempt + one bounded retry
+            try:
+                # PAUSE THE vCPUs AROUND THE DUMP. pmemsave is executed by QEMU's
+                # main loop, and with a TCG guest spinning the main loop may not
+                # get scheduled for the whole deadline. `stop` parks the vCPUs,
+                # the main loop services the command immediately, `cont` resumes.
+                s.sendall(b'stop\n')
+                drain(ack_budget)
+                s.sendall(f'pmemsave {off} {n} "{path}"\n'.encode())
+            except (BrokenPipeError, OSError):
+                # Monitor gone. Reconnect once; if it is still gone the ack is
+                # missing -- distinct from a late or short dump.
+                if attempt == 0:
+                    try:
+                        reconnect_monitor()
+                    except OSError:
+                        return None, 'monitor_ack_missing'
+                    continue
+                return None, 'monitor_ack_missing'
+            resp = drain(ack_budget)
+            log.append(resp)
+            if os.environ.get('METAL_DEBUG_MON'):
+                print('    [mon] %r' % resp[-200:])
+            if b'(qemu)' not in resp:
+                # The monitor never acknowledged the pmemsave. Reconnect once and
+                # retry; if it still does not answer, that is the cause.
+                if attempt == 0:
+                    try:
+                        reconnect_monitor()
+                    except OSError:
+                        return None, 'monitor_ack_missing'
+                    continue
+                return None, 'monitor_ack_missing'
+            # Ack received. Now wait for the file to land, with a deadline.
+            end = time.time() + file_budget
+            short_data = None
+            while time.time() < end:
+                if os.path.exists(path):
+                    if os.path.getsize(path) >= n:
+                        return open(path, 'rb').read(), 'ok'
+                    short_data = open(path, 'rb').read()
+                time.sleep(poll)
+            # Budget expired without a complete file.
+            if short_data is not None:
+                return short_data, 'short'
+            # No file at all: retry once with a fresh pmemsave (ack each time,
+            # bounded total budget), then give up with the late/incomplete reason.
+            if attempt == 0:
+                try:
+                    if os.path.exists(path):
+                        os.unlink(path)
+                except OSError:
+                    pass
+                continue
+            return None, 'dump_late_incomplete'
+    finally:
+        # Always resume: a stopped guest would make the next read a repeat of this
+        # frame and turn the settle check into a no-op.
+        try:
+            s.sendall(b'cont\n')
+            drain(5.0)
+        except OSError:
+            pass
+    return None, 'dump_late_incomplete'
+
+
+# ---- --selftest: the SAME wait logic against fake monitors ------------------
+# No QEMU boot: each case is an in-process UNIX socket pair. The selftest exits 0
+# only when BOTH distinct reasons are produced with their markers, and it never
+# prints the old ambiguous "no dump" message as the cause.
+if mode == '--selftest':
+    import threading
+
+    def fake_monitor(sock_path, ack_pmemsave, ready):
+        """A fake HMP monitor. Sends the '(qemu)' prompt on connect (so a
+        reconnect drains promptly), answers stop/cont/quit, and acks pmemsave
+        only when ack_pmemsave is true. NEVER writes the dump file."""
+        def handle(c):
+            # A send can race the client closing the connection (run_case quits
+            # the monitor when the case is done). Swallow a closed pipe so it
+            # never prints a thread traceback into the gate's output.
+            try:
+                c.sendall(b'(qemu) ')
+            except OSError:
+                return
+            buf = b''
+            while True:
+                try:
+                    data = c.recv(4096)
+                except OSError:
+                    break
+                if not data:
+                    break
+                buf += data
+                while b'\n' in buf:
+                    line, buf = buf.split(b'\n', 1)
+                    cmd = line.strip()
+                    if not cmd:
+                        continue
+                    try:
+                        if cmd == b'stop':
+                            c.sendall(b'stopped\n(qemu) ')
+                        elif cmd.startswith(b'pmemsave'):
+                            if ack_pmemsave:
+                                c.sendall(b'(qemu) ')
+                        else:
+                            c.sendall(b'(qemu) ')
+                    except OSError:
+                        return
+
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        if os.path.exists(sock_path):
+            os.unlink(sock_path)
+        srv.bind(sock_path)
+        srv.listen(8)
+        ready.set()
+        conns = []
+        try:
+            while True:
+                conn, _ = srv.accept()
+                conns.append(conn)
+                threading.Thread(target=handle, args=(conn,), daemon=True).start()
+        except OSError:
+            pass
+        finally:
+            for c in conns:
+                try:
+                    c.close()
+                except OSError:
+                    pass
+            try:
+                srv.close()
+            except OSError:
+                pass
+
+    MARKERS = {'dump_late_incomplete': 'SELFTEST_MARKER_LATE_INCOMPLETE',
+               'monitor_ack_missing': 'SELFTEST_MARKER_ACK_MISSING'}
+
+    def run_case(name, ack_pmemsave, expect_reason):
+        global s, mon
+        sock_path = f'/tmp/metal-selftest-{name}-{os.getpid()}.sock'
+        dump_path = f'/tmp/metal-selftest-{name}-{os.getpid()}.bin'
+        ready = threading.Event()
+        threading.Thread(target=fake_monitor, args=(sock_path, ack_pmemsave, ready),
+                         daemon=True).start()
+        if not ready.wait(5):
+            print(f'selftest[{name}]: FAIL (fake monitor did not start)')
+            return False
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(5)
+        s.connect(sock_path)
+        mon = sock_path
+        # Consume the fake monitor's connect prompt before the first read, exactly
+        # as the real gate's boot drain() does. Otherwise a leftover '(qemu)' can
+        # be mistaken for the pmemsave acknowledgement by the first stop/pmemsave
+        # drain, and the never-acked case would be misreported as late/incomplete.
+        drain(2.0)
+        log = []
+        # Short fake deadlines keep the selftest fast; the real gate uses defaults.
+        data, reason = wait_for_dump(0x1000, 4096, dump_path, log,
+                                     ack_budget=1.0, file_budget=1.0, poll=0.1)
+        try:
+            s.sendall(b'quit\n')
+        except OSError:
+            pass
+        try:
+            s.close()
+        except OSError:
+            pass
+        for pth in (sock_path, dump_path):
+            try:
+                os.unlink(pth)
+            except OSError:
+                pass
+        print(f'selftest[{name}]: reason={reason} expected={expect_reason}')
+        if reason == expect_reason:
+            print(f'selftest[{name}]: {MARKERS[expect_reason]}')
+            return True
+        print(f'selftest[{name}]: FAIL (wrong reason)')
+        return False
+
+    ok_late = run_case('late', True, 'dump_late_incomplete')
+    ok_noack = run_case('noack', False, 'monitor_ack_missing')
+
+    # The cause reported here is always one of the two distinct reasons above; the
+    # old ambiguous "no dump: ... temp file absent" message is never the cause.
+    if ok_late and ok_noack:
+        print('selftest: PASS (both distinct reasons produced with their markers)')
+        sys.exit(0)
+    print('selftest: FAIL')
+    sys.exit(1)
+
 pid = os.getpid()
 mon = f'/tmp/metal-mon-{pid}.sock'
 dump = f'/tmp/metal-lfb-{pid}.bin'
@@ -185,84 +452,22 @@ if phys is not None and pitch is not None:
     s.settimeout(60)          # a saturated host can delay the monitor for tens of seconds
     s.connect(mon)
 
-    def drain(tmo=25.0, until=b'(qemu)'):
-        out = b''
-        end = time.time() + tmo
-        while time.time() < end:
-            r, _, _ = select.select([s], [], [], 0.3)
-            if not r:
-                continue
-            c = s.recv(8192)
-            if not c:
-                break
-            out += c
-            if until in out:
-                break
-        return out
-
-    def reconnect_monitor():
-        """A monitor socket can wedge (a half-read reply, a dropped prompt) while
-        the guest stays perfectly healthy. Reopening it costs a connect() and is
-        the difference between 'no dump' and a frame."""
-        global s          # the gate script is top-level, not a function
-        try:
-            s.close()
-        except OSError:
-            pass
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(60)
-        s.connect(mon)
-        drain()
-
-    def read_at(off, n):
-        f = f'/tmp/metal-px-{pid}.bin'
-        if os.path.exists(f):
-            os.unlink(f)
-        # PAUSE THE vCPUs AROUND THE DUMP. pmemsave is executed by QEMU's main loop, and with a TCG guest
-        # spinning the main loop may not get scheduled for the whole deadline -- which is why waiting 90 s
-        # and reconnecting twice still produced "no dump: qemu rc=0, temp file absent" while the guest was
-        # healthy. `stop` parks the vCPUs, the main loop services the command immediately, `cont` resumes.
-        try:
-            s.sendall(b'stop\n')
-            drain()
-            s.sendall(f'pmemsave {off} {n} "{f}"\n'.encode())
-        except (BrokenPipeError, OSError):
-            return None          # monitor gone: QEMU died (see below)
-        resp = drain()
-        if os.environ.get('METAL_DEBUG_MON'):
-            print('    [mon] %r' % resp[-200:])
-        # pmemsave runs in QEMU's main loop, and a guest spinning in TCG can
-        # delay it past the monitor prompt: the file appears LATER than the
-        # prompt does. Checking the path once, immediately after drain(), read
-        # "no dump: qemu rc=0, temp file absent" on every attempt under full
-        # suite load while the guest was perfectly healthy. Wait for the file,
-        # with a deadline, and require it to be complete.
-        for _ in range(120):                      # up to ~60 s
-            if os.path.exists(f) and os.path.getsize(f) >= n:
-                return open(f, 'rb').read()
-            time.sleep(0.5)
-        if os.path.exists(f):
-            return open(f, 'rb').read()            # short: caller reports the size
-        print('    [mon] no file for %d bytes; last reply %r -- reconnecting' % (n, resp[-160:]))
-        try:
-            reconnect_monitor()
-            s.sendall(f'pmemsave {off} {n} "{f}"\n'.encode())
-            drain()
-            for _ in range(60):
-                if os.path.exists(f) and os.path.getsize(f) >= n:
-                    return open(f, 'rb').read()
-                time.sleep(0.5)
-        except OSError:
-            pass
-        finally:
-            # Always resume: a stopped guest would make the next read a repeat of this frame and turn the
-            # settle check into a no-op.
-            try:
-                s.sendall(b'cont\n')
-                drain()
-            except OSError:
-                pass
-        return None
+    # drain() and reconnect_monitor() are module-level now, shared with the
+    # --selftest harness; wait_for_dump() holds the stop/pmemsave/ack/poll/resume
+    # sequence so the real gate and the selftest run the SAME wait logic.
+    def read_at(off, n, path=None):
+        if path is None:
+            path = f'/tmp/metal-px-{pid}.bin'
+        if os.path.exists(path):
+            os.unlink(path)
+        log = []
+        data, reason = wait_for_dump(off, n, path, log)
+        # Record the outcome so the SCANOUT failure can report the REAL dump path
+        # and WHICH reason fired, instead of the old ambiguous "no dump" message.
+        last_dump['reason'] = reason
+        last_dump['path'] = path
+        last_dump['reply'] = log[-1] if log else b''
+        return data
 
     def qemu_startup_failed():
         """The guest never came up: say why, from QEMU's own output."""
@@ -416,18 +621,23 @@ if phys is not None and pitch is not None:
     for _attempt in range(4):
         if data and len(data) >= w * h * 4:
             break
-        data = read_at(phys, w * h * 4)
+        # The full frame is the REAL LFB dump: write it to the metal-lfb path so
+        # the failure report names the dump it actually wanted, not a probe temp.
+        data = read_at(phys, w * h * 4, path=dump)
         if data and len(data) >= w * h * 4:
             break
         time.sleep(2)
     if not data or len(data) < w * h * 4:
         rc = p.poll()
-        if data is None:
-            print('  SCANOUT: FAIL (no dump: qemu rc=%s, temp file %s)'
-                  % (rc, 'present' if os.path.exists('/tmp/metal-px-%d.bin' % pid) else 'absent'))
-        else:
-            print('  SCANOUT: FAIL (short dump: %d of %d bytes; wanted the full frame)'
-                  % (len(data), w * h * 4))
+        reason = last_dump['reason'] or 'unknown'
+        reply = last_dump['reply']
+        got = len(data) if data else 0
+        # Report the REAL dump path and WHICH reason fired -- never the old
+        # ambiguous "no dump: ... temp file absent", which hid whether the monitor
+        # acked, the dump was late, or the frame was short.
+        print('  SCANOUT: FAIL (dump reason=%s; got %d of %d bytes; dump path=%s;'
+              ' qemu rc=%s; last monitor reply=%r)'
+              % (reason, got, w * h * 4, dump, rc, reply[-160:]))
         fail += 1
     else:
         def frame_stats(buf):
@@ -474,7 +684,7 @@ if phys is not None and pitch is not None:
                     best = (pct2, c2, tot)
             if time.time() >= deadline:
                 break
-            more = read_at(phys, w * h * 4)
+            more = read_at(phys, w * h * 4, path=dump)
             if more and len(more) >= w * h * 4:
                 data = more
             time.sleep(1.0)
