@@ -72,6 +72,7 @@ OWNED = {
     "BearRL":         ("RL environment + proof engine", None, None, ["agentic"]),
     "WuBuMath":       ("C11 math + WUBQ codec", None, None, ["agentic"]),
     "distiller-c11":  ("Distiller One device path", None, None, ["system"]),
+    "WuBuMemory":     ("Clean-room C11 memory engine slerm of Supermemory behaviour/public API", None, "WuBuMemory", ["agentic"]),
 }
 
 # Families with no owned repo AND no in-tree implementation: say why, so a future

@@ -51,6 +51,7 @@ afternoon of git.
 | **W-Code** | `dev`, `live-compiler` | edition 5: edit-and-continue, live reload |
 | **quantum_rng_audit** | `security` (entropy) | edition 3: crypto |
 | **wubufw-tools** | `system` (firmware) | edition 3: firmware flashing |
+| **WuBuMemory** | `agentic` (memory poisoning detection) | edition 5 #358: memory poisoning detection |
 
 ## Families with NO owner anywhere
 
