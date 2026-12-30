@@ -1,5 +1,5 @@
 /*
- * wubu_compositor_test_core.c -- window, 9P, GPU, damage, cursor and a11y API checks.
+ * wubu_compositor_core_test.c -- window, 9P, GPU, damage, cursor and a11y API checks.
  */
 
 #include "wubu_compositor_test_internal.h"

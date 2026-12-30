@@ -1,5 +1,5 @@
 /*
- * wubu_compositor_test_output.c -- wl_output v4 and pointer axis checks.
+ * wubu_compositor_output_test.c -- wl_output v4 and pointer axis checks.
  */
 
 #include "wubu_compositor_test_internal.h"

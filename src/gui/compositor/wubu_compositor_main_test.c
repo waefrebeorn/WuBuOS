@@ -1,5 +1,5 @@
 /*
- * wubu_compositor_test_main.c -- compositor test driver.
+ * wubu_compositor_main_test.c -- compositor test driver.
  */
 
 #include "wubu_compositor_test_internal.h"

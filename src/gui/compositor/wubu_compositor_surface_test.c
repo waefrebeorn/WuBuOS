@@ -1,5 +1,5 @@
 /*
- * wubu_compositor_test_surface.c -- wl_compositor surface loopback checks.
+ * wubu_compositor_surface_test.c -- wl_compositor surface loopback checks.
  */
 
 #include "wubu_compositor_test_internal.h"

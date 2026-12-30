@@ -1,5 +1,5 @@
 /*
- * wubu_compositor_test_subsurface.c -- wl_subsurface sync, desync and restack checks.
+ * wubu_compositor_subsurface_test.c -- wl_subsurface sync, desync and restack checks.
  */
 
 #include "wubu_compositor_test_internal.h"

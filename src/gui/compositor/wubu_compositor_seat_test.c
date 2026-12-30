@@ -1,5 +1,5 @@
 /*
- * wubu_compositor_test_seat.c -- wl_seat keyboard and pointer loopback checks.
+ * wubu_compositor_seat_test.c -- wl_seat keyboard and pointer loopback checks.
  */
 
 #include "wubu_compositor_test_internal.h"

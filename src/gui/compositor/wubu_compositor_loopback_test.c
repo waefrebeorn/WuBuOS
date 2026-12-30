@@ -1,5 +1,5 @@
 /*
- * wubu_compositor_test_loopback.c -- wl_shm registry and pool/buffer loopback check.
+ * wubu_compositor_loopback_test.c -- wl_shm registry and pool/buffer loopback check.
  */
 
 #include "wubu_compositor_test_internal.h"

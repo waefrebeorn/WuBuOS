@@ -1,5 +1,5 @@
 /*
- * wubu_compositor_test_popup.c -- xdg popup placement and constraint checks.
+ * wubu_compositor_popup_test.c -- xdg popup placement and constraint checks.
  */
 
 #include "wubu_compositor_test_internal.h"

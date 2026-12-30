@@ -126,7 +126,7 @@
 | `src/kernel/wubu_smp.c` | ICR, wait 10ms, then two SIPIs (0x000C4608 = SIPI to vector 8 at |
 | `src/kernel/wubu_swap.c` | volume: 4096 sectors (4 MB) starting at LBA WUBU_SWAP_SECTOR. Each |
 | `src/kernel/wubu_sync.c` | interrupt state is preserved (lock in an ISR -> unlock restores IF=0). |
-| `src/kernel/wubu_theme.c` | writes go through the node table (EDR-counted); apply() re-derives |
+| `src/gui/wubu_theme.c` | writes go through the node table (EDR-counted); apply() re-derives |
 | `src/kernel/wubu_tss.c` | higher-half BSS address) is computed, not linked. |
 | `src/kernel/wubu_tutor.c` | static const char *topic_names[] = { |
 | `src/kernel/wubu_user.c` | and iretq's to ring 3. The frame: RIP, CS=0x23, RFLAGS (IF set), |
@@ -361,10 +361,9 @@
 | `src/gui/wubu_clipboard_mime.c` | clear/get MIME entries. Take the mime array by pointer (no shared global). |
 | `src/gui/wubu_clipboard_test.c` | Tests internal clipboard logic without Wayland integration |
 | `src/gui/wubu_clipboard_wl.c` | listeners and drag-and-drop handlers, ~350 LOC).  This is the protocol/ |
-| `src/gui/compositor/wubu_compositor.c` | Implements the API defined in wubu_compositor.h. |
+| `src/gui/compositor/wubu_compositor.h` | Public compositor API; implementation dissolved into per-concern leaves core/surface/region/subcompositor/xdg/seat/output/window/damage/cursor/styx/shell/gpu/a11y |
 | `src/gui/compositor/wubu_compositor_standalone.c` | This is the hosted version that runs on an existing Wayland compositor. |
-| `src/gui/compositor/wubu_compositor_test.c` | printf("=== WuBuOS Compositor Test ===
-"); |
+| `src/gui/compositor/wubu_compositor_main_test.c` | compositor test driver; per-area test leaves end `_test.c` |
 | `src/gui/wubu_deploy.c` | Uses system tools: mkinitcpio, tar, docker/buildah, xcodebuild |
 | `src/gui/wubu_deploy_config.c` | Extracted from wubu_deploy.c (separable leaf). Self-contained: pure config |
 | `src/gui/wubu_deploy_gen.c` | macOS entitlements + Info.plist writers. Uses the shared wubu_deploy API |

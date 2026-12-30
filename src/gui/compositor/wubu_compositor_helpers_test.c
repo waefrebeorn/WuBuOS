@@ -1,5 +1,5 @@
 /*
- * wubu_compositor_test_helpers.c -- shared test clients and listeners.
+ * wubu_compositor_helpers_test.c -- shared test clients and listeners.
  */
 
 #include "wubu_compositor_test_internal.h"

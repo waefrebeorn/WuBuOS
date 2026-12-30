@@ -1,5 +1,5 @@
 /*
- * wubu_compositor_test_xdg.c -- xdg_shell toplevel protocol loopback checks.
+ * wubu_compositor_xdg_test.c -- xdg_shell toplevel protocol loopback checks.
  */
 
 #include "wubu_compositor_test_internal.h"

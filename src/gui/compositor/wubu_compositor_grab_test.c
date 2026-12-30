@@ -1,5 +1,5 @@
 /*
- * wubu_compositor_test_grab.c -- interactive move, resize and popup grab checks.
+ * wubu_compositor_grab_test.c -- interactive move, resize and popup grab checks.
  */
 
 #include "wubu_compositor_test_internal.h"

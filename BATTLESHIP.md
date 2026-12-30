@@ -60,7 +60,7 @@ real work or was closed this session:
 | 4 | `src/gui/wubu_pkgmgr_remote.c` | `repo_update` | ✅ REAL fetch+parse, `test_repo_update_fetch` in `wubu_pkgmgr_test.c` |
 | 5 | `src/compiler/holyd_ptx.c` | PTX matmul | ✅ REWRITTEN (`89e7748`, wubunos) — real m16n8k16 kernel; EXACT vs CPU ref on RTX 5050. Old kernel stored uninitialized regs; `hd_builtin_gpu_matmul` was a `(void)` stub returning 0 |
 | 6 | `src/gui/compositor/wubu_compositor_standalone.c` | draw-quad/wl_shm | ⚠️ PARKED — 411-line nested client, no main/callers; compile gate added (`02ed0ced`), OES VAO names fixed |
-| 7 | `src/gui/compositor/wubu_compositor.c` | 9P/damage/focus/output/GPU | ✅ REAL STATE (`4bba276a`) — window list linked, focus/close tracked, damage UNION rects, ONE stored output, real `vkCreateInstance`; tests 11-16 |
+| 7 | `src/gui/compositor/wubu_compositor_styx.c` | Styx 9P export | ✅ REAL STATE (`4bba276a`) — window list linked, focus/close tracked, damage UNION rects, ONE stored output, real `vkCreateInstance`; tests 11-16; monolith dissolved into per-concern leaves core/damage/output/styx/gpu |
 | 8 | `src/runtime/wubu_bottle_lifecycle.c` | winetricks deps | ✅ REAL (`871ea8e5`) — fork+execvp `winetricks -q <verb>` with `WINEPREFIX`, marks only on exit 0 |
 
 > **Code-level total: 0 open from the v23 board.** (Items 6 is parked
