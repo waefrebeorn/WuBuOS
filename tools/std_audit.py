@@ -41,6 +41,18 @@ EXCLUDED_PREFIXES = (
     "thirdparty/",
     "/~WuBu~/thirdparty/",
     "wubuoffice/",          # separate subproject with its own build
+    # Own-repo submodules ship their own standards documents and gates; the
+    # parent 600-line/include/geometry audit is scope on trees they never
+    # agreed to, so exclude each submodule root with that reason.
+    "src/apps/wubupad/",
+    "src/audio/bigmac/",
+    "src/gui/wet/",
+    "src/gui/vws/",
+    "src/lua/www/",
+    "src/tools/wubugrep/",
+    "src/kernel/WuBuKernel/",
+    "src/wemu/",
+    "src/web/",
     # The Brain is its own repo with its own standards document (docs/ENGINE-STANDARDS.md) and its own
     # gates, and its modules are engine kernels whose natural size is set by the model, not by a UI
     # file budget. Holding src/brain to this file's 600-line rule flagged 148 files the day the repo

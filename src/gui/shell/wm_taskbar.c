@@ -261,7 +261,7 @@ static void render_modern_taskbar(uint32_t *fb, int fb_w, int fb_h) {
              * app with no master, and it is drawn smaller so a letter never pretends to be a
              * glyph. This is what removed the F / H / J tiles. */
             uint32_t ink = focused ? tc()->select_text : tc()->btn_text;
-            int pad = 4;
+            int pad = WUBU_SPACE_XS;
             if (chrome_app_icon_draw(title, mx + pad, my + pad, isz - pad * 2, isz - pad * 2, ink))
                 ;
             else {
@@ -277,7 +277,7 @@ static void render_modern_taskbar(uint32_t *fb, int fb_w, int fb_h) {
             if (pw->alive && pw->task_progress > 0) {
                 int th2 = 3;
                 int ty2 = s->y + s->h - th2;
-                int tw2 = (s->w * pw->task_progress) / 100;
+                int tw2 = (s->w * pw->task_progress) / 100; /* percent-math */
                 vbe_fill_rect(s->x, ty2, s->w, th2, tc()->border_dark);
                 vbe_fill_rect(s->x, ty2, tw2, th2, tc()->select_bg);
             }
@@ -305,7 +305,8 @@ static void render_modern_taskbar(uint32_t *fb, int fb_w, int fb_h) {
         snprintf(chip, sizeof chip, "+%d", L.overflow_n);
         int tw = vbe_text_width(chip, 1);
         vbe_draw_text(L.overflow_x + (L.overflow_w - tw) / 2,
-                      L.overflow_y + L.overflow_h / 2 - 7, chip, tc()->btn_text, 1);
+                      L.overflow_y + L.overflow_h / 2 - WUBU_TASKBAR_OVERFLOW_TEXT_DY,
+                      chip, tc()->btn_text, 1);
     }
 
     /* Keep the live indicators current (throttled to once a second inside). Weak: the
@@ -691,10 +692,10 @@ static void draw_start_flag(int x, int y) {
      * -- the mark was invisible. start_btn_text is the theme's "ink on the Start surface" role and is
      * the right semantic choice; measured against taskbar_bg for every theme by test_theme_contrast. */
     uint32_t accent = tc()->start_mark;
-    vbe_fill_rect(x,     y,     6, 6, accent);
-    vbe_fill_rect(x + 8, y,     6, 6, accent);
-    vbe_fill_rect(x,     y + 8, 6, 6, accent);
-    vbe_fill_rect(x + 8, y + 8, 6, 6, accent);
+    vbe_fill_rect(x,                                y, WUBU_TASKBAR_FLAG_PANE, WUBU_TASKBAR_FLAG_PANE, accent);
+    vbe_fill_rect(x + WUBU_TASKBAR_FLAG_STRIDE,     y, WUBU_TASKBAR_FLAG_PANE, WUBU_TASKBAR_FLAG_PANE, accent);
+    vbe_fill_rect(x,                                y + WUBU_TASKBAR_FLAG_STRIDE, WUBU_TASKBAR_FLAG_PANE, WUBU_TASKBAR_FLAG_PANE, accent);
+    vbe_fill_rect(x + WUBU_TASKBAR_FLAG_STRIDE,     y + WUBU_TASKBAR_FLAG_STRIDE, WUBU_TASKBAR_FLAG_PANE, WUBU_TASKBAR_FLAG_PANE, accent);
 }
 
 void taskbar_render(uint32_t *fb, int fb_w, int fb_h) {

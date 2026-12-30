@@ -315,12 +315,13 @@ static void chrome_icon_blit(int x, int y, int w, int h, const unsigned char *ma
  * a 46x32 caption button drew a 27x19 rectangle, i.e. a stretched square and a
  * hairline-thin dash that grew with the button. */
 #define CHROME_GLYPH_PX 10
+#define CHROME_GLYPH_INSET 6
 
 static void chrome_glyph_box(int x, int y, int w, int h, int *gx, int *gy, int *gs) {
     int s = CHROME_GLYPH_PX;
-    if (s > w - 6) s = w - 6;
-    if (s > h - 6) s = h - 6;
-    if (s < 6) s = 6;
+    if (s > w - CHROME_GLYPH_INSET) s = w - CHROME_GLYPH_INSET;
+    if (s > h - CHROME_GLYPH_INSET) s = h - CHROME_GLYPH_INSET;
+    if (s < CHROME_GLYPH_INSET) s = CHROME_GLYPH_INSET;
     *gx = x + (w - s) / 2;
     *gy = y + (h - s) / 2;
     *gs = s;

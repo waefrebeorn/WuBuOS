@@ -222,6 +222,9 @@
 #define WUBU_TASKBAR_CLASSIC_CLOCK_FLOOR 68 /* right of the Start button */
 #define WUBU_TASKBAR_TRAY_ICON         16  /* glyph inside a tray tile */
 #define WUBU_TASKBAR_FLAG_SIZE         14  /* the 4-pane Start emblem */
+#define WUBU_TASKBAR_FLAG_PANE         6   /* quadrant side: 14 = 2*6 + 2 gutter */
+#define WUBU_TASKBAR_FLAG_STRIDE       8   /* quadrant pitch */
+#define WUBU_TASKBAR_OVERFLOW_TEXT_DY  7   /* overflow chip label centring nudge */
 #define WUBU_TASKBAR_BADGE     12
 #define WUBU_TASKBAR_BADGE_BG  0xFF0000u /* era notification red */
 #define WUBU_TASKBAR_BADGE_FG  0xFFFFFFu
@@ -252,6 +255,9 @@
 #define WUBU_START_SIDEBAR_TEXT_DIM 0xDDDDDDu
 #define WUBU_START_LOGOFF_DY        30   /* footer text offsets from menu bottom */
 #define WUBU_START_POWEROFF_DY      18
+#define WUBU_START_ORB_SIZE         16   /* sidebar 4-pane logo box */
+#define WUBU_START_ORB_STRIDE       8    /* quadrant pitch: half the box */
+#define WUBU_START_ORB_PANE         7    /* quadrant side: 1px gutter between panes */
 
 /* Win11-class Start panel: structural values. Pre-parity measurements —
  * Tier 1.2 of docs/compendium/04-roadmap/gui-slerm-impossible-os.md moves

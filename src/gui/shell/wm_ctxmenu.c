@@ -159,6 +159,8 @@ static void dialog_delete_on_draw(DosGuiWindow *win, uint32_t *fb, int fb_w, int
 
 static int g_props_tab;   /* declared early: the key handler cycles it */
 
+#define PROPS_TABS 3
+
 static void dialog_properties_on_key(DosGuiWindow *win, uint32_t key, uint32_t mods) {
     (void)mods;
     if (key == 27 || key == 'q' || key == 'Q') {  /* Escape or Q to close */
@@ -167,7 +169,7 @@ static void dialog_properties_on_key(DosGuiWindow *win, uint32_t key, uint32_t m
         return;
     }
     if (key == 9) {                               /* Tab / Ctrl+Tab cycles the tab strip */
-        g_props_tab = (g_props_tab + 1) % 3;
+        g_props_tab = (g_props_tab + 1) % PROPS_TABS;
     }
 }
 
@@ -180,9 +182,7 @@ static void dialog_properties_on_key(DosGuiWindow *win, uint32_t key, uint32_t m
 /* g_props_tab: 0 = General, 1 = Details, 2 = Security (declared above, used by both the key
  * handler and the renderer). */
 
-#define PROPS_TABS 3
 static const char *const kPropsTab[PROPS_TABS] = { "General", "Details", "Security" };
-
 /* Single geometry owner for the tab strip (draw + hit-test). */
 static void props_tab_rect(int i, int cx, int cy, int cw, int *x, int *w) {
     int pad = WUBU_DIALOG_PAD_X;
@@ -214,7 +214,8 @@ static void dialog_properties_on_draw(DosGuiWindow *win, uint32_t *fb, int fb_w,
         props_tab_rect(i, cx, cy, cw, &tx, &tw2);
         if (i == g_props_tab) {
             vbe_fill_rect(tx, cy, tw2, tab_h, tc()->win_face);
-            vbe_fill_rect(tx + 8, cy + tab_h - 2, tw2 - 16, 2, tc()->select_bg);
+            vbe_fill_rect(tx + WUBU_SPACE_SM, cy + tab_h - WUBU_BORDER_THIN,
+                          tw2 - 2 * WUBU_SPACE_SM, WUBU_BORDER_THIN, tc()->select_bg);
         }
         int lw = vbe_text_width(kPropsTab[i], 1);
         vbe_draw_text(tx + (tw2 - lw) / 2, WUBU_TEXT_LABEL_Y(cy, tab_h), kPropsTab[i],

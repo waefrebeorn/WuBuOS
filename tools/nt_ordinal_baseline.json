@@ -38,7 +38,7 @@
   ],
   "120": [
    "vsl_nt_misc_w11.c:sys_NtAllocateVirtualMemoryEx",
-   "vsl_nt_sync.c:vsl_nt_open_directory_object"
+   "vsl_nt_sync_sys.c:vsl_nt_open_directory_object"
   ],
   "146": [
    "vsl_nt_io.c:vsl_nt_query_attributes_file",
@@ -94,7 +94,7 @@
   ],
   "170": [
    "vsl_nt_misc_w11.c:sys_NtCreateCrossVmMutant",
-   "vsl_nt_sync.c:vsl_nt_query_mutant"
+   "vsl_nt_sync_object.c:vsl_nt_query_mutant"
   ],
   "173": [
    "vsl_nt_misc.c:vsl_nt_query_open_sub_keys_ex",
@@ -126,7 +126,7 @@
   ],
   "198": [
    "vsl_nt_misc_w11.c:sys_NtCreateSectionEx",
-   "vsl_nt_sync.c:vsl_nt_release_semaphore"
+   "vsl_nt_sync_object.c:vsl_nt_release_semaphore"
   ],
   "201": [
    "vsl_nt_misc.c:vsl_nt_rename_key",
@@ -177,7 +177,7 @@
   ],
   "237": [
    "vsl_nt_misc_w11.c:sys_NtFilterTokenEx",
-   "vsl_nt_sync.c:vsl_nt_set_information_object"
+   "vsl_nt_sync_sys.c:vsl_nt_set_information_object"
   ],
   "238": [
    "vsl_nt_misc_w11.c:sys_NtFlushBuffersFileEx",
@@ -209,7 +209,7 @@
   ],
   "255": [
    "vsl_nt_misc_w11.c:sys_NtGetNextProcess",
-   "vsl_nt_sync.c:vsl_nt_set_timer_resolution"
+   "vsl_nt_sync_sys.c:vsl_nt_set_timer_resolution"
   ],
   "256": [
    "vsl_nt_atoms.c:vsl_nt_set_uuid_seed",
@@ -233,7 +233,7 @@
   ],
   "281": [
    "vsl_nt_misc_w11.c:sys_NtManageHotPatch",
-   "vsl_nt_sync.c:vsl_nt_wait_for_multiple_objects"
+   "vsl_nt_sync_wait.c:vsl_nt_wait_for_multiple_objects"
   ],
   "283": [
    "vsl_nt_misc_w11.c:sys_NtManageWobTicket",

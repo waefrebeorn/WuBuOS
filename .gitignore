@@ -14,6 +14,9 @@
 *.ppm
 *.png
 *.mp4
+# Stale root build outputs with no extension; sources are tracked elsewhere.
+/wubu-pkg-info
+/wubu-pkg-list
 
 # Test BINARIES are built next to their sources; the SOURCES are tracked. A test source that exists
 # only in one working copy is a gate that cannot run in a fresh clone -- 37 of them were being ignored
@@ -194,3 +197,4 @@ tools/wubu_pkg_key_ctl
 # The HolyC compiler (wubunos) is a checkout, not a repo path: an absolute symlink
 # here broke every fresh clone. tools/check_tree.sh names the fix.
 /src/compiler
+.worktrees/

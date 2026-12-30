@@ -938,6 +938,8 @@ VSL_NT_OBJS = \
 	$(RT)/vsl/vsl_nt_atoms.o $(RT)/vsl/vsl_nt_job.o $(RT)/vsl/vsl_nt_io.o \
 	$(RT)/vsl/vsl_nt_vmem.o $(RT)/vsl/vsl_nt_process.o $(RT)/vsl/vsl_nt_thread.o \
 	$(RT)/vsl/vsl_nt_section.o $(RT)/vsl/vsl_nt_timer.o $(RT)/vsl/vsl_nt_sync.o \
+	$(RT)/vsl/vsl_nt_sync_wait.o $(RT)/vsl/vsl_nt_sync_object.o \
+	$(RT)/vsl/vsl_nt_sync_thread.o $(RT)/vsl/vsl_nt_sync_sys.o \
 	$(RT)/vsl/vsl_nt_registry.o $(RT)/vsl/vsl_nt_token.o $(RT)/vsl/vsl_nt_misc.o $(RT)/vsl/vsl_syscall_proc.o \
 	$(RT)/vsl/vsl_syscall_fileio.o $(RT)/vsl/vsl_syscall_memory.o $(RT)/vsl/vsl_syscall_net.o \
 	$(RT)/vsl/vsl_process.o $(RT)/vsl/vsl_memory.o $(RT)/vsl/vsl_file.o \
@@ -956,6 +958,8 @@ VSL_NT_EXT_OBJS = \
 	$(RT)/vsl/vsl_nt_atoms.o $(RT)/vsl/vsl_nt_job.o $(RT)/vsl/vsl_nt_io.o \
 	$(RT)/vsl/vsl_nt_vmem.o $(RT)/vsl/vsl_nt_process.o $(RT)/vsl/vsl_nt_thread.o \
 	$(RT)/vsl/vsl_nt_section.o $(RT)/vsl/vsl_nt_timer.o $(RT)/vsl/vsl_nt_sync.o \
+	$(RT)/vsl/vsl_nt_sync_wait.o $(RT)/vsl/vsl_nt_sync_object.o \
+	$(RT)/vsl/vsl_nt_sync_thread.o $(RT)/vsl/vsl_nt_sync_sys.o \
 	$(RT)/vsl/vsl_nt_registry.o $(RT)/vsl/vsl_nt_token.o $(RT)/vsl/vsl_nt_misc.o $(RT)/vsl/vsl_syscall_proc.o \
 	$(RT)/vsl/vsl_syscall_fileio.o $(RT)/vsl/vsl_syscall_memory.o $(RT)/vsl/vsl_syscall_net.o \
 	$(RT)/vsl/vsl_process.o $(RT)/vsl/vsl_memory.o $(RT)/vsl/vsl_file.o \
@@ -2877,8 +2881,8 @@ test_compositor:
 	$(CC) -O0 -g -std=c11 -D_POSIX_C_SOURCE=200809L -DWUBU_NO_LIBM  -Iinclude  $(RT_ALWAYS) \
 		-I$(GUI) -I$(RT) -I$(RT) -I$(KERNEL) -I/home/wubu/wlroots/include \
 		-I/usr/include/libdrm -I/usr/include/pixman-1 -DWLR_USE_UNSTABLE \
-		$(GUI)/compositor/wubu_compositor.c $(GUI)/xdg-shell-server-protocol.c $(GUI)/xdg-shell-client-protocol.local.o $(RT)/styx_names.c $(RT)/styx_enc.c $(RT)/styx_serve.c $(RT)/styx_parse.c $(RT)/styx_fid.c \
-		$(GUI)/compositor/wubu_compositor_test.c \
+		$(GUI)/compositor/wubu_compositor_core.c $(GUI)/compositor/wubu_compositor_surface.c $(GUI)/compositor/wubu_compositor_region.c $(GUI)/compositor/wubu_compositor_subcompositor.c $(GUI)/compositor/wubu_compositor_xdg_surface.c $(GUI)/compositor/wubu_compositor_xdg_toplevel.c $(GUI)/compositor/wubu_compositor_xdg_popup.c $(GUI)/compositor/wubu_compositor_xdg_positioner.c $(GUI)/compositor/wubu_compositor_seat.c $(GUI)/compositor/wubu_compositor_output.c $(GUI)/compositor/wubu_compositor_window.c $(GUI)/compositor/wubu_compositor_damage.c $(GUI)/compositor/wubu_compositor_cursor.c $(GUI)/compositor/wubu_compositor_styx.c $(GUI)/compositor/wubu_compositor_shell.c $(GUI)/compositor/wubu_compositor_gpu.c $(GUI)/compositor/wubu_compositor_a11y.c $(GUI)/xdg-shell-server-protocol.c $(GUI)/xdg-shell-client-protocol.local.o $(RT)/styx_names.c $(RT)/styx_enc.c $(RT)/styx_serve.c $(RT)/styx_parse.c $(RT)/styx_fid.c \
+		$(GUI)/compositor/wubu_compositor_test_main.c $(GUI)/compositor/wubu_compositor_test_helpers.c $(GUI)/compositor/wubu_compositor_test_core.c $(GUI)/compositor/wubu_compositor_test_surface.c $(GUI)/compositor/wubu_compositor_test_xdg.c $(GUI)/compositor/wubu_compositor_test_seat.c $(GUI)/compositor/wubu_compositor_test_output.c $(GUI)/compositor/wubu_compositor_test_subsurface.c $(GUI)/compositor/wubu_compositor_test_popup.c $(GUI)/compositor/wubu_compositor_test_grab.c $(GUI)/compositor/wubu_compositor_test_loopback.c \
 		-o $(GUI)/wubu_compositor_test -lwayland-server -lwayland-client -lvulkan -lm -lpthread
 	timeout 300 $(GUI)/wubu_compositor_test
 

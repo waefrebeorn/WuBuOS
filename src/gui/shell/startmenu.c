@@ -605,11 +605,14 @@ void startmenu_render(uint32_t *fb, int fb_w, int fb_h) {
         /* Orb: four coloured quadrants (Windows-flag style) inside a 16x16
          * box. The quadrant colours are brand-art, not theme surface. */
         int ox = MENU_X + WUBU_SPACE_SM, oy = menu_y + WUBU_SPACE_SM;
-        g_logo_x = ox; g_logo_y = oy; g_logo_w = 16; g_logo_h = 16;
+        g_logo_x = ox; g_logo_y = oy;
+        g_logo_w = WUBU_START_ORB_SIZE; g_logo_h = WUBU_START_ORB_SIZE;
         /* Four panes of ONE accent. This was Microsoft's red/green/blue/yellow flag -- a
          * borrowed OS logo, the same defect as the Win95 flag that used to sit on Start. */
         for (int pane = 0; pane < 4; pane++) {
-            vbe_fill_rect(ox + (pane & 1) * 8, oy + (pane >> 1) * 8, 7, 7, tc()->select_bg);
+            vbe_fill_rect(ox + (pane & 1) * WUBU_START_ORB_STRIDE,
+                          oy + (pane >> 1) * WUBU_START_ORB_STRIDE,
+                          WUBU_START_ORB_PANE, WUBU_START_ORB_PANE, tc()->select_bg);
         }
         vbe_draw_text(MENU_X + WUBU_SPACE_SM, menu_y + hdr + WUBU_SPACE_2XS,
                       "WuBuOS", tc()->startmenu_text, 1);

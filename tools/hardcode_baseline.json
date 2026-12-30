@@ -1,12 +1,6 @@
 {
- "src/gui/buddy_sprite.c": {
-  "colour": 1
- },
- "src/gui/daemon_panel.c": {
-  "colour": 2
- },
  "src/gui/explorer_format.c": {
-  "colour": 9
+  "colour": 1
  },
  "src/gui/explorer_info.c": {
   "colour": 15

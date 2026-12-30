@@ -181,7 +181,7 @@ bool wubu_compositor_get_cursor(WuBuCompositor *comp, struct wlr_surface **surfa
 /* 9P namespace path */
 const char *wubu_compositor_get_9p_path(WuBuCompositor *comp);
 
-/* 9P export of live state (the /n/compositor/* nodes) */
+/* 9P export of live state (the /n/compositor nodes) */
 int wubu_compositor_styx_export(WuBuCompositor *comp, styx_server_t *srv);
 
 /* ================================================================

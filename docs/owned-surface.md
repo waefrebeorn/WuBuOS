@@ -6,9 +6,9 @@ basename is compiled by at least one `test_*:` target's recipe (so it is
 linked into a test binary and exercised); otherwise **VENDORED** (only in
 the kernel/driver build or nowhere in the test recipes).
 
-- product source modules: 4724
-- OWNED (appear in a test target recipe): 982
-- VENDORED / unproven (no test-target recipe reference): 3742
+- product source modules: 4858
+- OWNED (appear in a test target recipe): 1009
+- VENDORED / unproven (no test-target recipe reference): 3849
 
 ## OWNED modules (tested)
 
@@ -453,8 +453,35 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_colonel.c`  -- tests: test_colonel
 - `wubu_colormgmt.c`  -- tests: test_hw_colormgmt
 - `wubu_compat_db.c`  -- tests: test_compat;test_wm;test_ui;test_calc
-- `wubu_compositor.c`  -- tests: test_compositor
+- `wubu_compositor_a11y.c`  -- tests: test_compositor
+- `wubu_compositor_core.c`  -- tests: test_compositor
+- `wubu_compositor_cursor.c`  -- tests: test_compositor
+- `wubu_compositor_damage.c`  -- tests: test_compositor
+- `wubu_compositor_gpu.c`  -- tests: test_compositor
+- `wubu_compositor_output.c`  -- tests: test_compositor
+- `wubu_compositor_region.c`  -- tests: test_compositor
+- `wubu_compositor_seat.c`  -- tests: test_compositor
+- `wubu_compositor_shell.c`  -- tests: test_compositor
 - `wubu_compositor_standalone.c`  -- tests: test_compositor_standalone
+- `wubu_compositor_styx.c`  -- tests: test_compositor
+- `wubu_compositor_subcompositor.c`  -- tests: test_compositor
+- `wubu_compositor_surface.c`  -- tests: test_compositor
+- `wubu_compositor_test_core.c`  -- tests: test_compositor
+- `wubu_compositor_test_grab.c`  -- tests: test_compositor
+- `wubu_compositor_test_helpers.c`  -- tests: test_compositor
+- `wubu_compositor_test_loopback.c`  -- tests: test_compositor
+- `wubu_compositor_test_main.c`  -- tests: test_compositor
+- `wubu_compositor_test_output.c`  -- tests: test_compositor
+- `wubu_compositor_test_popup.c`  -- tests: test_compositor
+- `wubu_compositor_test_seat.c`  -- tests: test_compositor
+- `wubu_compositor_test_subsurface.c`  -- tests: test_compositor
+- `wubu_compositor_test_surface.c`  -- tests: test_compositor
+- `wubu_compositor_test_xdg.c`  -- tests: test_compositor
+- `wubu_compositor_window.c`  -- tests: test_compositor
+- `wubu_compositor_xdg_popup.c`  -- tests: test_compositor
+- `wubu_compositor_xdg_positioner.c`  -- tests: test_compositor
+- `wubu_compositor_xdg_surface.c`  -- tests: test_compositor
+- `wubu_compositor_xdg_toplevel.c`  -- tests: test_compositor
 - `wubu_compress.c`  -- tests: test_hw_compress
 - `wubu_compressor.c`  -- tests: test_hw_compressor
 - `wubu_compute.c`  -- tests: test_hw_compute
@@ -496,7 +523,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_dram_hedge.c`  -- tests: test_dram_hedge;test_ns_dram
 - `wubu_driver_contract.c`  -- tests: test_wemu_busybox;test_wemu_busybox;test_kernel_bar_v2;test_kernel_bar_v2
 - `wubu_drm.c`  -- tests: test_hw_drm
-- `wubu_drm_probe.c`  -- tests: test_hosted_hw;test_era_apps;test_proton2;test_hw_accel
+- `wubu_drm_probe.c`  -- tests: test_hosted_hw;test_era_apps;test_drm_direct;test_proton2
 - `wubu_drmx.c`  -- tests: test_hw_drmx
 - `wubu_drv.c`  -- tests: test_wemu_busybox;test_wemu_busybox;test_drv;test_drv_pci_bus
 - `wubu_drv_ahci.c`  -- tests: test_wemu_busybox;test_drv;test_machines;test_world
@@ -1351,6 +1378,10 @@ the kernel/driver build or nowhere in the test recipes).
 - `agent_main.c`
 - `aislot.c`
 - `amoeba_lifecycle.c`
+- `analyze_meta.c`
+- `api_http.c`
+- `api_infer.c`
+- `api_policy.c`
 - `api_server.c`
 - `assemble.c`
 - `ast.c`
@@ -1362,6 +1393,12 @@ the kernel/driver build or nowhere in the test recipes).
 - `autosave.c`
 - `b64.c`
 - `badabi_plugin.c`
+- `basalt_meta_dump.c`
+- `basalt_reader.c`
+- `basalt_section_dump.c`
+- `basalt_sections.c`
+- `basalt_selftest.c`
+- `basalt_tensor_load.c`
 - `batch_parity.c`
 - `bear_env.c`
 - `bear_env_npole.c`
@@ -1764,13 +1801,17 @@ the kernel/driver build or nowhere in the test recipes).
 - `ggml-quants.c`
 - `ggml.c`
 - `ggml_check.c`
+- `gguf_byte.c`
+- `gguf_byte_elems.c`
 - `gguf_census.c`
 - `gguf_gather.c`
+- `gguf_meta.c`
 - `gguf_nextn_shapes.c`
 - `gguf_probe.c`
 - `gguf_randbw.c`
 - `gguf_reader.c`
 - `gguf_roles.c`
+- `gguf_tensor.c`
 - `gl.c`
 - `goldplace.c`
 - `gomp_count.c`
@@ -1864,12 +1905,14 @@ the kernel/driver build or nowhere in the test recipes).
 - `in2_attn.c`
 - `in2_cuda_sidecar.c`
 - `in2_dn.c`
+- `in2_expert_cache.c`
 - `in2_f16_export.c`
 - `in2_init.c`
 - `in2_kv_hier_shadow.c`
 - `in2_lane.c`
 - `in2_layer.c`
 - `in2_logits.c`
+- `in2_logits_topk.c`
 - `in2_moe.c`
 - `in2_phase.c`
 - `in2_probe.c`
@@ -1890,6 +1933,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `inkling_fwd_check.c`
 - `inkling_gen.c`
 - `inkling_gen_io.c`
+- `inkling_gen_strata.c`
 - `inkling_load.c`
 - `inkling_logits.c`
 - `inspect_iq2s.c`
@@ -2007,6 +2051,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `lvm.c`
 - `lz77.c`
 - `lzio.c`
+- `m5_pack.c`
 - `macro.c`
 - `main.c`
 - `make_inkling_gguf.c`
@@ -2018,7 +2063,13 @@ the kernel/driver build or nowhere in the test recipes).
 - `metal_main.c`
 - `minimap.c`
 - `mischelper.c`
+- `mistral5_head.c`
+- `mistral5_load.c`
+- `mistral5_run.c`
+- `mistral5_run_core.c`
+- `mistral5_run_meas.c`
 - `mixer.c`
+- `mk_adapter.c`
 - `mk_burn.c`
 - `mk_podcast.c`
 - `mk_smb_ytpmv.c`
@@ -2077,6 +2128,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `odttf.c`
 - `onelua.c`
 - `oracle_diff.c`
+- `oracle_diff_parity.c`
 - `os2cp.c`
 - `os2iconv.c`
 - `out_block_types.c`
@@ -2110,9 +2162,9 @@ the kernel/driver build or nowhere in the test recipes).
 - `pre_out_dump.c`
 - `primary-selection-private.c`
 - `print_dialog.c`
+- `probe_basalt.c`
 - `probe_coopmat_props.c`
 - `probe_drafter.c`
-- `probe_host.c`
 - `probe_posstable.c`
 - `probe_q2.c`
 - `probe_q2b.c`
@@ -2136,11 +2188,16 @@ the kernel/driver build or nowhere in the test recipes).
 - `q4_attn_parity.c`
 - `q4_bind.c`
 - `q4_ffn_parity.c`
+- `q4_gate1_weights.c`
 - `q4_gdn_parity.c`
 - `q4_head_parity.c`
 - `q4_idx_parity.c`
+- `q4_layer0_tensors.c`
 - `q4_layer_run.c`
 - `q4_model.c`
+- `q4_model_io.c`
+- `q4_pack_layer0.c`
+- `q4_ple_cmp.c`
 - `q4_ple_gate.c`
 - `q4_ple_hash.c`
 - `q4_ple_step.c`
@@ -2156,6 +2213,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `qr.c`
 - `quantized_dot_generic.c`
 - `quantized_matmul.c`
+- `quantized_matmul_mxfp4.c`
 - `quants.c`
 - `quick_compare.c`
 - `rast.c`
@@ -2187,6 +2245,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `run_dialog.c`
 - `run_ref_bos.c`
 - `runmain.c`
+- `runner_forward.c`
 - `rwhelper.c`
 - `s_atan.c`
 - `s_copysign.c`
@@ -2196,6 +2255,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `s_scalbn.c`
 - `s_sin.c`
 - `s_tan.c`
+- `safetensors_f16.c`
 - `safetensors_reader.c`
 - `safetensors_writer.c`
 - `sample_plugin.c`
@@ -2301,6 +2361,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_atom.c`
 - `test_attn_gate.c`
 - `test_attn_kernels.c`
+- `test_attn_layer3.c`
 - `test_attn_tune.c`
 - `test_attnres.c`
 - `test_audio_color.c`
@@ -2329,6 +2390,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_blueprint.c`
 - `test_bonzi.c`
 - `test_bonzi2.c`
+- `test_brain_pack_loader.c`
 - `test_bridge.c`
 - `test_bridge2.c`
 - `test_bt_kquant.c`
@@ -2460,6 +2522,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_docfmt.c`
 - `test_docfmt2.c`
 - `test_docx_cell_merge.c`
+- `test_downshift.c`
 - `test_draft_block.c`
 - `test_draw.c`
 - `test_drop.c`
@@ -2526,6 +2589,12 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_eg127_q8k.c`
 - `test_eg128_expf.c`
 - `test_eg12_sampler.c`
+- `test_eg131_sha256.c`
+- `test_eg132_dry.c`
+- `test_eg133_permanence.c`
+- `test_eg135_crypto.c`
+- `test_eg136_secure_channel.c`
+- `test_eg137_noise_ik.c`
 - `test_eg13_pretok.c`
 - `test_eg14_template.c`
 - `test_eg15_pd.c`
@@ -2597,6 +2666,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_eg71_ngram_pool.c`
 - `test_eg72_ngram_map.c`
 - `test_eg73_suffix_spec.c`
+- `test_eg73b_suffix_draft.c`
 - `test_eg74_selector.c`
 - `test_eg75_sparse_retrieve.c`
 - `test_eg76_index_reuse.c`
@@ -2784,6 +2854,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_imageops.c`
 - `test_imgops.c`
 - `test_imul_flags.c`
+- `test_in2_expert_cache.c`
 - `test_indexing.c`
 - `test_inflate.c`
 - `test_ingest_all.c`
@@ -2797,6 +2868,8 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_iq2s_q8.c`
 - `test_iq_dot.c`
 - `test_iq_guact.c`
+- `test_iq_mxfp4.c`
+- `test_iq_mxfp4_cases.c`
 - `test_iq_np.c`
 - `test_iret.c`
 - `test_isa.c`
@@ -2886,6 +2959,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_lottie.c`
 - `test_loudness_meter.c`
 - `test_lruk.c`
+- `test_m5_dsa_gate.c`
 - `test_machine.c`
 - `test_macro.c`
 - `test_macro_rack.c`
@@ -2943,6 +3017,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_moe_layer.c`
 - `test_moe_layer0.c`
 - `test_moe_rag.c`
+- `test_moe_real.c`
 - `test_moondream.c`
 - `test_more_cores.c`
 - `test_more_spec.c`
@@ -3076,6 +3151,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_recency.c`
 - `test_redact.c`
 - `test_regression.c`
+- `test_reinforce_k.c`
 - `test_rep_fault_restart.c`
 - `test_repetition.c`
 - `test_resources.c`
@@ -3296,6 +3372,8 @@ the kernel/driver build or nowhere in the test recipes).
 - `test_vk_mixattn.c`
 - `test_vk_msggate.c`
 - `test_vk_msggate_wide.c`
+- `test_vk_mxfp8_matvec.c`
+- `test_vk_nvfp4_real.c`
 - `test_vk_q20arena.c`
 - `test_vk_q20pack.c`
 - `test_vk_q20probe.c`
@@ -3503,7 +3581,9 @@ the kernel/driver build or nowhere in the test recipes).
 - `view_settings.c`
 - `view_slide.c`
 - `viewshot.c`
+- `vision_enc.c`
 - `vk_dispatch_probe.c`
+- `vk_group_ref.c`
 - `vk_iq2_bench.c`
 - `vk_q8_bench.c`
 - `vk_xover.c`
@@ -3523,6 +3603,10 @@ the kernel/driver build or nowhere in the test recipes).
 - `vsl_nt_registry.c`
 - `vsl_nt_section.c`
 - `vsl_nt_sync.c`
+- `vsl_nt_sync_object.c`
+- `vsl_nt_sync_sys.c`
+- `vsl_nt_sync_thread.c`
+- `vsl_nt_sync_wait.c`
 - `vsl_nt_thread.c`
 - `vsl_nt_timer.c`
 - `vsl_nt_token.c`
@@ -3722,7 +3806,6 @@ the kernel/driver build or nowhere in the test recipes).
 - `wb_lufs.c`
 - `wb_lut.c`
 - `wb_lut_node.c`
-- `wb_lv_bc.c`
 - `wb_lyric_video.c`
 - `wb_macro_rack.c`
 - `wb_mask_node.c`
@@ -3979,7 +4062,6 @@ the kernel/driver build or nowhere in the test recipes).
 - `wet_lua.c`
 - `wet_netmeta.c`
 - `wet_sig.c`
-- `wf.c`
 - `wibu_mips_interp.c`
 - `windows_process.c`
 - `windows_screenshot.c`
@@ -4007,6 +4089,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_acpi.c`
 - `wubu_acq.c`
 - `wubu_act_quant.c`
+- `wubu_act_quant_q8k.c`
 - `wubu_active.c`
 - `wubu_actor_critic.c`
 - `wubu_adapt_len.c`
@@ -4043,6 +4126,16 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_backend_cuda.c`
 - `wubu_backprop.c`
 - `wubu_bandit.c`
+- `wubu_basalt_load.c`
+- `wubu_basalt_load_dense.c`
+- `wubu_basalt_load_experts.c`
+- `wubu_basalt_load_gguf.c`
+- `wubu_basalt_load_hc_fp8.c`
+- `wubu_basalt_load_i8.c`
+- `wubu_basalt_load_index.c`
+- `wubu_basalt_load_meta.c`
+- `wubu_basalt_load_quant.c`
+- `wubu_basalt_load_tensor.c`
 - `wubu_batch_h2d.c`
 - `wubu_bear_mlp.c`
 - `wubu_bench_stats.c`
@@ -4069,6 +4162,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_capzero.c`
 - `wubu_causal.c`
 - `wubu_cegis.c`
+- `wubu_chacha20poly1305.c`
 - `wubu_chat_template.c`
 - `wubu_chunked_prefill.c`
 - `wubu_cid.c`
@@ -4109,6 +4203,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_dense_ffn.c`
 - `wubu_density_planner.c`
 - `wubu_dequant_fp4.c`
+- `wubu_dequant_fp4_mxfp8.c`
 - `wubu_dequant_nf4.c`
 - `wubu_der.c`
 - `wubu_dflash.c`
@@ -4125,14 +4220,17 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_distill.c`
 - `wubu_dn2.c`
 - `wubu_dos_proc.c`
+- `wubu_downshift.c`
 - `wubu_dqn.c`
 - `wubu_draft_kv.c`
+- `wubu_dry.c`
 - `wubu_dsa.c`
 - `wubu_dspark.c`
 - `wubu_dsv4.c`
 - `wubu_dsv4_layer.c`
 - `wubu_dynact.c`
 - `wubu_dynamic_tree.c`
+- `wubu_e8m0.c`
 - `wubu_eagle.c`
 - `wubu_eagle3.c`
 - `wubu_early_exit.c`
@@ -4180,10 +4278,14 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_flush2.c`
 - `wubu_fly_defer.c`
 - `wubu_fmt.c`
-- `wubu_fp8.c`
 - `wubu_fp8_attn.c`
+- `wubu_fp8_e4m3.c`
+- `wubu_fp8_e4m3_tab.c`
+- `wubu_fp8_e5m2.c`
+- `wubu_fp8_e5m2_tab.c`
 - `wubu_fp8_kv.c`
 - `wubu_fp8_shift.c`
+- `wubu_fp8_vec.c`
 - `wubu_fraud.c`
 - `wubu_freeenergy.c`
 - `wubu_frspec.c`
@@ -4226,6 +4328,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_hicache.c`
 - `wubu_hive_merge.c`
 - `wubu_hive_walk.c`
+- `wubu_hkdf.c`
 - `wubu_holyd_repl.c`
 - `wubu_hopfield.c`
 - `wubu_hopfield2.c`
@@ -4260,6 +4363,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_iommu.c`
 - `wubu_iq2_panel.c`
 - `wubu_iq_c11.c`
+- `wubu_iq_mxfp4.c`
 - `wubu_isq_plan.c`
 - `wubu_k_repack.c`
 - `wubu_kda.c`
@@ -4331,7 +4435,9 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_loop_place.c`
 - `wubu_loopguard.c`
 - `wubu_lora.c`
+- `wubu_lora_consume.c`
 - `wubu_lora_slots.c`
+- `wubu_lora_train.c`
 - `wubu_lowrank_kv.c`
 - `wubu_lruk.c`
 - `wubu_magnet.c`
@@ -4359,6 +4465,8 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_mhc.c`
 - `wubu_mhc_mh.c`
 - `wubu_misc_gaps.c`
+- `wubu_mistral5_layer.c`
+- `wubu_mistral5_layer_dsa.c`
 - `wubu_mix.c`
 - `wubu_mla.c`
 - `wubu_mm_adapter.c`
@@ -4372,7 +4480,12 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_model.c`
 - `wubu_model_adapter.c`
 - `wubu_model_arch.c`
+- `wubu_model_arch_registry.c`
+- `wubu_model_backward.c`
 - `wubu_model_checkpoint.c`
+- `wubu_model_forward.c`
+- `wubu_model_load.c`
+- `wubu_model_mtp.c`
 - `wubu_model_rollback.c`
 - `wubu_model_safetensors_bridge.c`
 - `wubu_model_scalable.c`
@@ -4395,6 +4508,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_multiteach.c`
 - `wubu_mx8.c`
 - `wubu_mxfp4.c`
+- `wubu_mxfp8_scale_tab.c`
 - `wubu_n9.c`
 - `wubu_n9srv.c`
 - `wubu_nest.c`
@@ -4407,6 +4521,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_ngram.c`
 - `wubu_ngram_map.c`
 - `wubu_ngram_pool.c`
+- `wubu_noise_ik.c`
 - `wubu_ns_pkg.c`
 - `wubu_numerical_audit.c`
 - `wubu_nvfp4.c`
@@ -4421,6 +4536,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_overlap_sched.c`
 - `wubu_page_radix.c`
 - `wubu_paged_kv.c`
+- `wubu_paged_kv_pool.c`
 - `wubu_pagedkv.c`
 - `wubu_parallel_spec.c`
 - `wubu_passk.c`
@@ -4428,6 +4544,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_pd_serve.c`
 - `wubu_pd_split.c`
 - `wubu_pdf.c`
+- `wubu_permanence.c`
 - `wubu_pim.c`
 - `wubu_pim2.c`
 - `wubu_pkg_ed25519_gate.c`
@@ -4435,6 +4552,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_planediv.c`
 - `wubu_plateau.c`
 - `wubu_ple.c`
+- `wubu_ple_ops.c`
 - `wubu_plugin.c`
 - `wubu_png.c`
 - `wubu_pod_plan.c`
@@ -4478,6 +4596,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_reclaim_margin.c`
 - `wubu_recompute_sched.c`
 - `wubu_reinforce.c`
+- `wubu_reinforce_k.c`
 - `wubu_relaxed_verify.c`
 - `wubu_repetition.c`
 - `wubu_replay.c`
@@ -4502,6 +4621,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_safekern.c`
 - `wubu_safetensors_model.c`
 - `wubu_safetensors_shard.c`
+- `wubu_sampler_apply.c`
 - `wubu_sampler_chain.c`
 - `wubu_sandbox_safekern.c`
 - `wubu_save.c`
@@ -4511,8 +4631,10 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_sd_ops.c`
 - `wubu_sd_unet.c`
 - `wubu_sd_vae.c`
+- `wubu_secure_channel.c`
 - `wubu_seed.c`
 - `wubu_self_cascade.c`
+- `wubu_selfimprove_sealed.c`
 - `wubu_semantic_router.c`
 - `wubu_semcons.c`
 - `wubu_seqmoe.c`
@@ -4558,6 +4680,8 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_ssd_moe.c`
 - `wubu_ssd_row_reuse.c`
 - `wubu_ssm.c`
+- `wubu_ssm_backward.c`
+- `wubu_ssm_buffers.c`
 - `wubu_ssm_chunked.c`
 - `wubu_ssm_scan.c`
 - `wubu_ssm_workspace.c`
@@ -4566,6 +4690,7 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_strata.c`
 - `wubu_stream_kv.c`
 - `wubu_streamk.c`
+- `wubu_suffix_draft.c`
 - `wubu_suffix_spec.c`
 - `wubu_swa_reclaim.c`
 - `wubu_swap.c`
@@ -4642,16 +4767,25 @@ the kernel/driver build or nowhere in the test recipes).
 - `wubu_vk_gemm_i8.c`
 - `wubu_vk_lane.c`
 - `wubu_vk_lane_arena.c`
+- `wubu_vk_lane_arena_evict.c`
+- `wubu_vk_lane_arena_evict_id.c`
 - `wubu_vk_lane_chain.c`
+- `wubu_vk_lane_chain_expert.c`
 - `wubu_vk_lane_ctx.c`
+- `wubu_vk_lane_ctx_sets.c`
 - `wubu_vk_lane_graph.c`
 - `wubu_vk_lane_group.c`
 - `wubu_vk_lane_matvec.c`
+- `wubu_vk_lane_mxfp8.c`
 - `wubu_vk_lane_ops.c`
 - `wubu_vk_lane_pack.c`
 - `wubu_vk_lane_rec.c`
 - `wubu_vk_lane_smallops.c`
 - `wubu_vk_lane_wait.c`
+- `wubu_vk_lane_wait_mtx.c`
+- `wubu_vk_lane_wait_report.c`
+- `wubu_vk_lane_wait_tag.c`
+- `wubu_vk_lane_wait_time.c`
 - `wubu_vmm.c`
 - `wubu_vram_plan.c`
 - `wubu_vsl.c`
