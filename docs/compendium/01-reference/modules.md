@@ -1351,7 +1351,9 @@
 | `brain/` | `wubu_flash_prefill` | 159 | math.h, stdlib.h, string.h, wubu_flash_prefill.h | wubu_flash_prefill.c -- Fused tiled prefill attention (doc H01). Source: Dao et al., "FlashAttention |
 | `brain/` | `wubu_flashdecode` | 86 | math.h, omp.h, string.h, wubu_flashdecode.h | wubu_flashdecode.c -- FlashDecoding-style decode attention (doc 015). Self-contained C11. See header |
 | `brain/` | `wubu_fmt` | 61 | stdio.h, string.h, wubu_fmt.h | wubu_fmt.c -- the format-constraint reward checker. |
-| `brain/` | `wubu_fp8` | 106 | math.h, stdint.h, wubu_fp8.h | wubu_fp8.c — FP8 E4M3 / E5M2 emulation (doc B07). Pure C11, no 3rd-party. |
+| `brain/` | `wubu_fp8_e4m3` | 51 | math.h, stdint.h, wubu_fp8.h | wubu_fp8_e4m3.c — FP8 E4M3 codec leaf (doc B07). Pure C11, no 3rd-party. |
+| `brain/` | `wubu_fp8_e5m2` | 40 | math.h, stdint.h, wubu_fp8.h | wubu_fp8_e5m2.c — FP8 E5M2 codec leaf (doc B07). Pure C11, no 3rd-party. |
+| `brain/` | `wubu_fp8_vec` | 33 | wubu_fp8.h | wubu_fp8_vec.c — FP8 vector ops leaf (doc B07). Pure C11, no 3rd-party. |
 | `brain/` | `wubu_fraud` | 65 | string.h, wubu_fraud.h | wubu_fraud.c -- Fraud detection: outlier + dispute resolution (DD05). C11. Convergence (fraud detect |
 | `brain/` | `wubu_freeenergy` | 74 | math.h, wubu_freeenergy.h | wubu_freeenergy.c -- Predictive coding / free energy / active inference (Theme IN). C11, determinist |
 | `brain/` | `wubu_fs_dataset` | 237 | dirent.h, stat.h, stdio.h, stdlib.h, string.h, wubu_fs_dataset.h | wubu_fs_dataset.c — file-system dataset implementation Walks a directory tree, tokenizes each file,  |

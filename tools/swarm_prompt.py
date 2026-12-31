@@ -21,9 +21,19 @@ INKLING = (
 )
 
 
+PARTICLE = (
+    "MODEL USAGE (Particle-1 via Agentastic): free coding model, 1M context, vision, "
+    "128k output, thinking None/Low/High/Max, no daily request cap including guests. "
+    "Select agentastic:particle or agentastic:code-free; do not let Auto pick another model. "
+    "Review and resume with agentastic resume --last; code review with agentastic review."
+)
+
+
 def model_usage_note(agent_cmd):
     """Return the usage note for the model named in the agent command (or generic)."""
     m = (agent_cmd or "").lower()
+    if "particle" in m or "agentastic:code-free" in m:
+        return PARTICLE
     if "inkling" in m:
         return INKLING
     if "qwen4" in m:

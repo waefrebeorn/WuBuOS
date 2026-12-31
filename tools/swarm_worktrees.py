@@ -7,7 +7,7 @@ Creates ../wubuos-wt/<name> worktrees on branch swarm/<name> from the repo's mai
 runs the agent with cwd in the worktree, runs verify, saves the patch to ~/swarm-out/<name>.patch,
 and logs to docs/bench-results/swarm-worktrees.jsonl. Merges are left to the coordinator.
 """
-import concurrent.futures as cf, json, os, subprocess, sys, time
+import concurrent.futures as cf, json, os, shlex, subprocess, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from swarm_prompt import model_usage_note
 
@@ -26,11 +26,11 @@ agent_cmd = sys.argv[4] if len(sys.argv) > 4 else None
 log = os.path.join(repo, "docs/bench-results/swarm-worktrees.jsonl")
 main = subprocess.run(["git", "-C", repo, "rev-parse", "main"], capture_output=True, text=True).stdout.strip()
 
-AGENT_TIMEOUT = int(os.environ.get("SWARM_AGENT_TIMEOUT", "210"))      # 3.5 min per agent
-VERIFY_TIMEOUT = int(os.environ.get("SWARM_VERIFY_TIMEOUT", "300"))    # 5 min per verify
+AGENT_TIMEOUT = int(os.environ.get("SWARM_AGENT_TIMEOUT", "900"))      # 15 min per agent after budget fix
+VERIFY_TIMEOUT = int(os.environ.get("SWARM_VERIFY_TIMEOUT", "600"))    # 10 min per verify after budget fix
 
 
-def sh(cmd, cwd=None, timeout=210):
+def sh(cmd, cwd=None, timeout=900):
     return subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout)
 
 RETRY = int(os.environ.get("SWARM_RETRY", "0"))
@@ -51,7 +51,7 @@ def run(t):
     if agent_cmd:
         cmd_template = agent_cmd
     else:
-        cmd_template = f"hermes2 chat -q {{prompt}} --oneshot --base-url {{base}} --format text --run-budget 180"
+        cmd_template = f"hermes2 chat -q {{prompt}} --oneshot --base-url {{base}} --format text --run-budget 840 --max-turns 1000"
     def build_prompt(attempt, reason):
         pr = base_prompt
         if attempt > 0:
@@ -71,7 +71,7 @@ def run(t):
                 print(json.dumps(row), flush=True)
                 with open(log, "a") as fh: fh.write(json.dumps(row) + "\n")
                 return row
-        cmd = cmd_template.format(prompt=json.dumps(build_prompt(attempt, last_reason)), base=base)
+        cmd = cmd_template.format(prompt=shlex.quote(json.dumps(build_prompt(attempt, last_reason))), base=shlex.quote(base))
         t0 = time.time()
         ag = sh(cmd, cwd=wt, timeout=AGENT_TIMEOUT)
         dt = time.time() - t0
