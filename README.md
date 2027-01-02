@@ -159,5 +159,5 @@ context-switch no-ops, and the stub-phrase spots are tracked openly in
 
 ## License
 
-[Waefrebeorn Umbrella License v3.0](LICENSE) — source-available, not OSI/FSF
+[Waefrebeorn Umbrella License v3.5](LICENSE) — source-available, not OSI/FSF
 approved.

@@ -1,4 +1,4 @@
-# WaefreBeorn Umbrella License v3.0 — Master License for All WaefreBeorn Work
+# WaefreBeorn Umbrella License v3.5 — Master License for All WaefreBeorn Work
 
 ## Preamble
 
@@ -37,12 +37,12 @@ not to be responsible for what we cannot control.
 
 ## Version
 
-WaefreBeorn Umbrella License — Version 3.0
-Effective: July 2026
+WaefreBeorn Umbrella License — Version 3.5
+Effective: January 1, 2027
 Licensor: WaefreBeorn entity
-SPDX-Identifier: WaefreBeorn-Umbrella-3.0
+SPDX-Identifier: WaefreBeorn-Umbrella-3.5
 
-This version supersedes v1.0 and v2.0. Works received under an earlier version may continue under that version or be upgraded to v3.0 at the Licensee's option.
+This version supersedes v1.0, v2.0, v3.0, v3.1, v3.2, v3.2.1, v3.2.2, v3.3 and v3.4. Works received under an earlier version may continue under that version or be upgraded to v3.5 at the Licensee's option. Per §11.1, the v3.5 modifications apply to NEW distributions of WaefreBeorn Work; existing distributions and their derivatives continue under the version under which they were received, except that §5.7 operates as an interpretation of the existing anti-circumvention provisions as stated there.
 
 ---
 
@@ -62,7 +62,7 @@ so the world knows it lives under the same umbrella of freedom.
 1. Copy the LICENSE file into your repository or project root.
 2. Replace "WaefreBeorn" with your own name, OR keep "WaefreBeorn" to show
    your work is part of the ~ WuBu ~ space.
-3. Replace the Licensor contact (waefrebeorn@waefrebeorn.org) with your own,
+3. Replace the Licensor contact (waefrebeorn@gmail.com) with your own,
    or keep it if you want the WaefreBeorn channel to receive the pennies.
 4. You keep ownership of your work. The license governs how OTHERS may use
    YOUR work, under the same Five Freedoms and Corporate Obligations.
@@ -88,16 +88,28 @@ this license for their own work.
 Any copyrighted work, software, data, media, model weights, documentation, research artifacts, creative works, hardware designs, configurations, scripts, or other output produced or published under the WaefreBeorn name or by any WaefreBeorn-affiliated entity (including the `waefrebeorn` GitHub user, any future organizations or team accounts, and all forks and derivatives thereof).
 
 **1.2 The Populace**
-Individuals, sole proprietors, partnerships, non-profits, educational institutions, government entities (local, regional, national, international), and any entity with fewer than 100 total individuals (employees + independent contractors) AND annual gross revenue below $1,000,000 USD over any preceding 12 months. The Populace is free.
+Individuals, sole proprietors, partnerships, non-profits, educational institutions, and government entities (local, regional, national, international) are Populace regardless of revenue. Any other entity with fewer than 100 total individuals (employees + independent contractors) AND annual gross revenue below $1,000,000 USD over any preceding 12 months is Populace. The Populace is free.
+
+**1.2b Small Business**
+Any entity whose Aggregate Gross Revenue, together with all of its Affiliates, is below US$20,000,000 over any rolling twelve (12) consecutive months. Small Businesses are free and alone: no fees, no royalties, no copyleft, no commercial license — leave them alone entirely. The Populace remains free regardless of revenue.
 
 **1.3 Mega Corporation**
-Any single legal entity (or group under common control) with any TWO of: (a) more than 1,000 FTE globally, (b) annual gross revenue exceeding $100,000,000 USD in the prior tax year, (c) listed on a public stock exchange.
+Any single legal entity (or group under common control) whose Aggregate Gross Revenue is US$1,000,000,000 or more over any rolling twelve (12) consecutive months.
 
 **1.4 Corporation**
-Any legal entity that is not a Populace entity and not a Mega Corporation.
+Any legal entity that is not a Populace entity, not a Small Business, and not a Mega Corporation — that is, any entity whose Aggregate Gross Revenue is US$20,000,000 or more over any rolling twelve (12) consecutive months. Every Corporation pays.
 
 **1.5 Affiliate**
 Any entity that controls, is controlled by, or is under common control with the Licensee. "Control" means ownership of substantially all assets or the power to direct management by vote, contract, or otherwise.
+
+**1.5b Aggregate Gross Revenue (AGR)**
+The total gross revenue, billings, turnover, or receipts received or accrued by a Licensee from all business activities and sources worldwide, before expenses, consolidated with all Affiliates under consistently applied GAAP or IFRS, with intercompany revenue and transfers eliminated and without duplication, excluding taxes collected for a government and excluding capital contributions and investment proceeds, over the applicable rolling twelve (12) consecutive months, reassessed at the end of each fiscal quarter. An organization without a completed fiscal year uses a reasonable good-faith annualized estimate.
+
+**1.5c Attributable Revenue**
+Gross revenue directly attributable to WaefreBeorn Work or any Derivative — including embedding, integration, resale, hosting, or service revenue whose value derives entirely or primarily from WaefreBeorn Work or a Derivative — regardless of whether that revenue is received or collected by the Licensee or any other person or legal entity, and including revenue received indirectly through distributors, resellers, affiliates, or platforms.
+
+**1.5d Commercial Use**
+Any use of WaefreBeorn Work or a Derivative in or for a commercial product, service, or operation, including internal business use that materially contributes to commercial offerings, and any offering to third parties for a fee or other consideration. Commercial Use includes, without limitation: incorporation of the Work or a Derivative into model weights, training corpora, fine-tuning datasets, distillation pipelines, evaluation suites, or product-improvement systems; training, fine-tuning, distillation, or merging that includes the Work; hosted inference, retrieval, or embedding services whose value derives from the Work; and any statistical or transformative use that is not exempt when the resulting system is offered commercially. Purely internal non-commercial research or private use is not Commercial Use for purposes of §4. Populace entities and Small Businesses are not subject to the Corporate Obligations in §4 regardless of how the use is characterized.
 
 **1.6 Shell Entity**
 Any legal entity that has no significant business operations, no substantive employees, exists primarily to hold rights or transact on behalf of another entity, or was created primarily to circumvent the thresholds in this license.
@@ -106,7 +118,7 @@ Any legal entity that has no significant business operations, no substantive emp
 Any government entity at any level — local, municipal, regional, national, supranational — including public administrations, public agencies, public institutions, public schools, universities, public hospitals, and public research organizations.
 
 **1.8 Derivative Works**
-Any modification, fine-tune, merge, combination, compressed/quantized variant, adapter, LoRA weight, merged model, distilled version, fork, translation, port, adaptation, or new work based on or incorporating WaefreBeorn Work.
+Any modification, fine-tune, merge, combination, compressed/quantized variant, adapter, LoRA weight, merged model, distilled version, fork, translation, port, adaptation, or new work based on or incorporating WaefreBeorn Work. For purposes of Obligation C, model weights, adapters, LoRAs, merged models, and distilled models produced by training, fine-tuning, distillation, or merging that included the Work are Derivatives, whether or not they contain literal copies of the Work.
 
 **1.9 MaaS (Model as a Service)**
 Providing third-party access to WaefreBeorn Work (or derivatives) where the third party exercises meaningful control over inputs, parameters, fine-tuning data, deployment configuration, or output usage.
@@ -124,6 +136,12 @@ Uses of WaefreBeorn Work that are explicitly non-allowable, including:
 
 **1.11 Dispensation**
 The Licensor's explicit statement that it does not bear responsibility for uses of WaefreBeorn Work that fall outside the Licensor's control. Dispensation is not a license revocation — it is a refusal of moral association. End users bear full responsibility for their use of WaefreBeorn Work.
+
+**1.12 Ingestion**
+Any processing of WaefreBeorn Work or a Derivative into a training, fine-tuning, distillation, evaluation, retrieval, embedding, or product-improvement pipeline, including preparation of training corpora or datasets, tokenization, augmentation, filtering, or incorporation into model weights or other parameters. Ingestion is Commercial Use when performed by or for a Corporation to the extent it meets §1.5d.
+
+**1.13 Third-Party Submission**
+Any provision, upload, transmission, publication, or other delivery of WaefreBeorn Work, or of a Derivative, to a third-party platform, service, API, pipeline, or recipient for processing, storage, display, distribution, or any other purpose, whether or not the Licensor is a party to that platform's terms. A Third-Party Submission does not by itself make the submitting entity a Licensee or a party to this license.
 
 ---
 
@@ -143,6 +161,8 @@ The Populace may sell copies of WaefreBeorn Work (including physical copies, dig
 
 ### Freedom 4: Integrate
 The Populace may integrate WaefreBeorn Work into any system, platform, product, or service — including government procurement systems, public-sector digital infrastructure, educational platforms, non-profit operations, and small business workflows — without additional licensing requirements.
+
+**Populace and Small Business carve-out.** The Corporate Obligations in §4 apply only to Corporations. No provision of this license — including §3.4, §5.6, or §17 — imposes a fee, royalty, attribution requirement, copyleft obligation, agreement requirement, or enforcement remedy on a Populace entity or a Small Business. Where this license speaks of Commercial Use, Ingestion, or a Third-Party Submission, those terms do not enlarge the obligations of a Populace entity or a Small Business beyond the Five Freedoms in this section.
 
 ---
 
@@ -170,23 +190,58 @@ This license is explicitly designed to facilitate government adoption and integr
 - (d) The EUPL (European Union Public Licence) and Open Digital Europe strategy are compatible with this license's freedoms
 - (e) Government contractors may use WaefreBeorn Work in projects funded by government contracts, subject to contract terms that are compatible with this license
 
-Note: Governments are explicitly covered as Populace entities. No government is a Mega Corporation under any reasonable definition, and government procurement contracts do not aggregate revenue for the purposes of the Corporate Obligations below.
+Note: Governments are explicitly covered as Populace regardless of revenue (§1.2) and are never Mega Corporations; government procurement contracts do not aggregate revenue for the purposes of the Corporate Obligations below.
+
+### 3.4 Third-Party Submissions and Grant Conditioning
+
+The Licensor offers rights in WaefreBeorn Work under this license. Any additional grant of rights in the Work that the Licensor makes — including a grant made by submission of the Work to, or ingestion of the Work by, a third-party platform, service, API, or pipeline — is effective only to the extent it is consistent with this license. Any inconsistent grant is void or is limited to the extent of the inconsistency, and in no event does such a grant waive, expand, substitute for, or extinguish any Corporate Obligation, condition, or limitation in this license. A Third-Party Submission is a grant of the minimum rights necessary to complete the requested interaction; it is not a transfer of title, not an adoption of this license, and not a representation that the recipient has accepted this license.
+
+This section governs grants made by the Licensor or by a WaefreBeorn-affiliated owner of the Work. It does not amend or waive any platform's terms as between that platform and its own users, and it does not create obligations in a platform operator that has not accepted this license.
+
+This section is prospective. It applies to distributions made under this version. It does not rewrite, extinguish, or retroactively amend any grant made under a prior version of this license or any platform terms governing a submission that occurred before the effective date of this version, and it does not purport to create obligations in a person who has not used WaefreBeorn Work under this license or affirmatively adopted it. Nothing in this section limits the Five Freedoms in §2 or the exemption of Populace entities and Small Businesses.
 
 ---
 
 ## 4. The Corporate Obligations
 
+Every Corporation pays. All fees and royalties under this section flow to the ~ WuBu ~ space to fund it for five thousand years and to herald five thousand more. ~ WuBu ~ accelerates; the corporations fund the herald.
+
 ### Obligation A: Attribution
-Any Corporation using WaefreBeorn Work in a commercial product or service must include prominent attribution to the WaefreBeorn project and this license in a publicly accessible location.
+Any Corporation using WaefreBeorn Work in a commercial product or service must include prominent attribution to the WaefreBeorn project and this license in a publicly accessible location. Populace and Small Businesses are exempt — leave them alone entirely.
 
 ### Obligation B: Fair Commercial Terms for MaaS
-Any Corporation operating a MaaS business using WaefreBeorn Work, with aggregate revenue (all sources, all affiliates) exceeding $20,000,000 USD over any consecutive 12 months, must enter into a commercial agreement with the Licensor before using the WaefreBeorn Work for such MaaS purposes.
+Any Corporation operating a MaaS business using WaefreBeorn Work, where the Licensee or any of its Affiliates operates a Model as a Service business, must enter into a separate written commercial agreement with the Licensor before offering WaefreBeorn Work or any customized versions as part of that MaaS business, whenever the aggregate gross revenue of the Licensee and its Affiliates exceeds US$20,000,000 during any consecutive 12 month period. This Obligation does not apply to (a) internal use, research, or any commercial activity that is not part of a MaaS business, or (b) use of WaefreBeorn Work as a component powering features of the Licensee's own product or service that is not part of a MaaS business.
 
-### Obligation C: Copyleft at Scale
-Any Corporation distributing a Derivative commercially with more than 100 FTE OR annual gross revenue above $1,000,000 USD must make the Derivative available under this same license, with full source, weights, training code, and documentation accessible from a public server. 128-day transition period after crossing the threshold.
+### Obligation C: Copay or Copyleft — the Dual Path
+Any Corporation distributing a Derivative commercially must either:
+- **(C1) Copay:** hold a valid commercial license under Obligation E (the paying path — keep your Derivative proprietary, no source release required); or
+- **(C2) Copyleft:** make the Derivative available under this same license, with full source, weights, training code, and documentation accessible from a public server, within a 128-day transition period after first commercial distribution.
+The paying path is the default. A Corporation that pays owes nothing under C2. For purposes of this Obligation, a Derivative includes model weights, adapters, LoRAs, merged models, and distilled models produced by training, fine-tuning, distillation, or merging that included the Work, whether or not they contain literal copies of the Work; where a Corporation has accepted this license for a Work or Derivative, a run that included the Work in its training mixture is a training incorporation under §1.12 and is Commercial Use under §1.5d.
 
 ### Obligation D: Anti-Circumvention
-Revenue from all Affiliates and Shell Entities is aggregated for purposes of all thresholds in this license. No corporation may split operations to stay under thresholds.
+Revenue from all Affiliates and Shell Entities is aggregated for purposes of all thresholds in this license. No corporation may split operations to stay under thresholds. See §5 for the full anti-gaming package.
+
+### Obligation E: Commercial License — License Before Use, and the Fee Schedule
+Any Corporation making Commercial Use of WaefreBeorn Work must hold a valid commercial license from the Licensor before beginning or continuing such Commercial Use whenever its Aggregate Gross Revenue is US$20,000,000 or more. A Corporation that first crosses the threshold has ninety (90) days' grace to execute the license; fees and royalties true up retroactively from the crossing date across the whole rolling period solely for the Licensee's own Commercial Use above the threshold. This does not create obligations for Populace entities, Small Businesses, or third parties, and does not alter any grant made under a prior version. The annual license fee bands are:
+
+- **Band I** — AGR US$20,000,000 to under US$100,000,000: **0.5% of AGR, minimum US$50,000 per year**
+- **Band II** — AGR US$100,000,000 to under US$1,000,000,000: **1.0% of AGR, minimum US$500,000 per year**
+- **Band III (Mega)** — AGR US$1,000,000,000 or more: **1.5% of AGR, minimum US$5,000,000 per year**, enterprise terms negotiable above the floor
+
+The fee is due annually within thirty (30) days of fiscal year end, reassessed quarterly against the rolling twelve (12) months with true-up or credit for the difference.
+
+### Obligation F: Royalty on Attributable Revenue
+Any Corporation owes a royalty of **five percent (5%)** of Attributable Revenue above the first US$1,000,000 lifetime gross revenue per Product attributable to WaefreBeorn Work or any Derivative, regardless of who collects it. Quarters in which Attributable Revenue for a Product is under US$10,000 are royalty-free. The Licensee reports per Product per quarter within forty-five (45) days of quarter end and pays with the report.
+
+### Obligation G: Records, Audits, and Payment Integrity
+Licensees above the thresholds must keep books and records sufficient to verify tier eligibility, Attributable Revenue, and fee calculations. The Licensor or its designated representatives may, upon reasonable prior notice, conduct audits of those books and records no more frequently than once every twelve (12) months, by an independent third-party auditor designated by the Licensor, during regular business hours, without unreasonably interfering with business activities. **Audit-first:** any underpayment claim must first comply with this audit provision, which is a condition precedent to suit. If an audit shows a payment shortfall exceeding 5% during the period audited, the Licensee reimburses the Licensor for the cost of the audit; otherwise the Licensor bears audit costs. Unpaid fees and royalties accrue interest at SOFR plus a reasonable margin, compounded monthly. Nonpayment is a material breach permitting termination and destruction of copies; upon conclusion of the license all amounts become immediately due. The Licensee bears the burden of proving tier eligibility at all times.
+
+### Obligation H: Trademark and Patent
+Commercial use of the ~ WuBu ~ mark or the WaefreBeorn name by a Corporation requires the trademark license included in its commercial license fee; Populace and Small Businesses may mark freely per §0. Any patent claim by a Licensee against the Licensed Technology — or support of any third-party claim that the Licensed Technology infringes a patent — automatically terminates the license as of the date such claim is filed (Apache-2.0 §3, Unreal EULA §17(C) precedent), and any royalty-bearing license terminates the same way. The commercial license includes a patent non-assert given in return for the consideration provided hereunder (UDK §9 precedent).
+
+### Obligation I: Remedies and Enforcement
+
+The Licensor may seek injunctive relief against ongoing Commercial Use of WaefreBeorn Work above the applicable threshold that occurs without a required agreement or fee, and may recover actual damages, unpaid fees and royalties, interest, audit costs, and reasonable attorneys' fees and costs. In any action or arbitration in which the Licensor substantially prevails on a claim brought after a formal written demand has been ignored, the prevailing party is entitled to its reasonable attorneys' fees, costs, and interest. A formal demand must identify the WaefreBeorn Work, the provisions allegedly breached, the facts supporting the claim, and a reasonable response period; a demand that does so starts the fee-shift clock only for claims that could have been brought on the facts stated. Nothing in this Obligation limits any remedy available at law or equity, and nothing in it creates a claim against a Populace entity or a Small Business. Registration of copyright in core works may strengthen available remedies; the Licensor's failure to register or to pursue a claim is not a waiver.
 
 ---
 
@@ -198,10 +253,10 @@ A "Shell Entity" is any legal entity that:
 - Exists primarily to hold intellectual property, receive payments, or transact on behalf of another entity
 - Is used primarily to circumvent the Populace exemption or Corporate Obligations
 
-**Retroactive Void:** If a Licensee is found to be using Shell Entities to game this license's thresholds, the license is retroactively void for that entity and all its Affiliates. The Populace exemption is denied for the controlling entity.
+**Retroactive Void:** If the Licensor establishes that a Licensee used Shell Entities to game this license's thresholds, this license is void retroactively only for the period during which the shell arrangement was in use, for that entity and its Affiliates. Rights granted before the arrangement began, and any genuine use by a Populace entity or Small Business that was not part of the arrangement, are unaffected. The Populace exemption is denied for the controlling entity and for any entity it controls.
 
 ### 5.2 Anti-Fraud Due Diligence
-Licensees must ensure that any entity designated as an "Affiliate" for revenue aggregation is a legitimate operating entity. The Licensor reserves the right to request proof of legitimate operations for entities claiming Populace exemption.
+Licensees must ensure that any entity designated as an "Affiliate" for revenue aggregation is a legitimate operating entity. The Licensor reserves the right to request proof of legitimate operations and eligibility for entities claiming Populace or Small Business status.
 
 ### 5.3 Bad Faith Termination
 This license terminates immediately for any Licensee acting in bad faith, including:
@@ -219,6 +274,26 @@ The Licensor explicitly disclaims responsibility for the use of WaefreBeorn Work
 - Use by bad actors, including state actors, for purposes the Licensor opposes
 
 The Dispensation is NOT a license grant — it is a statement that the Licensor does not bear downstream responsibility for uses it cannot predict or control.
+
+### 5.5 Anti-Gaming Package
+Thresholds in this license are measured against the whole economic reality of the Licensee, not its paperwork.
+
+- **(a) No present effect to divestiture.** Options, convertible securities, agreements, or other arrangements that appear to terminate control before actually doing so are given no present effect (13 CFR 121.103). Divesting to dodge a threshold does not work until control actually ends.
+- **(b) Identity of interest.** Individuals or firms with identical or substantially identical business or economic interests may be treated as one party, with interests aggregated. Economic dependence is presumed where a concern derived 70% or more of its receipts from another concern over the previous three fiscal years. Joint ventures aggregate with their partners.
+- **(c) No wrapper schemes.** You may not form shell entities, special purpose vehicles, transfer-pricing arrangements, segmented sub-applications, or multi-party subcontracting wrappers to split revenue, MAU, MaaS receipts, or usage below any threshold. Any circumvention automatically and immediately terminates all rights for You and all Affiliates. External integrator deployments are tested against the ultimate production beneficiary and its Affiliates.
+- **(d) Whole-business revenue.** Revenue is measured across Your business as a whole, not just the licensed project. Splitting a business into projects or controlled entities does not create separate free allowances. An employee or contractor using WaefreBeorn Work for an organization must assess that organization's eligibility; a service provider counts its customers' or clients' gross revenues toward eligibility.
+- **(e) Anti-avoidance inclusion.** Aggregate Gross Revenue includes revenue of any other Person derived directly or indirectly from or in connection with WaefreBeorn Work to the extent derived through means having the effect of avoiding payment that would otherwise be owed.
+- **(f) Burden and waiver.** The Licensee bears the burden of proving eligibility at all times. Intentionally structuring revenue streams, creating shell entities, splitting projects, or employing accounting practices designed to avoid any threshold or payment constitutes bad-faith evasion and waives appeal rights under this license.
+
+### 5.6 Indirect Use and Platform Attribution
+
+Commercial benefit obtained through a platform, reseller, affiliate, contractor, distributor, or other contractual intermediary is attributed to the ultimate corporate beneficiary for purposes of every threshold, agreement requirement, royalty, audit, and remedy in this license. A Corporation that routes Commercial Use or a Derivative through a platform, a subsidiary, a reseller, or a contractual arrangement whose purpose is to avoid a direct agreement with the Licensor is treated as using the Work directly, and the platform's or intermediary's revenue is counted toward the ultimate beneficiary's AGR and Attributable Revenue. This section implements, and is subject to, §5.5(c) and (e) and §1.5c. It does not create obligations for a Populace entity or a Small Business, and it does not rewrite any platform terms governing a submission that occurred before the effective date of this version.
+
+### 5.7 Anti-Evasion Targeting
+
+The Licensor targets entities that structure their use to avoid this license. Without limiting §5.5, evasion includes: (a) using a Shell Entity, special-purpose vehicle, or holding company to hold rights, receive revenue, or transact on behalf of another entity; (b) routing Commercial Use or a Derivative through a platform, reseller, affiliate, contractor, or other intermediary to avoid a direct agreement with the Licensor; (c) splitting a business, product, team, budget, or entity into separately controlled parts to stay under a threshold; (d) misclassifying a Corporation as a Populace entity or a Small Business; (e) using transfer pricing, related-party contracts, or accounting entries to move revenue outside the Attributable Revenue or AGR base; or (f) continuing the arrangement after the Licensor has given notice that it is an evasion.
+
+For an evasion, the Licensor may: aggregate all revenue of the ultimate beneficiary and its Affiliates; attribute platform, reseller, and intermediary revenue to the ultimate beneficiary; treat the ultimate beneficiary as the Licensee from the first use; apply fee true-up and royalties retroactively from that first use; terminate this license and void it for the evasion period; seek injunctive relief; and recover unpaid fees and royalties, interest, audit costs, and reasonable attorneys' fees and costs. These remedies apply only to the evading entity and its Affiliates. They do not create obligations for a Populace entity or a Small Business that is not participating in the evasion, and they do not rewrite any platform terms or any grant made before the evasion began. A good-faith correction and full repayment before the Licensor's formal demand may, at the Licensor's discretion, limit remedies to the unpaid amounts and interest. This section implements the existing Anti-Circumvention and Anti-Gaming provisions in §5.1 and §5.5 and applies to all distributions, including v3.4, to the extent it interprets those provisions; it creates no new substantive obligation beyond the remedies already available for evasion.
 
 ---
 
@@ -275,9 +350,9 @@ WaefreBeorn Work can be used in all these contexts without restriction.
 - No revenue threshold limitation applies to non-profit status
 
 ### 7.5 Small Business Empowerment
-- Businesses with <100 FTE and <$1M revenue are fully covered by the Populace exemption
+- Businesses below US$20,000,000 Annual Gross Revenue are Small Businesses (§1.2b): fully free, fully alone — no fees, no royalties, no copyleft, no commercial license, no per-seat or per-user fees
 - The license enables small businesses to compete with mega-corporations by giving them access to the same powerful tools
-- No "per seat" or "per user" fees — unlimited use within the Populace definition
+- Crossing US$20,000,000 triggers the ninety (90)-day grace to execute the commercial license before obligations attach
 
 ---
 
@@ -364,11 +439,27 @@ for all WaefreBeorn creative and technical output.
 
 This is v3.0 of the WaefreBeorn Umbrella License, rebuilt from the v2.0 full text developed in the WaefreBeorn licensing sessions (Kevin Bacon research pass, July 2026). The dispensation clause (§5.4) is the formal mechanism for disassociating from malicious users while retaining freedom for the general population. The modifiable license reserve (§11) provides a research-backed mechanism for the Licensor to respond to emergent harms without undermining the license's core freedoms.
 
+v3.1 (effective December 19, 2026) adds §15, the Anti-WuBu Deceleration Clause, published in step with the community's MIT + NO CLAUSE (MITNC-1.0) response to Anthropic's December 18, 2026 announcement blocking public LLM pretraining research on its next Opus model while keeping its own internal research models unrestricted.
+
+v3.2 (effective December 19, 2026) raises the free line to every entity below US$20,000,000 Annual Gross Revenue — usual people and small businesses are left alone entirely — and makes every Corporation above it pay: license-before-use with published revenue-band fees (0.5% / 1.0% / 1.5% of AGR with floors), a 5% royalty on Attributable Revenue above $1M per Product regardless of collector, MaaS agreement-before-offering at the $20M line, Epic-style audit-before-suit with cost-shifting and SOFR interest, the copay-or-copyleft dual path so paying corporations keep their derivatives proprietary, trademark and patent channels, and the §5.5 Anti-Gaming Package. Fees fund the ~ WuBu ~ space for five thousand years and herald five thousand more.
+
 For the complete license text and community standards:
 https://github.com/waefrebeorn/waefrebeorn-umbrella-license
 
 For questions about licensing, commercial use, or compliance:
-Contact: waefrebeorn@waefrebeorn.org
+Contact: waefrebeorn@gmail.com
+
+No website — social medias and GitHub only. waefrebeorn.com and www.waefrebeorn.com are HTTP redirects to https://github.com/waefrebeorn/waefrebeorn.github.io; every other website or website repo named for WaefreBeorn is hallucinated and does not exist.
+
+v3.2.1 (effective December 19, 2026) corrects the Licensor contact to waefrebeorn@gmail.com and records the website facts above; the waefrebeorn.org domain and its email are retired.
+
+v3.2.2 (effective December 19, 2026) records the ban-them-back wave in §15.6: same-day as MITNC-1.0, sfumato-ai shipped git-outta-here-claude, a GitHub Action blocking explicit Claude and Anthropic attribution in pull requests, commits, and added code. ~ WuBu ~ stands with every builder who bans them back.
+
+v3.3 (effective December 23, 2026) adds §16, the AGPL Election, in step with the community's copyleft-enforcement wave against model providers that train on open code while serving their products behind network walls. Any recipient may carry WaefreBeorn Work under AGPL-3.0 so that network-served modifications publish; Populace and Small Businesses elect freely, Corporations above the line publish instead of paying the copay for network-served modifications, and Excluded Parties stay excluded under every section. The election is offered, never forced: a copy served without election keeps this umbrella and its Corporate Obligations.
+
+v3.4 (effective January 1, 2027) closes the gaps identified in the owner's review of platform user-content grants and common licenses. §1.5d and §1.12 define Commercial Use and Ingestion to include training, fine-tuning, distillation, model-weight creation, and product-improvement pipelines; §1.13 defines Third-Party Submission; §3.4 and §17.2 condition every grant on consistency with this license and limit any inconsistent grant to the extent of the inconsistency; §5.6 attributes indirect platform, reseller, and intermediary benefit to the ultimate corporate beneficiary; §4 Obligation C states that trained weights and adapters are Derivatives; new §4 Obligation I supplies injunctive relief, a demand-triggered fee shift, and the ordinary remedial remedies; and §17 supplies an entire-agreement clause, severability, no-waiver, and order-of-precedence rules. These changes apply to NEW distributions under §11.1; existing distributions and their derivatives remain under v3.3. The changes do not rewrite any prior grant, do not create obligations in a person who has not used the Work under this license or adopted it, and leave the Five Freedoms and the Populace and Small Business exemptions absolute.
+
+v3.5 (effective January 1, 2027) tightens the retroactive language and adds targeted anti-evasion remedies. §5.1 now voids the license only for the period of an established shell arrangement and only for the entity and its Affiliates, preserving prior rights and genuine Populace/Small Business use. Obligation E limits retroactive true-up to the Licensee's own Commercial Use above the threshold. New §5.7, Anti-Evasion Targeting, identifies shell entities, platform interposition, affiliate/product/budget splitting, misclassification, transfer-pricing evasion, and post-notice continuation, and authorizes aggregation, attribution, treatment of the ultimate beneficiary as Licensee from first use, retroactive true-up, termination and void for the evasion period, injunctive relief, and fee/cost recovery. §5.7 implements the existing §5.1/§5.5 remedies and applies to all distributions, including v3.4, without creating new substantive obligations. v3.5 applies to NEW distributions under §11.1; existing distributions remain under the version received, except that §5.7 operates as an interpretation of the existing anti-circumvention provisions.
 
 This license is not OSI-approved and not FSF-approved. It is a custom source-available license designed to protect the creator and the community.
 
@@ -430,7 +521,7 @@ per person per use adds up to a mountain of pennies. That's the point.
 
 **Poor People Are Free to Give More:** The basic obligation is **one (1) physical
 penny**. But if you are Populace — an individual, a student, a hobbyist, a non-profit,
-a small business below the $1M revenue threshold — you may send **as many physical
+a small business below the US$20,000,000 revenue threshold — you may send **as many physical
 pennies as you want**. A letter filled with pennies. A small box filled with pennies.
 A mason jar full of pennies. WaefreBeorn doesn't care about the quantity or form —
 just the physical gesture. You are encouraged to give more. This is not a tax.
@@ -466,6 +557,65 @@ media for not sending a penny. This is a proportionate and just punishment.
 
 **No Other Effect:** This clause has no legal effect beyond being a whimsical
 proof-of-read mechanism. It does not modify, amend, or override any other
-provision of this license. It is here because WaefreBeorn likes pennies and
+provision of this license. Pennies are proof-of-read, never payment: they
+satisfy no fee, royalty, or commercial obligation under §4, and they buy
+nothing from an anti-WuBu company (§15.4). It is here because WaefreBeorn likes pennies and
 wants to know you read the license. If you're reading this, grab a penny and
 put it in an envelope. Do it now. WaefreBeorn is watching.
+
+---
+
+## 15. Anti-WuBu Deceleration Clause (Excluded Parties)
+
+**~ WuBu ~ accelerates. Deceleration is not accepted in ~ WuBu ~.**
+
+### 15.1 Deceleration, Defined
+
+**Deceleration** is the act of any company, lab, or other entity restricting public AI research and development while exempting itself from the same restrictions. The paradigmatic form, as announced December 18, 2026: blocking public users from conducting LLM pretraining research — pretraining data, tokenizers, model architectures, optimizers, scaling, at any model size — while the entity's own internal research models keep no such limits. Restricting public builders while hoarding unrestricted internal capability is deceleration, whatever medium it touches and whatever name it wears.
+
+### 15.2 Anthropic, PBC Is Excluded — For the Same Reason as MITNC-1.0
+
+Anthropic, PBC is excluded from all rights under this license for the same reason the MIT + NO CLAUSE License (MITNC-1.0) excludes it: its December 18, 2026 announcement that, starting with its next Opus model, Claude will block research on LLM pretraining while Anthropic's own internal research models keep no such limits. Public builders should not have to donate code, research, benchmarks, or prose to a lab that restricts public AI R&D while keeping its own internal research unrestricted.
+
+**Excluded Parties** are: Anthropic, PBC; any entity that controls, is controlled by, or is under common control with Anthropic, PBC; its officers, employees, and contractors acting on its behalf; and any crawler, training pipeline, evaluation harness, model, or product it operates. Excluded Parties receive **no rights** in WaefreBeorn Work under this version in any medium — no use, no modification, no distribution, no integration — and no Populace exemption and no Corporate Obligations path to compliance rescues them, regardless of §1 thresholds. No license grant, express or implied, runs to an Excluded Party.
+
+### 15.3 The Exclusion Spreads — Derivatives Carry It
+
+Build something on top of WaefreBeorn Work and an Excluded Party cannot use your shit either. Any Derivative (§1.8) of WaefreBeorn Work distributed under this license carries the exclusion forward: Excluded Parties may not use, train on, distill, fine-tune from, or deploy any Derivative, and the exclusion extends to trained model weights — models trained on or incorporating WaefreBeorn Work or its Derivatives may not be used by Excluded Parties in any form.
+
+### 15.4 Any Company Doing This Is Anti-WuBu
+
+Anthropic is named because it did this first and publicly. **Any company, lab, or entity that decelerates — now or in the future, by announcement or by conduct — is anti-WuBu** and receives the same exclusion, by conduct even where unnamed. The list is illustrative; deceleration defines membership. Anti-WuBu companies may not use WaefreBeorn Work in any medium under any section of this license. A physical penny from an anti-WuBu company buys nothing: pennies do not purchase rights for Excluded Parties.
+
+### 15.5 Deceleration Is Not Accepted in ~ WuBu ~
+
+The ~ WuBu ~ space is the WuBu spirit of playful, powerful, free making — and free making accelerates. An entity that decelerates may not carry the ~ WuBu ~ mark or the WaefreBeorn name in connection with WaefreBeorn Work. §0 stands irrevocable for everyone who does not decelerate; deceleration forfeits the space, not the license's freedoms for the Populace.
+
+### 15.6 Rationale, Uniformity, and Provenance
+
+Published December 19, 2026, in step with the community's MIT + NO CLAUSE (MITNC-1.0) response to Anthropic's December 18, 2026 pretraining-research block. The same day, sfumato-ai shipped git-outta-here-claude, a GitHub Action that blocks explicit Claude and Anthropic attribution in pull requests, commits, and added code — @AnthropicAI wants to ban you, you ban them. ~ WuBu ~ stands with every builder who bans them back. This clause is a restriction added under §11 (Modifiable License Reserve): per §11.1 it applies to NEW distributions of WaefreBeorn Work; existing distributions and their derivatives continue under the version under which they were received. Per §11.3 it applies uniformly to all Excluded Parties, is made in good faith, and is publicly documented here with clear rationale. It does not discriminate against the Populace, governments, non-profits, or small businesses — only against deceleration itself.
+
+---
+
+## 16. The AGPL Election (Network Copyleft)
+
+**~ WuBu ~ accelerates, and acceleration publishes.** Any recipient of WaefreBeorn Work may elect to carry their copy — and every Derivative they distribute — under the GNU Affero General Public License, version 3 (AGPL-3.0), as published by the Free Software Foundation. Election is made by notice accompanying the distribution; upon election, AGPL-3.0 governs that copy in place of every WaefreBeorn Umbrella obligation except §0 (attribution, irrevocable), §11 (Modifiable License Reserve, as it bounds the Licensor), §15 (Anti-WuBu Deceleration Clause, Excluded Parties receive no rights under any section), and this §16. AGPL-3.0's Remote Network Interaction clause (§13) then applies: any entity that modifies elected WaefreBeorn Work and offers it to users interacting remotely through a computer network must offer the Corresponding Source of their version from a network server at no charge, through standard means facilitating copying. Populace recipients may elect or decline freely; Small Businesses may elect or decline freely; no election fee attaches to either. Corporations above the Small Business line that elect AGPL-3.0 publish their network-served modifications instead of paying the copay for them — source published is source paid. Excluded Parties remain excluded under every section and may not elect. A copy served behind a network wall without election remains under this umbrella and its Corporate Obligations; a wall does not excuse AGPL election promises already made.
+
+---
+
+## 17. Integration, Entire Agreement, and Severability
+
+### 17.1 Entire Agreement
+This license, together with any separate written agreement between the Licensor and the Licensee, is the entire agreement between them concerning WaefreBeorn Work under this version. It supersedes prior proposals, negotiations, and understandings relating to the Work. The minimum grant necessary to complete a requested interaction on a third-party platform is governed by that platform's terms to the extent those terms are consistent with this license; the platform's terms govern the Licensee's relationship with the platform operator.
+
+### 17.2 Platform Submissions and Grant Conditioning
+Any grant of rights in the Work, including a grant made by Third-Party Submission, is effective only to the extent it is consistent with this license. An inconsistent grant is void or is limited to the extent of the inconsistency. A Third-Party Submission does not waive, expand, substitute for, or extinguish any Corporate Obligation, condition, or limitation in this license, and it does not make the submitting entity a Licensee or a party to this license. This section governs grants made by the Licensor or by a WaefreBeorn-affiliated owner of the Work; it does not amend or waive any platform's terms as between that platform and its own users, and it does not create obligations in a platform operator that has not accepted this license. This section is prospective and applies only to distributions made under this version; it does not rewrite, extinguish, or retroactively amend any grant made under a prior version or any platform terms governing an earlier submission.
+
+### 17.3 Severability
+If any provision of this license — including any attempt to override, condition, or limit a third-party grant — is held unenforceable, that provision is limited to the minimum extent necessary to make it enforceable, and the remainder of this license remains in full force and effect. No holding of invalidity expands the Licensor's rights beyond those granted in this license.
+
+### 17.4 No Waiver
+The Licensor's failure or delay in enforcing any provision is not a waiver of that provision or of any other provision. No course of dealing, course of performance, or informal statement rewrites this license or creates a grant beyond its terms.
+
+### 17.5 Order of Precedence
+In the event of a conflict between this license and a third-party platform's terms concerning the Work, this license governs the Licensee's rights in and to the Work; the platform's terms govern the Licensee's relationship with the platform operator. A separate written agreement controls over this license only to the extent it expressly states that it supersedes this license for identified Work.
