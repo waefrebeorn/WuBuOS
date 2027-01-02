@@ -1,4 +1,4 @@
-# Rate Card — WaefreBeorn Umbrella License v3.6
+# Rate Card — WaefreBeorn Umbrella License v3.7
 
 This rate card travels with the license and is the standard-form schedule for Corporations above the US$20,000,000 AGR line. It is not a separate license.
 
@@ -11,30 +11,36 @@ This rate card travels with the license and is the standard-form schedule for Co
 | III (Mega) | US$1,000,000,000 or more | 1.5% of AGR | US$5,000,000/year; enterprise terms negotiable above the floor |
 
 **Grace:** 90 days after first crossing the threshold. Fees and royalties true up from the crossing date for the Licensee's own Commercial Use above the threshold.
+**Proration:** a first-year fee may be prorated by remaining fiscal months.
+**Elections/cures:** must be in writing. A Corporation within 25% of a threshold self-certifies AGR quarterly with its fee report.
 
 ## Royalty
 
 5% of Attributable Revenue above the first US$1,000,000 lifetime gross revenue per Product. Quarters under US$10,000 Attributable Revenue are royalty-free. Reports are due within 45 days of quarter end.
 
-The royalty base is revenue from products, services, or hosted offerings that embed, host, or materially rely on the Work or a Derivative — subscriptions, usage, licensing, and derivative sales. General revenue unrelated to the Work is excluded.
+The royalty base is gross revenue from products, services, or hosted offerings that embed, host, or materially rely on the Work or a Derivative — subscriptions, usage, licensing, and derivative sales — before platform commissions, refunds, and pass-through fees. General revenue unrelated to the Work is excluded. A continuing royalty applies after termination to already-trained models or Derivatives that remain in commercial use.
 
 ## MaaS
 
-A separate written commercial agreement is required before offering WaefreBeorn Work or customized versions as part of a MaaS business above US$20,000,000 group revenue.
+A separate written commercial agreement is required before offering WaefreBeorn Work or customized versions as part of a MaaS business above US$20,000,000 group revenue, and before first public endpoint launch.
 
 ## Copay or copyleft
 
 - **Copay:** payment before or concurrently with first commercial distribution of a Derivative; the Derivative stays proprietary.
-- **Copyleft:** release the Derivative under the same license, with source, weights, training code, and documentation, within 128 days after first commercial distribution.
+- **Copyleft:** release the Derivative under the same license, with source, weights, training code, documentation, and a high-level training-data summary, within 128 days after first commercial distribution. The 128-day clock starts on the first commercial API call or download, whichever occurs first. Partial source release does not satisfy copyleft; a merged model inherits the strictest election of any component.
 - A late copyleft election defaults to copyleft only if the Corporation cures within the 128-day window; otherwise it must pay the copay or cease commercial distribution of the Derivative.
 
 ## Audit and payment integrity
 
-Audit once per 12 months by an independent third party; cost shifts to the Licensee above a 5% shortfall. Unpaid amounts accrue SOFR plus a reasonable margin, compounded monthly. The Licensee bears the burden of proving tier eligibility.
+Audit once per 12 months by an independent third party; cost shifts to the Licensee above a 5% shortfall. Unpaid amounts accrue SOFR plus a reasonable margin, compounded monthly. Example: US$100,000 overdue at SOFR + 2% (assume 5% total) for 90 days → about US$1,233 in interest, before compounding. The Licensee bears the burden of proving tier eligibility. Audit scope includes training logs sufficient to test inclusion, not full proprietary data; audit materials are confidential.
 
 ## Standard-form acceptance
 
 A non-MaaS Corporation above the threshold may accept these published terms by signing this rate card. The Licensor will not unreasonably withhold a standard-form acceptance. MaaS and enterprise terms remain negotiable.
+
+## Reporting and invoices
+
+Use the columns and templates in `COMPLIANCE-FORMS.md`.
 
 ## Contact
 
