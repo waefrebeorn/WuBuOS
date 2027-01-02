@@ -1,4 +1,4 @@
-# Payment Instructions — WaefreBeorn Umbrella License v3.10
+# Payment Instructions — WaefreBeorn Umbrella License v3.11
 
 Use these instructions only after an invoice or a written demand. Include the invoice/demand number and the licensee name in the reference field.
 
@@ -29,6 +29,10 @@ Use these instructions only after an invoice or a written demand. Include the in
 ## Late payment
 
 Unpaid fees and royalties accrue interest at SOFR plus a reasonable margin, compounded monthly (Obligation G). Nonpayment is a material breach permitting termination and destruction of copies, subject to the cure rules in Obligation I.
+
+## Tax and withholding
+
+The Licensee is responsible for any required tax withholding and gross-up unless the parties agree otherwise in writing. Invoices are gross of withholding unless stated otherwise. Use the average exchange rate for the reporting period.
 
 ## Contact
 

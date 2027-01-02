@@ -1,4 +1,4 @@
-# Rider Enforcement — Controls for v3.7/v3.8 Distributions
+# Rider Enforcement — Controls for v3.11 Distributions
 
 Implements §3.6.
 

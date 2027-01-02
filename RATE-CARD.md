@@ -1,4 +1,4 @@
-# Rate Card — WaefreBeorn Umbrella License v3.7
+# Rate Card — WaefreBeorn Umbrella License v3.11
 
 This rate card travels with the license and is the standard-form schedule for Corporations above the US$20,000,000 AGR line. It is not a separate license.
 
@@ -10,9 +10,16 @@ This rate card travels with the license and is the standard-form schedule for Co
 | II | US$100,000,000 to under US$1,000,000,000 | 1.0% of AGR | US$500,000/year |
 | III (Mega) | US$1,000,000,000 or more | 1.5% of AGR | US$5,000,000/year; enterprise terms negotiable above the floor |
 
+**Compliance maintenance:** Each Corporation also pays a US$250 annual compliance-maintenance amount, included in the applicable minimum; it is not added to a computed fee that exceeds the minimum. It funds notice monitoring and administration.
+
 **Grace:** 90 days after first crossing the threshold. Fees and royalties true up from the crossing date for the Licensee's own Commercial Use above the threshold.
 **Proration:** a first-year fee may be prorated by remaining fiscal months.
+**Payment window:** payment is due within 15 days after invoice, unless a longer period is stated in writing.
 **Elections/cures:** must be in writing. A Corporation within 25% of a threshold self-certifies AGR quarterly with its fee report.
+
+## Calculator / worked example
+
+For a Corporation with US$50M AGR in Band I: 0.5% × US$50M = US$250,000; the US$50,000 floor is lower, so the fee is US$250,000. The US$250 compliance-maintenance amount is included in that minimum, so the total remains US$250,000. If that entity has US$2M Attributable Revenue for a Product with no prior US$1M credit, the royalty is 5% × US$1M = US$50,000. Total for the example: US$300,000, before true-up, interest, or audit costs.
 
 ## Royalty
 

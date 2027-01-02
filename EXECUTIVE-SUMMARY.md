@@ -1,4 +1,4 @@
-# Executive Summary — WaefreBeorn Umbrella License v3.10
+# Executive Summary — WaefreBeorn Umbrella License v3.11
 
 **What this is.** A source-available license for all WaefreBeorn work: code, models, data, media, firmware, and documentation. It is not OSI- or FSF-approved by design. It is free for the Populace and true small entities; Corporations above US$20,000,000 AGR pay.
 

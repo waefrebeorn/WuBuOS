@@ -1,0 +1,25 @@
+SPDX-License-Identifier: WaefreBeorn-Umbrella-3.11
+
+This repository is licensed under the WaefreBeorn Umbrella License v3.11.
+See https://github.com/waefrebeorn/waefrebeorn-umbrella-license/blob/main/LICENSE
+
+**Grant conditioning:** any grant made by submission to a third-party service is effective only to the extent consistent with this license, and inconsistent grants are void or limited (§3.4, §17.2). **Anti-evasion:** shell entities, platform interposition, affiliate splitting, misclassification, and transfer-pricing evasion are targeted under §5.7, with retroactive true-up and termination/void for the evasion period. **Rider/rate card:** every distribution carries `RIDER.md`; published terms are in `RATE-CARD.md`. **Supporting materials:** `EXECUTIVE-SUMMARY.md`, `FLOWCHART.md`, `RATE-CARD.md`, `COMPLIANCE-FORMS.md`, `COMPLIANCE-SCHEMA.json`, `EVIDENCE-KIT.md`, `PAYMENT-INSTRUCTIONS.md`, `GOOD-FAITH.md`, `CANARY-GUIDE.md`, `KNOWN-USERS.md`, `RED-FLAGS.md`, `TRADEMARK-GUIDELINES.md`, `SELF-REVIEW.md`, `.github/workflows/rider-check.yml`, `NON-NEGLIGIBLE.md`, `CANARY.md`, `NOTICE-LOG.md`, `RIDER-ENFORCEMENT.md`, `DEMAND-LETTER-OUTLINE.md`, `ARCHIVAL.md`.
+
+**~ WuBu ~ is the space. This is WaefreBeorn.**
+
+This license applies to ALL WaefreBeorn Work — code, models, video, art,
+firmware, and every medium — across all repos, forks, and derivatives.
+
+**Anyone may use this license for THEIR work.** Copy it, adopt it, and your
+work joins the ~ WuBu ~ space. See §0 of the LICENSE for details.
+
+**IMPORTANT: The Penny Clause (§14) requires a physical penny sent by mail
+for every use, derivative, or redistribution.** If you've read this far,
+grab a penny and put it in an envelope. Do it now. WaefreBeorn is watching.
+
+See the FAQ: https://github.com/waefrebeorn/waefrebeorn-umbrella-license/blob/main/FAQ.md
+
+Contact: waefrebeorn@gmail.com
+
+This license is not OSI-approved and not FSF-approved. It is a custom
+source-available license designed to protect the creator and the community.

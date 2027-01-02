@@ -1,6 +1,6 @@
 # Archival and Preservation — Recommendation
 
-Implements the long-term governance items in v3.8.
+Implements the long-term governance items in v3.11.
 
 ## What to preserve
 
@@ -12,6 +12,7 @@ Implements the long-term governance items in v3.8.
 ## Where
 
 - Primary: the canonical repository tag/commit.
+- Every tagged release includes a SHA-256 manifest of rider-bearing files (`LICENSE`, `RIDER.md`, model cards, and support files), and the release archive is snapshotted to Software Heritage and/or Archive.org where possible.
 - Mirrors: Archive.org and Software Heritage are recommended for public works.
 - For critical releases, a LOCKSS-equivalent or equivalent frozen archive is preferable to a single host.
 - Keep hashes verifiable; publish the manifest alongside the archive.

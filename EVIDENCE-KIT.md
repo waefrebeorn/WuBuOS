@@ -18,8 +18,8 @@ Format (one line per file):
 Example:
 
 ```
-9f2c...e1  LICENSE  48211  v3.10  2027-01-05
-3ab7...90  RIDER.md  2104  v3.10  2027-01-05
+9f2c...e1  LICENSE  48211  v3.11  2027-01-06
+3ab7...90  RIDER.md  2104  v3.11  2027-01-06
 ```
 
 Include the rider text, any model card, and the release archive. Keep the manifest with the archive hash.

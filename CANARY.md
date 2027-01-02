@@ -1,4 +1,4 @@
-# Canary Program — Annex to the WaefreBeorn Umbrella License v3.8
+# Canary Program — Annex to the WaefreBeorn Umbrella License v3.11
 
 Implements §1.15 and the evidence hierarchy in §1.8.
 
