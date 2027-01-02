@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WaefreBeorn Umbrella self-certification",
+  "type": "object",
+  "required": ["license_version", "entity", "agr", "use_types", "certification_date"],
+  "properties": {
+    "license_version": { "type": "string", "pattern": "^v3\\.[0-9]+$" },
+    "entity": {
+      "type": "object",
+      "required": ["name", "type"],
+      "properties": {
+        "name": { "type": "string" },
+        "type": { "enum": ["Populace", "SmallBusiness", "Corporation", "MegaCorporation", "Government"] },
+        "affiliates": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "agr": { "type": "number", "minimum": 0 },
+    "currency": { "type": "string", "default": "USD" },
+    "fiscal_year_end": { "type": "string", "format": "date" },
+    "use_types": {
+      "type": "array",
+      "items": { "enum": ["internal", "commercial_product", "hosted_service", "maas", "training", "distribution", "derivative"] }
+    },
+    "derivative": {
+      "type": "object",
+      "properties": {
+        "exists": { "type": "boolean" },
+        "copay_or_copyleft": { "enum": ["copay", "copyleft", "none"] },
+        "first_commercial_date": { "type": "string", "format": "date" }
+      }
+    },
+    "canary": {
+      "type": "object",
+      "properties": {
+        "used": { "type": "boolean" },
+        "recovery": { "type": "boolean" },
+        "evidence": { "type": "string" }
+      }
+    },
+    "mixture_summary": { "type": "string" },
+    "restrictions": { "type": "array", "items": { "type": "string" } },
+    "certification_date": { "type": "string", "format": "date" },
+    "signer": { "type": "object", "properties": { "name": { "type": "string" }, "email": { "type": "string" }, "signature": { "type": "string" } } }
+  },
+  "additionalProperties": true
+}
